@@ -1,6 +1,9 @@
 # ORI Engineering Roadmap
 
-**Status:** Active delivery order  
+**Status:** Active delivery order
+
+**Current milestone:** M0 — Contracts and scaffold
+
 **Last updated:** 2026-08-02
 
 This file tells each workstream what can be built independently, what it depends on, and where integration must occur. It does not duplicate product requirements or architecture.
@@ -21,43 +24,54 @@ Release 0.1
 
 Milestone 3 adds long-term memory after retrieval and deletion are trustworthy. Milestones 4–6 are later product work.
 
-Within a milestone, Soma, Krishna, and Nikhil may work in parallel after the named contracts are published. Soma maintains the technical direction across milestones and brings the three systems together at each integration gate. Krishna and Nikhil own the design and delivery of their backend/database and frontend/client areas. A milestone is not complete because three isolated branches work; the integration gate must pass through all three areas.
+Ownership and collaboration rules are defined in [AGENTS.md](AGENTS.md). This roadmap assigns outcomes, dependencies, and integration gates. Work may proceed in parallel only after the contracts named for that milestone are published. Three isolated implementations do not complete a milestone; its integration gate must pass through the client, backend, and intelligence boundaries.
 
 ## 2. Milestone 0 — Contracts and scaffold
 
 **Outcome:** All three members can develop against the same repository shape and typed boundaries.
 
+### Contract checkpoint
+
+M0 defines only what its deterministic text flow uses:
+
+- Conversation and turn request/response payloads
+- The shared error envelope
+- The versioned SSE envelope and turn event payloads
+- `TurnRequest`, `EngineEvent`, and `EngineResult`
+
+Document evidence arrives in M2, memory in M3, goal/situation/plan structures in M4 if required, and proposed-action/approval structures in M6. They are not placeholder contracts in M0.
+
 ### Soma — AI Systems, Intelligence & Integration
 
 - Scaffold `packages/intelligence` as an importable Python package.
-- Define `AssistantEngine`, `DocumentProcessor`, `RetrievalPort`, and provider interfaces from [ARCHITECTURE.md](ARCHITECTURE.md).
-- Publish initial Pydantic/JSON schemas for turn and processing results.
-- Add a deterministic fake model provider for integration tests.
-- Add the first synthetic evaluation fixtures and runner shape.
-- Maintain the shared technical baseline and assemble the milestone integration path across the client, backend, and intelligence boundaries.
+- Define `AssistantEngine`, `TurnRequest`, `EngineEvent`, and `EngineResult` from [ARCHITECTURE.md](ARCHITECTURE.md).
+- Publish their JSON schemas and a deterministic fake engine with representative success and failure fixtures.
+- Establish the shared contract-generation and contract-check path with the backend owner.
+- Coordinate pinned toolchain versions, the root task runner, `.env.example`, repository exclusions, and CI; each owner supplies and maintains the commands for their workspace.
+- Maintain the root technical baseline and assemble the integration path without implementing the backend or client internals.
 
 ### Krishna — Backend & Database
 
 - Scaffold `apps/api`, `db/migrations`, and `infra`.
-- Configure the Python workspace so the API and worker import the intelligence package.
-- Bring up local PostgreSQL with `pgvector` and local Blob-compatible storage.
-- Create initial user, conversation, message, turn, AI-run, and job migrations.
-- Publish the initial REST error envelope, turn endpoints, SSE envelope, and generated OpenAPI contract.
-- Add local authentication fixtures and the deployed OIDC configuration boundary.
+- Configure the Python workspace so the API imports the intelligence package through its public interface.
+- Bring up local PostgreSQL; the image may include `pgvector`, but vector and Blob behavior are not part of M0.
+- Create initial user, conversation, message, turn, and turn-event migrations.
+- Publish the conversation/turn endpoints, REST error envelope, SSE models, and generated OpenAPI contract.
+- Add a clearly development-only identity adapter; deployed OIDC integration remains M1 work.
 
 ### Nikhil — Frontend & Client Application
 
 - Scaffold `apps/web` with the application shell and route structure.
-- Generate or consume the initial OpenAPI client types.
-- Build a development-only fake API/event adapter matching the real contract.
-- Implement shared loading, empty, retry, and error patterns.
-- Establish responsive layout and basic accessibility checks.
+- Generate the API client types from the committed OpenAPI document.
+- Use committed contract fixtures at the transport boundary for isolated client development; do not create a second domain model.
+- Implement the minimum conversation route, composer, streamed response, completion, and failure states used by the vertical slice.
+- Establish responsive layout, keyboard behavior, and basic accessibility checks for that path.
 
 ### Integration gate
 
-A browser submits a text turn to the real API, the API calls the fake `AssistantEngine`, persists both messages, and the browser receives the result through the defined event contract. One documented local command starts each required process.
+A browser submits a known text turn to the real API. The API persists the user message and turn, invokes the deterministic fake through the real `AssistantEngine` boundary, stores ordered turn events and the assistant message, and streams the result to the browser. Refreshing the conversation reads the persisted result. Root commands install, run, check contracts, test each workstream, and execute this browser flow; CI calls the same checks.
 
-**Related issues:** #1 Project Initialization, #2 System Architecture Design, #3 Database Design, #14 Azure Infrastructure.
+**Related issue:** #1 Project Setup and Shared Contracts.
 
 ## 3. Milestone 1 — Persistent text conversation
 
@@ -75,6 +89,7 @@ A browser submits a text turn to the real API, the API calls the fake `Assistant
 
 ### Krishna
 
+- Add the AI-run migration and deployed OIDC/JWT integration.
 - Complete authenticated conversation, message, and turn repositories.
 - Enforce per-user ownership on every read and write.
 - Implement turn creation, event streaming, completion persistence, retry, and idempotency.
@@ -108,7 +123,7 @@ Freeze the first versions of:
 - Document status and failure codes
 - `ProcessedDocument` and chunk/source-locator schemas
 - `RetrievalQuery` and `ContextBundle`
-- Citation payload rendered by the client
+- `EvidenceItem` and the citation payload rendered by the client
 
 ### Soma
 
@@ -121,7 +136,7 @@ Freeze the first versions of:
 
 ### Krishna
 
-- Add document, chunk, citation, and required job migrations.
+- Add document, chunk, citation, and job migrations plus local Blob-compatible storage.
 - Implement scoped upload URLs, completion verification, status, list, and delete APIs.
 - Implement idempotent document-processing jobs and atomic publication of ready chunks.
 - Implement the PostgreSQL full-text and `pgvector` retrieval adapter required by Soma's `RetrievalPort`.
@@ -176,6 +191,8 @@ No new feature begins until the current release passes these checks:
 
 Goals are structured context connected to conversations and memory, not a separate generic task manager.
 
+Before implementation, decide from observed use whether a goal, situation, or plan needs its own persisted lifecycle or is only a view over existing context. Do not create all three resources by default.
+
 | Workstream | Work |
 |---|---|
 | Soma | Extract or interpret goal-related context, detect conflicts, and use goals during relevant answers |
@@ -199,13 +216,3 @@ Voice and image work must not create separate memory or conversation stores.
 ## 9. Milestone 6 — Connected services and controlled actions
 
 This work requires new contracts for consent, provider tokens, synchronization, preview, approval, idempotency, and audit. Calendar or email reading comes before any write capability. External actions remain prohibited until the team records those contracts in [ARCHITECTURE.md](ARCHITECTURE.md).
-
-## 10. Work selection
-
-When an agent starts a task:
-
-1. Select only work from the current milestone unless the user explicitly requests future work.
-2. Identify the owned directory and the shared contracts touched.
-3. Confirm upstream contracts exist before implementing a consumer.
-4. Keep the milestone's integration gate working while replacing fakes with real code.
-5. Report downstream work created for another member instead of implementing silently across ownership boundaries.

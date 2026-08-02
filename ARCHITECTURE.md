@@ -3,7 +3,7 @@
 **Status:** Baseline for the first release  
 **Last updated:** 2026-08-02
 
-This file is the technical contract between the AI, backend, and frontend workstreams. An implementation may differ internally, but it may not cross an ownership boundary or change a shared contract without updating the affected consumer.
+This file is the technical contract between the client, backend, and intelligence components. Internal implementations may change freely while these boundaries remain intact. Team ownership and agent behavior are defined once in [AGENTS.md](AGENTS.md).
 
 ## 1. Chosen architecture
 
@@ -11,17 +11,20 @@ ORI starts as a monorepo and a modular monolith, not a set of networked microser
 
 | Concern | Choice for the first release |
 |---|---|
-| Client | Next.js with TypeScript |
-| HTTP application | FastAPI with Python |
+| Client | Next.js App Router with TypeScript |
+| HTTP application | FastAPI, Pydantic v2, SQLAlchemy 2, and Alembic |
 | Intelligence | Python package loaded by the FastAPI application and worker |
+| Python workspace | Python 3.12 managed with `uv`; Ruff, mypy, and pytest |
+| Web workspace | Node.js 22 LTS managed with `pnpm`; ESLint, Prettier, Vitest, and Playwright |
 | Structured data | PostgreSQL |
 | Vector search | `pgvector` in the same PostgreSQL database |
-| File storage | Azure Blob Storage; Azurite or an equivalent local adapter in development |
+| File storage | Azure Blob Storage; Azurite in development |
 | Models and embeddings | Azure AI Foundry through internal provider adapters |
 | Background work | A worker consuming durable jobs recorded by the backend |
-| Client updates | REST for commands and queries; SSE for turn and processing events |
+| Client updates | REST for commands and queries; SSE for turn events |
 | Authentication | OIDC/JWT; Entra External ID in deployed environments |
 | Deployment | Azure Container Apps, managed PostgreSQL, Blob Storage, and Application Insights |
+| Root automation | A small `Makefile`; GitHub Actions calls the same targets used locally |
 
 Azure AI Search, Service Bus, Content Understanding, Voice Live, microservices, and a graph database are not first-release dependencies. They may be introduced later behind the boundaries defined here.
 
@@ -41,23 +44,27 @@ flowchart LR
 
 There are three deployable processes at most for the first release: web, API, and worker. The intelligence package is shared code, not a separate HTTP service.
 
-## 3. Repository layout and ownership
+## 3. Repository layout and boundaries
 
 The initial scaffold must follow this layout unless the team records a replacement here:
 
 ```text
 apps/
-  web/                       # Nikhil: Next.js client
-  api/                       # Krishna: FastAPI, auth, repositories, REST/SSE
+  web/                       # Next.js client
+  api/                       # FastAPI, auth, repositories, REST/SSE
 packages/
-  intelligence/              # Soma: model, ingestion, retrieval and memory logic
-  contracts/                 # Shared published API, event and engine schemas
+  intelligence/              # Model, ingestion, retrieval and memory logic
+  contracts/
+    openapi.json              # Generated from FastAPI models
+    events/                   # Generated public SSE schemas
+    intelligence/             # Generated intelligence JSON schemas
+    fixtures/                 # Versioned cross-boundary examples
 db/
-  migrations/                # Krishna: PostgreSQL migrations
-infra/                       # Krishna: local and Azure deployment definitions
+  migrations/                # PostgreSQL migrations
+infra/                       # Local and Azure deployment definitions
 tests/
   e2e/                       # Shared end-to-end scenarios
-  evals/                     # Soma: retrieval and response quality cases
+  evals/                     # Retrieval and response quality cases
 ```
 
 ### Dependency rules
@@ -71,7 +78,7 @@ tests/
 7. `packages/contracts` contains schemas and generated types, not business logic.
 8. Background processing uses the same repositories and intelligence interfaces as the API; it does not create a second implementation path.
 
-These rules let each member work in a separate directory while keeping integration explicit.
+These rules let each workstream develop independently while keeping integration explicit.
 
 ## 4. Shared contracts
 
@@ -79,38 +86,64 @@ These rules let each member work in a separate directory while keeping integrati
 
 | Contract | Publisher | Consumers |
 |---|---|---|
-| REST/OpenAPI | Krishna | Nikhil; Soma for AI-triggering operations |
-| SSE event envelope | Krishna | Nikhil |
-| Intelligence engine request/result | Soma | Krishna |
-| Document processor result | Soma | Krishna |
-| Retrieval port request/result | Soma defines required semantics; Krishna implements storage adapter | Soma and Krishna |
-| Database schema | Krishna | Soma reviews fields used for retrieval, chunks, memory, and evaluation |
+| REST/OpenAPI | Backend request/response models | Client; intelligence integration tests where relevant |
+| SSE event envelope | Backend event models | Client |
+| Intelligence engine request/result | Intelligence models | Backend |
+| Document processor result, from M2 | Intelligence models | Backend worker |
+| Retrieval port request/result, from M2 | Intelligence models; backend supplies the adapter | Intelligence and backend |
+| Database schema | Backend migrations | Backend repositories and integration tests |
 | End-to-end fixtures | Relevant feature owner | All affected workstreams |
-| Architecture baseline and integrated release path | Soma | Krishna and Nikhil for their owned systems |
 
-The publisher may change an implementation without approval. Changing a field name, type, meaning, status, event order, or error behavior requires the consumer to be updated in the same change or against an agreed versioned contract. Soma keeps these contracts aligned with the overall architecture and integration sequence without taking implementation ownership away from their publishers.
+The publisher may change an implementation without changing the contract. Changing a field name, type, meaning, state transition, event order, or error behavior requires every affected consumer to be updated in the same change or against an agreed versioned contract.
 
 ### Public API source of truth
 
-FastAPI models are authoritative for REST. The generated OpenAPI document is committed under `packages/contracts` once scaffolding exists. The frontend generates or derives TypeScript types from that document; it must not maintain a second handwritten version of the same payload.
+FastAPI models are authoritative for REST and public SSE events. The generated OpenAPI document and event schemas are committed under `packages/contracts` once scaffolding exists. The frontend generates or derives TypeScript types from those artifacts; it must not maintain a second handwritten version of the same payload.
 
 ### Intelligence source of truth
 
 Pydantic models in `packages/intelligence` are authoritative for engine and document-processing results. Their JSON schemas are published under `packages/contracts/intelligence` for backend tests and review.
 
+### Contract introduction by milestone
+
+Contracts become authoritative only when a milestone has executable behavior that uses them:
+
+| Milestone | Contracts introduced |
+|---|---|
+| M0 | Conversation and turn REST payloads, error envelope, turn SSE events, `TurnRequest`, `EngineEvent`, and `EngineResult` |
+| M1 | Additive model-run metadata and typed provider failures |
+| M2 | Document upload/status, `DocumentInput`, `ProcessedDocument`, `RetrievalQuery`, `ContextBundle`, `EvidenceItem`, and citation payloads |
+| M3 | Memory candidate, stored memory, source link, and memory lifecycle payloads |
+| M4 | Goal, situation, or plan contracts only when their lifecycle and user controls are implemented |
+| M6 | Proposed-action and approval contracts with consent, execution, and audit behavior |
+
+Do not add empty placeholder schemas for later concepts. A name in the product direction is not a stable data contract until its behavior, persistence, permissions, and integration gate are defined.
+
 ## 5. Core application interfaces
 
-The names below define behavior, not required Python syntax.
+Milestone 0 establishes one intelligence boundary:
 
 ```text
-AssistantEngine.run_turn(TurnRequest, RetrievalPort) -> stream[EngineEvent]
+AssistantEngine.run_turn(TurnRequest) -> stream[EngineEvent]
+```
+
+The backend supplies stable identifiers, the new user message, and bounded recent conversation context in `TurnRequest`. It does not pass credentials, ORM models, database sessions, or provider-specific objects. The engine emits typed delta, completion, or failure events. The deterministic fake used by M0 implements this exact interface; it is not a separate integration path.
+
+Milestone 1 adds the provider boundary used by the real engine:
+
+```text
+ModelProvider.generate(ModelRequest) -> ModelResult
+```
+
+Milestone 2 adds document and retrieval interfaces behind the same engine boundary:
+
+```text
 DocumentProcessor.process(DocumentInput) -> ProcessedDocument
 EmbeddingProvider.embed(list[str]) -> list[Vector]
-ModelProvider.generate(ModelRequest) -> ModelResult
 RetrievalPort.search(RetrievalQuery) -> ContextBundle
 ```
 
-`TurnRequest` contains stable IDs, the new user message, conversation metadata, and approved attachment IDs. It does not contain credentials or raw database objects.
+Provider and retrieval dependencies are injected when the engine is constructed. Adding them does not change how the backend invokes `run_turn`.
 
 `ContextBundle` contains bounded source items:
 
@@ -155,17 +188,28 @@ RetrievalPort.search(RetrievalQuery) -> ContextBundle
 
 The backend assigns persistent chunk IDs and rejects a result whose document ID, checksum context, schema, chunk keys, or embedding dimensions do not match the processing job.
 
-A completed engine result contains:
+A completed engine result grows additively with the runtime behavior:
+
+| Milestone | Result fields |
+|---|---|
+| M0 | `schema_version`, final `answer` |
+| M1 | Model deployment, prompt version, usage, latency, and provider request ID |
+| M2 | Validated citations referencing supplied context source IDs |
+
+The M2 shape is:
 
 ```json
 {
+  "schema_version": 1,
   "answer": "final assistant text",
   "citations": [
     { "source_id": "opaque-id", "start": 42, "end": 96 }
   ],
   "model": "deployment-name",
   "prompt_version": "answer-v1",
-  "usage": { "input_tokens": 0, "output_tokens": 0 }
+  "usage": { "input_tokens": 0, "output_tokens": 0 },
+  "latency_ms": 0,
+  "provider_request_id": "opaque-id"
 }
 ```
 
@@ -173,7 +217,9 @@ The backend rejects citations whose `source_id` was not present in the supplied 
 
 ## 6. Public API for the first release
 
-Exact payload schemas are defined in OpenAPI, but the resource surface is fixed here so the client and backend do not build different products.
+Exact payload schemas are defined in OpenAPI. Endpoints are introduced with the milestone that uses them so an agent cannot mistake the eventual surface for its current task.
+
+Milestones 0 and 1:
 
 ```text
 POST   /v1/conversations
@@ -183,13 +229,16 @@ GET    /v1/conversations/{conversation_id}
 POST   /v1/conversations/{conversation_id}/turns
 GET    /v1/turns/{turn_id}
 GET    /v1/turns/{turn_id}/events
+```
 
+Milestone 2 adds:
+
+```text
 POST   /v1/document-uploads
 POST   /v1/documents/{document_id}/complete
 GET    /v1/documents
 GET    /v1/documents/{document_id}
 DELETE /v1/documents/{document_id}
-
 ```
 
 Milestone 3 adds `GET`, `POST`, `PATCH`, and `DELETE` operations under `/v1/memories` without changing the conversation or turn resources.
@@ -207,8 +256,8 @@ Milestone 3 adds `GET`, `POST`, `PATCH`, and `DELETE` operations under `/v1/memo
 ```json
 {
   "error": {
-    "code": "document_not_ready",
-    "message": "The document is still being processed.",
+    "code": "turn_failed",
+    "message": "The response could not be completed.",
     "request_id": "opaque-id",
     "details": {}
   }
@@ -222,18 +271,17 @@ Milestone 3 adds `GET`, `POST`, `PATCH`, and `DELETE` operations under `/v1/memo
 ```text
 turn.started
 assistant.delta
-assistant.citation
 turn.completed
 turn.failed
 ```
 
-Every event has `event_id`, `event_type`, `sequence`, `occurred_at`, `turn_id`, and `payload`. The client deduplicates by `event_id`, orders by `sequence`, and reconnects using the last received event ID. `turn.completed` contains the persisted assistant message ID; deltas are not treated as durable messages.
+M2 may emit `assistant.citation` before completion. Every event has `schema_version`, `event_id`, `event_type`, `sequence`, `occurred_at`, `turn_id`, and a payload defined for that event type. The client deduplicates by `event_id`, orders by `sequence`, and reconnects using the last received event ID. `turn.completed` contains the persisted assistant message ID; deltas are not treated as durable messages.
 
 Document processing status is read from the document resource. A later implementation may add document SSE events without changing the document state model.
 
 ## 7. Data model
 
-Krishna owns the final SQL design and migrations. These entities and relationships are required for the shared behavior:
+These entities and relationships are introduced only when their milestone needs them. The backend owns the final SQL design and migrations.
 
 | Entity | Introduced | Required purpose |
 |---|---|---|
@@ -241,8 +289,9 @@ Krishna owns the final SQL design and migrations. These entities and relationshi
 | `conversations` | M0 | User-owned conversation metadata |
 | `messages` | M0 | Ordered user and assistant messages with generation status |
 | `turns` | M0 | One user request and its AI processing lifecycle |
-| `ai_runs` | M0 | Model, prompt version, timings, token usage, status, and request ID |
-| `jobs` | M0 | Durable background work with attempt count, lease, and failure state |
+| `turn_events` | M0 | Ordered public turn events used for SSE replay and deduplication |
+| `ai_runs` | M1 | Model, prompt version, timings, token usage, status, and request ID |
+| `jobs` | M2 | Durable background work with attempt count, lease, and failure state |
 | `documents` | M2 | File metadata, blob key, checksum, type, status, and failure code |
 | `document_chunks` | M2 | Ordered text, source locator, search text, and embedding |
 | `citations` | M2 | Assistant message to document chunk or later memory source |
@@ -253,6 +302,7 @@ Required rules:
 - User-owned rows are impossible to fetch without a user scope in repository methods.
 - A chunk belongs to exactly one document; a document belongs to exactly one user.
 - Message order is stable within a conversation.
+- Event sequence is stable within a turn and event IDs are unique.
 - Document states are `uploaded`, `queued`, `processing`, `ready`, `failed`, or `deleting`.
 - Turn states are `queued`, `running`, `completed`, or `failed`.
 - When M3 is implemented, memory states are `candidate`, `active`, `superseded`, or `deleted`.
@@ -267,12 +317,12 @@ PostgreSQL is canonical. Embeddings are derived data and may be regenerated. Blo
 
 1. The client posts a message with a client-generated idempotency key.
 2. The backend verifies ownership and persists the user message and `turn`.
-3. The backend invokes `AssistantEngine` with a retrieval adapter bound to that user.
-4. The intelligence package creates a retrieval query and receives a bounded context bundle.
-5. The engine streams answer events and returns a completed structured result.
-6. The backend validates source IDs and persists the assistant message, citations, and run metadata in a transaction.
-7. The backend emits `turn.completed`; the client replaces temporary streaming state with persisted state.
-8. Failure records a typed turn error and can be retried without duplicating the user message.
+3. The backend constructs a bounded `TurnRequest` and invokes `AssistantEngine`.
+4. The engine emits typed events. In M2 it may retrieve context through an authenticated-user-bound adapter supplied at construction.
+5. The backend records public turn events in order and forwards them through SSE.
+6. On completion, the backend validates the engine result and persists the assistant message, valid citations when present, and run metadata when present.
+7. The backend records `turn.completed`; the client replaces temporary streaming state with the persisted message.
+8. Failure records a typed event and turn state and can be retried without duplicating the user message.
 
 ### Document ingestion
 
@@ -361,9 +411,9 @@ Every screen must handle loading, empty, success, partial/processing, retryable 
 | Intelligence | Unit tests for chunking/query/context logic; schema tests; versioned eval cases |
 | Backend | Repository and migration tests; auth isolation; API contracts; job retry/idempotency |
 | Frontend | Component states; API/event integration; reconnect/deduplication; accessibility |
-| Shared | M1 text turn, M2 document-grounded answer/deletion, and M3 memory reuse/deletion scenarios |
+| Shared | M0 deterministic vertical slice, M1 real text turn, M2 document-grounded answer/deletion, and M3 memory reuse/deletion scenarios |
 
-An integration is complete only when it passes through the real contract. A mocked frontend, direct database script, isolated notebook, or successful model call does not prove the product path.
+An integration is complete only when it passes through the real contract. A deterministic fake behind a real boundary is valid when the milestone calls for it; a mocked frontend, direct database script, isolated notebook, or successful provider call does not prove the product path.
 
 ## 13. Future extension points
 

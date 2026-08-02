@@ -3,7 +3,7 @@
 **Status:** Working product contract  
 **Last updated:** 2026-08-02
 
-This file defines what ORI is building and what is intentionally deferred. Technical decisions belong in [ARCHITECTURE.md](ARCHITECTURE.md); delivery order belongs in [ROADMAP.md](ROADMAP.md).
+This file defines what ORI is building and what is intentionally deferred. Technical decisions belong in [ARCHITECTURE.md](ARCHITECTURE.md), delivery order belongs in [ROADMAP.md](ROADMAP.md), and team execution rules belong in [AGENTS.md](AGENTS.md).
 
 ## 1. Product
 
@@ -91,17 +91,7 @@ Deferred work is not added to the first release merely because an Azure service 
 - Model prompts never decide authentication, authorization, retention, or deletion.
 - Future actions outside ORI require a separate permission and approval design.
 
-## 6. Team ownership
-
-| Member | Owns | Expected output |
-|---|---|---|
-| Soma | AI Systems, Intelligence & Integration | Overall technical architecture, intelligence package, model gateway, ingestion, retrieval, RAG, memory behavior, evaluation, cross-workstream alignment, and release integration |
-| Krishna | Backend & Database | FastAPI application, authentication, PostgreSQL and `pgvector`, migrations, repositories, document storage, jobs, APIs, deployment plumbing, and operational reliability |
-| Nikhil | Frontend & Client Application | Next.js application, navigation, chat, document and memory interfaces, API/event integration, responsive behavior, accessibility, and complete client states |
-
-Ownership is a boundary for independent work, not a ban on review. Soma maintains the system-level direction and integration path; Krishna and Nikhil retain complete engineering ownership inside their respective areas. Shared contracts are agreed with every affected owner before separate implementation begins.
-
-## 7. Quality bar
+## 6. Quality bar
 
 The first release is ready only when all of the following are true:
 
@@ -114,7 +104,7 @@ The first release is ready only when all of the following are true:
 - The client exposes backend, processing, and model failures without inventing success.
 - A new developer can run the system from commands recorded in [AGENTS.md](AGENTS.md) once code scaffolding exists.
 
-## 8. Later product direction
+## 7. Later product direction
 
 Later capabilities must extend the same conversation, source, and memory contracts:
 
@@ -125,6 +115,6 @@ Later capabilities must extend the same conversation, source, and memory contrac
 5. **Connected services:** read approved calendar, email, or files with explicit scopes and revocation.
 6. **Controlled actions:** propose and execute narrow actions only after permission, preview, confirmation, and audit behavior are designed.
 
-## 9. Change rule
+## 8. Change rule
 
-Changes to the first-release scope, ownership boundaries, canonical data stores, or trust rules must update this file, [ARCHITECTURE.md](ARCHITECTURE.md), and [ROADMAP.md](ROADMAP.md) in the same change.
+Changes to the first-release scope or product trust rules must update this file. When the change affects system boundaries or delivery order, update [ARCHITECTURE.md](ARCHITECTURE.md) or [ROADMAP.md](ROADMAP.md) in the same change.

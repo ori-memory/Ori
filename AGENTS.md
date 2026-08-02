@@ -1,6 +1,6 @@
 # Repository Instructions for Coding Agents
 
-This file is the operating contract for any coding agent working in ORI. Keep it short, executable, and current. Product scope is in [PLAN.md](PLAN.md), technical boundaries are in [ARCHITECTURE.md](ARCHITECTURE.md), and delivery order is in [ROADMAP.md](ROADMAP.md).
+This file is the operating contract for any coding agent working in ORI. Start agents from the repository root; if a tool does not load `AGENTS.md` automatically, its first instruction must be to read this file. Product scope is in [PLAN.md](PLAN.md), technical boundaries are in [ARCHITECTURE.md](ARCHITECTURE.md), and delivery order is in [ROADMAP.md](ROADMAP.md).
 
 ## 1. Start every task this way
 
@@ -9,13 +9,26 @@ This file is the operating contract for any coding agent working in ORI. Keep it
 3. Identify one primary workstream: intelligence, backend/database, or frontend/client.
 4. Read only the relevant sections of [ARCHITECTURE.md](ARCHITECTURE.md), plus [PLAN.md](PLAN.md) when user-visible behavior or scope is affected.
 5. List the shared contract, migration, or event schema the task consumes or changes.
-6. If a required contract does not exist, define the contract before implementing its consumers. Do not guess another workstream's behavior in private code.
+6. Identify the exact command or observable flow that will prove the work is complete.
 
-If an issue conflicts with these four files, stop and surface the conflict. Do not silently implement a fourth design.
+Before editing, state this compact task frame in the working response:
+
+```text
+Issue: number and title
+Milestone: M0–M6
+Area: intelligence | backend | frontend | shared
+Paths: expected owned paths
+Contracts: consumed or changed, or none
+Proof: commands or integration flow
+```
+
+If a required contract does not exist, define it only when the current milestone and the primary owner authorize it. Otherwise leave a precise handoff; do not guess another workstream's behavior or create a placeholder for a later feature.
+
+If an issue conflicts with these four files, surface the conflict before implementation. When an explicit user decision changes direction, update the relevant source of truth before building against it. Do not silently implement a fourth design.
 
 ## 2. Sources of truth
 
-Use this precedence when documents disagree:
+The current explicit instruction from the user governs the task. Among repository artifacts, use this precedence when they disagree:
 
 1. `PLAN.md` — product and release scope
 2. `ARCHITECTURE.md` — technology, boundaries, data, and contracts
@@ -26,12 +39,14 @@ An issue may narrow the work. It may not expand the release or replace an archit
 
 ## 3. Ownership and allowed dependencies
 
-| Workstream | Owner | Primary paths | Must not own |
+This is the only authoritative team ownership table in the repository.
+
+| Workstream | Accountable owner | Primary paths | Does not decide alone |
 |---|---|---|---|
-| AI Systems, Intelligence & Integration | Soma | `packages/intelligence`, `tests/evals`, intelligence schemas in `packages/contracts` | FastAPI routes, SQL migrations, frontend components |
-| Backend & Database | Krishna | `apps/api`, `db/migrations`, `infra`, backend portions of `packages/contracts` | Prompts/model behavior, frontend screens |
-| Frontend & Client Application | Nikhil | `apps/web`, generated client bindings | Direct model/database access, backend persistence rules |
-| System architecture and integration | Soma with affected owners | `packages/contracts`, `tests/e2e`, the four root documents | Implementation inside another owner's primary paths |
+| AI Systems, Intelligence & Integration | Soma | `packages/intelligence`, `tests/evals`, intelligence schemas published to `packages/contracts` | Public API behavior, SQL persistence, or client implementation |
+| Backend & Database | Krishna | `apps/api`, `db/migrations`, `infra`, REST/SSE sources published to `packages/contracts` | Model/retrieval behavior or client implementation |
+| Frontend & Client Application | Nikhil | `apps/web`, generated client bindings, client tests | Server persistence, public contract meaning, or intelligence behavior |
+| System architecture and integration | Soma with affected owners | `tests/e2e`, the four root documents, cross-contract compatibility | Internal implementation inside another owner's primary paths |
 
 Dependency direction is fixed:
 
@@ -43,7 +58,9 @@ apps/web  →  apps/api  →  packages/intelligence
 
 The intelligence package accesses stored context through backend-implemented typed ports. It does not import `apps/api` or connect to the database. The frontend accesses data only through the public API, except for a backend-issued scoped Blob upload URL.
 
-For work spanning multiple areas, Soma maintains architectural alignment, dependency order, and the integrated result. Krishna and Nikhil remain responsible for technical decisions and implementation quality within their owned systems.
+The publisher owns a contract's authoritative source; generated files in `packages/contracts` are never edited as an alternative source. Soma maintains architectural alignment, dependency order, end-to-end compatibility, and the integrated result. Krishna and Nikhil remain responsible for technical decisions and implementation quality within their systems. Review across workstreams is expected; silently taking over another workstream is not.
+
+Frontend ownership means the complete client application and user workflow, not only styling. Backend ownership means application services, data integrity, security, and operations, not only CRUD endpoints. Intelligence ownership means evaluated model, retrieval, and memory behavior plus their integration contracts, not merely calling a model API.
 
 ## 4. Contract-first collaboration
 
@@ -64,6 +81,8 @@ For a contract change:
 5. Keep changes additive where practical. Version changes that alter meaning or event order.
 
 Do not create handwritten frontend types that duplicate OpenAPI. Do not pass raw ORM models into intelligence code. Do not expose provider-specific model events to the client.
+
+A consumer must be able to develop from the published schema and committed fixture without reading the producer's implementation. If that is not true, the boundary is incomplete.
 
 ## 5. Workstream rules
 
@@ -100,8 +119,11 @@ Do not create handwritten frontend types that duplicate OpenAPI. Do not pass raw
 
 - Work only in the current roadmap milestone unless the user explicitly requests later work.
 - Prefer the smallest complete vertical behavior over speculative frameworks.
+- Do not introduce a schema, table, endpoint, abstraction, or screen solely for a future milestone.
 - Do not introduce a microservice, agent framework, graph database, Azure AI Search, Service Bus, or another state store without the need and migration being recorded in `ARCHITECTURE.md`.
 - Do not implement voice, image-specific processing, goals, dashboards, connected accounts, or external actions as part of first-release tasks.
+- Keep fakes behind the same interface as the real implementation and restrict them to development or tests. Never create a second product path around a fake.
+- Add a dependency only when the current task needs it; include its lockfile and configuration in the same change.
 - Preserve unrelated changes already in the workspace.
 - Do not commit, push, open a pull request, change GitHub issues, provision cloud resources, or perform real external actions unless the user explicitly asks.
 
@@ -114,8 +136,8 @@ Milestone 0 must add a root task runner or equivalent and replace this section w
 | Purpose | Required command once scaffolded |
 |---|---|
 | Install dependencies | One command from repository root |
-| Start web, API, worker, database, and local storage | One documented development command or a short exact sequence |
-| Run intelligence tests/evals | Exact scoped command |
+| Start the services required by the current milestone | M0 starts web, API, and PostgreSQL; later milestones extend the command |
+| Run intelligence tests | Exact scoped command; add the evaluation command when evaluations begin |
 | Run backend tests/migrations | Exact scoped command |
 | Run frontend tests/type checks | Exact scoped command |
 | Run contract checks | Exact generation plus clean-diff check |
@@ -129,10 +151,12 @@ Agents must report the exact commands executed and their outcomes. “Should pas
 
 A task is complete when:
 
-- It works through the real owned boundary, not only a notebook, mock, or isolated component.
+- It works through the owned boundary named in the issue. A milestone-approved fake behind that boundary is valid; bypassing the boundary is not.
 - Relevant unit, contract, integration, or evaluation coverage is included.
 - Failure, retry, authorization, deletion, and empty-state behavior relevant to the task is handled.
 - Changed contracts and migrations are published and documented.
+- Generated contracts reproduce cleanly from their authoritative sources.
+- No unrelated workstream was rewritten merely to make the local implementation easier.
 - No secrets, personal data, generated uploads, debug output, or unrelated edits are included.
 
 End every implementation handoff with:
