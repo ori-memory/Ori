@@ -1,0 +1,38 @@
+{
+  "engine_events": [
+    {
+      "error": {
+        "code": "mock_failure",
+        "message": "The deterministic engine was asked to fail.",
+        "retryable": false
+      },
+      "kind": "failed"
+    }
+  ],
+  "intelligence_request": {
+    "conversation_id": "00000000-0000-4000-8000-000000000020",
+    "message": "__fail__",
+    "recent_context": [],
+    "schema_version": 1,
+    "turn_id": "00000000-0000-4000-8000-000000000010",
+    "user_message_id": "00000000-0000-4000-8000-000000000030"
+  },
+  "stream_events": [
+    {
+      "event_id": "00000000-0000-4000-8000-000000000299",
+      "event_type": "turn.failed",
+      "occurred_at": "2026-08-02T00:00:00Z",
+      "payload": {
+        "code": "mock_failure",
+        "message": "The deterministic engine was asked to fail.",
+        "retryable": false
+      },
+      "schema_version": 1,
+      "sequence": 2,
+      "turn_id": "00000000-0000-4000-8000-000000000010"
+    }
+  ],
+  "turn_create": {
+    "content": "__fail__"
+  }
+}

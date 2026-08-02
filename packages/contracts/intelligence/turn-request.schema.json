@@ -1,0 +1,75 @@
+{
+  "$defs": {
+    "ConversationContextMessage": {
+      "additionalProperties": false,
+      "properties": {
+        "content": {
+          "maxLength": 32000,
+          "minLength": 1,
+          "title": "Content",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "user",
+            "assistant"
+          ],
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "required": [
+        "role",
+        "content"
+      ],
+      "title": "ConversationContextMessage",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "conversation_id": {
+      "format": "uuid",
+      "title": "Conversation Id",
+      "type": "string"
+    },
+    "message": {
+      "maxLength": 32000,
+      "minLength": 1,
+      "title": "Message",
+      "type": "string"
+    },
+    "recent_context": {
+      "items": {
+        "$ref": "#/$defs/ConversationContextMessage"
+      },
+      "maxItems": 24,
+      "title": "Recent Context",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "turn_id": {
+      "format": "uuid",
+      "title": "Turn Id",
+      "type": "string"
+    },
+    "user_message_id": {
+      "format": "uuid",
+      "title": "User Message Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "turn_id",
+    "conversation_id",
+    "user_message_id",
+    "message"
+  ],
+  "title": "TurnRequest",
+  "type": "object"
+}

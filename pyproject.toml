@@ -1,0 +1,47 @@
+[project]
+name = "ori-workspace"
+version = "0.1.0"
+description = "ORI monorepo development workspace"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "ori-api",
+    "ori-intelligence",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28,<0.29",
+    "mypy>=1.15,<2",
+    "pytest>=8.3,<9",
+    "pytest-asyncio>=0.25,<1",
+    "ruff>=0.9,<1",
+]
+
+[tool.uv.sources]
+ori-api = { workspace = true }
+ori-intelligence = { workspace = true }
+
+[tool.uv.workspace]
+members = ["apps/api", "packages/intelligence"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+extend-exclude = ["apps/web", "packages/contracts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.pytest.ini_options]
+addopts = "-ra"
+testpaths = ["packages/intelligence/tests", "apps/api/tests"]
+asyncio_mode = "auto"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+packages = ["ori_intelligence", "ori_api"]
+mypy_path = ["packages/intelligence/src", "apps/api/src"]

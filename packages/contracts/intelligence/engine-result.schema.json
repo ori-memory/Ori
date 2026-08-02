@@ -1,0 +1,22 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "answer": {
+      "maxLength": 64000,
+      "minLength": 1,
+      "title": "Answer",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "answer"
+  ],
+  "title": "EngineResult",
+  "type": "object"
+}

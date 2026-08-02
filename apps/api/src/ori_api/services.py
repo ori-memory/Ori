@@ -1,0 +1,318 @@
+import logging
+from collections.abc import Sequence
+from uuid import UUID, uuid4
+
+from ori_intelligence import (
+    AssistantEngine,
+    ConversationContextMessage,
+    EngineCompletedEvent,
+    EngineDeltaEvent,
+    EngineFailedEvent,
+    TurnRequest,
+)
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
+
+from ori_api.database import SessionLocal
+from ori_api.errors import ApiError
+from ori_api.models import Conversation, Message, Turn, TurnEvent, User
+from ori_api.schemas import (
+    AssistantDeltaPayload,
+    StreamEvent,
+    TurnCompletedPayload,
+    TurnFailedPayload,
+    TurnStartedPayload,
+    stream_event_adapter,
+)
+
+logger = logging.getLogger(__name__)
+
+
+def _user_for_subject(session: Session, subject: str) -> User:
+    user = session.scalar(select(User).where(User.external_subject == subject))
+    if user is not None:
+        return user
+    user = User(id=uuid4(), external_subject=subject)
+    session.add(user)
+    session.flush()
+    return user
+
+
+def create_conversation(session: Session, subject: str, title: str) -> Conversation:
+    user = _user_for_subject(session, subject)
+    conversation = Conversation(id=uuid4(), user_id=user.id, title=title)
+    session.add(conversation)
+    session.commit()
+    session.refresh(conversation)
+    return conversation
+
+
+def list_conversations(session: Session, subject: str) -> Sequence[Conversation]:
+    return session.scalars(
+        select(Conversation)
+        .join(User, User.id == Conversation.user_id)
+        .where(User.external_subject == subject)
+        .order_by(Conversation.updated_at.desc(), Conversation.id.desc())
+    ).all()
+
+
+def get_conversation(session: Session, subject: str, conversation_id: UUID) -> Conversation:
+    conversation = session.scalar(
+        select(Conversation)
+        .join(User, User.id == Conversation.user_id)
+        .where(Conversation.id == conversation_id, User.external_subject == subject)
+        .options(selectinload(Conversation.messages))
+    )
+    if conversation is None:
+        raise ApiError(404, "conversation_not_found", "The conversation was not found.")
+    conversation.messages.sort(key=lambda message: message.sequence)
+    return conversation
+
+
+def create_turn(
+    session: Session,
+    subject: str,
+    conversation_id: UUID,
+    content: str,
+    idempotency_key: str,
+) -> tuple[Turn, bool]:
+    user = _user_for_subject(session, subject)
+    existing = session.scalar(
+        select(Turn).where(
+            Turn.user_id == user.id,
+            Turn.idempotency_key == idempotency_key,
+        )
+    )
+    if existing is not None:
+        session.commit()
+        return existing, False
+
+    conversation = session.scalar(
+        select(Conversation)
+        .where(Conversation.id == conversation_id, Conversation.user_id == user.id)
+        .with_for_update()
+    )
+    if conversation is None:
+        session.rollback()
+        raise ApiError(404, "conversation_not_found", "The conversation was not found.")
+
+    user_message = Message(
+        id=uuid4(),
+        conversation_id=conversation.id,
+        user_id=user.id,
+        role="user",
+        content=content,
+        sequence=conversation.next_message_sequence,
+    )
+    conversation.next_message_sequence += 1
+    session.add(user_message)
+    session.flush()
+
+    turn = Turn(
+        id=uuid4(),
+        conversation_id=conversation.id,
+        user_id=user.id,
+        user_message_id=user_message.id,
+        idempotency_key=idempotency_key,
+        state="running",
+        next_event_sequence=2,
+    )
+    session.add(turn)
+    session.flush()
+    started = TurnEvent(
+        id=uuid4(),
+        turn_id=turn.id,
+        user_id=user.id,
+        sequence=1,
+        event_type="turn.started",
+        payload=TurnStartedPayload(user_message_id=user_message.id).model_dump(mode="json"),
+    )
+    session.add(started)
+    session.commit()
+    session.refresh(turn)
+    return turn, True
+
+
+def get_turn(session: Session, subject: str, turn_id: UUID) -> Turn:
+    turn = session.scalar(
+        select(Turn)
+        .join(User, User.id == Turn.user_id)
+        .where(Turn.id == turn_id, User.external_subject == subject)
+    )
+    if turn is None:
+        raise ApiError(404, "turn_not_found", "The turn was not found.")
+    return turn
+
+
+def event_cursor(session: Session, turn_id: UUID, event_id: UUID) -> int:
+    sequence = session.scalar(
+        select(TurnEvent.sequence).where(
+            TurnEvent.turn_id == turn_id,
+            TurnEvent.id == event_id,
+        )
+    )
+    if sequence is None:
+        raise ApiError(409, "event_cursor_invalid", "The event cursor is not valid for this turn.")
+    return sequence
+
+
+def events_after(session: Session, turn_id: UUID, sequence: int) -> Sequence[TurnEvent]:
+    return session.scalars(
+        select(TurnEvent)
+        .where(TurnEvent.turn_id == turn_id, TurnEvent.sequence > sequence)
+        .order_by(TurnEvent.sequence)
+    ).all()
+
+
+def stream_event(event: TurnEvent) -> StreamEvent:
+    return stream_event_adapter.validate_python(
+        {
+            "schema_version": 1,
+            "event_id": event.id,
+            "event_type": event.event_type,
+            "sequence": event.sequence,
+            "occurred_at": event.occurred_at,
+            "turn_id": event.turn_id,
+            "payload": event.payload,
+        }
+    )
+
+
+def _context_for_turn(session: Session, turn: Turn) -> list[ConversationContextMessage]:
+    messages = list(
+        session.scalars(
+            select(Message)
+            .where(
+                Message.conversation_id == turn.conversation_id,
+                Message.id != turn.user_message_id,
+            )
+            .order_by(Message.sequence.desc())
+            .limit(24)
+        ).all()
+    )
+    messages.reverse()
+    return [
+        ConversationContextMessage(role=message.role, content=message.content)  # type: ignore[arg-type]
+        for message in messages
+    ]
+
+
+def _record_delta(turn_id: UUID, text: str) -> None:
+    with SessionLocal() as session:
+        turn = session.scalar(select(Turn).where(Turn.id == turn_id).with_for_update())
+        if turn is None or turn.state in {"completed", "failed"}:
+            return
+        session.add(
+            TurnEvent(
+                id=uuid4(),
+                turn_id=turn.id,
+                user_id=turn.user_id,
+                sequence=turn.next_event_sequence,
+                event_type="assistant.delta",
+                payload=AssistantDeltaPayload(text=text).model_dump(mode="json"),
+            )
+        )
+        turn.next_event_sequence += 1
+        session.commit()
+
+
+def _record_completion(turn_id: UUID, answer: str) -> None:
+    with SessionLocal() as session:
+        turn = session.scalar(select(Turn).where(Turn.id == turn_id).with_for_update())
+        if turn is None or turn.state in {"completed", "failed"}:
+            return
+        conversation = session.scalar(
+            select(Conversation).where(Conversation.id == turn.conversation_id).with_for_update()
+        )
+        if conversation is None:
+            raise RuntimeError("turn conversation disappeared")
+        assistant_message = Message(
+            id=uuid4(),
+            conversation_id=conversation.id,
+            user_id=turn.user_id,
+            role="assistant",
+            content=answer,
+            sequence=conversation.next_message_sequence,
+        )
+        conversation.next_message_sequence += 1
+        session.add(assistant_message)
+        session.flush()
+        turn.assistant_message_id = assistant_message.id
+        turn.state = "completed"
+        session.add(
+            TurnEvent(
+                id=uuid4(),
+                turn_id=turn.id,
+                user_id=turn.user_id,
+                sequence=turn.next_event_sequence,
+                event_type="turn.completed",
+                payload=TurnCompletedPayload(assistant_message_id=assistant_message.id).model_dump(
+                    mode="json"
+                ),
+            )
+        )
+        turn.next_event_sequence += 1
+        session.commit()
+
+
+def _record_failure(turn_id: UUID, code: str, message: str, retryable: bool) -> None:
+    with SessionLocal() as session:
+        turn = session.scalar(select(Turn).where(Turn.id == turn_id).with_for_update())
+        if turn is None or turn.state in {"completed", "failed"}:
+            return
+        turn.state = "failed"
+        turn.error_code = code
+        turn.error_message = message
+        session.add(
+            TurnEvent(
+                id=uuid4(),
+                turn_id=turn.id,
+                user_id=turn.user_id,
+                sequence=turn.next_event_sequence,
+                event_type="turn.failed",
+                payload=TurnFailedPayload(
+                    code=code,
+                    message=message,
+                    retryable=retryable,
+                ).model_dump(mode="json"),
+            )
+        )
+        turn.next_event_sequence += 1
+        session.commit()
+
+
+async def process_turn(turn_id: UUID, engine: AssistantEngine) -> None:
+    try:
+        with SessionLocal() as session:
+            turn = session.get(Turn, turn_id)
+            if turn is None or turn.state in {"completed", "failed"}:
+                return
+            user_message = session.get(Message, turn.user_message_id)
+            if user_message is None:
+                raise RuntimeError("turn user message disappeared")
+            request = TurnRequest(
+                turn_id=turn.id,
+                conversation_id=turn.conversation_id,
+                user_message_id=user_message.id,
+                message=user_message.content,
+                recent_context=_context_for_turn(session, turn),
+            )
+
+        async for event in engine.run_turn(request):
+            if isinstance(event, EngineDeltaEvent):
+                _record_delta(turn_id, event.text)
+            elif isinstance(event, EngineCompletedEvent):
+                _record_completion(turn_id, event.result.answer)
+                return
+            elif isinstance(event, EngineFailedEvent):
+                _record_failure(
+                    turn_id,
+                    event.error.code,
+                    event.error.message,
+                    event.error.retryable,
+                )
+                return
+        _record_failure(turn_id, "engine_incomplete", "The engine ended without a result.", False)
+    except Exception:
+        logger.exception("turn processing failed", extra={"turn_id": str(turn_id)})
+        _record_failure(turn_id, "internal_error", "The response could not be completed.", True)

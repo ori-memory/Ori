@@ -1,0 +1,132 @@
+{
+  "$defs": {
+    "EngineCompletedEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "completed",
+          "default": "completed",
+          "title": "Kind",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/EngineResult"
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "title": "EngineCompletedEvent",
+      "type": "object"
+    },
+    "EngineDeltaEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "delta",
+          "default": "delta",
+          "title": "Kind",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "EngineDeltaEvent",
+      "type": "object"
+    },
+    "EngineFailedEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "error": {
+          "$ref": "#/$defs/EngineFailure"
+        },
+        "kind": {
+          "const": "failed",
+          "default": "failed",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "error"
+      ],
+      "title": "EngineFailedEvent",
+      "type": "object"
+    },
+    "EngineFailure": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "pattern": "^[a-z0-9_]+$",
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "retryable": {
+          "default": false,
+          "title": "Retryable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "EngineFailure",
+      "type": "object"
+    },
+    "EngineResult": {
+      "additionalProperties": false,
+      "properties": {
+        "answer": {
+          "maxLength": 64000,
+          "minLength": 1,
+          "title": "Answer",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "answer"
+      ],
+      "title": "EngineResult",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "completed": "#/$defs/EngineCompletedEvent",
+      "delta": "#/$defs/EngineDeltaEvent",
+      "failed": "#/$defs/EngineFailedEvent"
+    },
+    "propertyName": "kind"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/EngineDeltaEvent"
+    },
+    {
+      "$ref": "#/$defs/EngineCompletedEvent"
+    },
+    {
+      "$ref": "#/$defs/EngineFailedEvent"
+    }
+  ]
+}

@@ -1,0 +1,242 @@
+import asyncio
+from collections.abc import AsyncIterator
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, Request, Response, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+from ori_intelligence import AssistantEngine, DeterministicAssistantEngine
+from sqlalchemy.orm import Session
+from starlette.middleware.base import RequestResponseEndpoint
+
+from ori_api.config import get_settings
+from ori_api.database import SessionLocal, get_session
+from ori_api.errors import ApiError, api_error_handler, validation_error_handler
+from ori_api.identity import Identity, get_identity
+from ori_api.schemas import (
+    ConversationCreate,
+    ConversationDetail,
+    ConversationSummary,
+    ErrorEnvelope,
+    StreamEventEnvelope,
+    TurnCreate,
+    TurnResponse,
+)
+from ori_api.services import (
+    create_conversation,
+    create_turn,
+    event_cursor,
+    events_after,
+    get_conversation,
+    get_turn,
+    list_conversations,
+    process_turn,
+    stream_event,
+)
+
+
+class EventStreamResponse(StreamingResponse):
+    media_type = "text/event-stream"
+
+
+def get_assistant_engine() -> AssistantEngine:
+    return DeterministicAssistantEngine()
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    application = FastAPI(
+        title="ORI API",
+        version="0.1.0",
+        description="Milestone 0 application boundary for ORI.",
+    )
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=[settings.web_origin],
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Content-Type", "Idempotency-Key", "Last-Event-ID", "X-Dev-User"],
+    )
+    application.add_exception_handler(ApiError, api_error_handler)  # type: ignore[arg-type]
+    application.add_exception_handler(RequestValidationError, validation_error_handler)  # type: ignore[arg-type]
+
+    @application.middleware("http")
+    async def add_request_id(request: Request, call_next: RequestResponseEndpoint) -> Response:
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = request.headers.get("X-Request-ID", "generated")
+        return response
+
+    @application.get("/health", tags=["operations"])
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @application.post(
+        "/v1/conversations",
+        response_model=ConversationSummary,
+        status_code=status.HTTP_201_CREATED,
+        responses={422: {"model": ErrorEnvelope}},
+        tags=["conversations"],
+    )
+    def post_conversation(
+        body: ConversationCreate,
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> ConversationSummary:
+        return ConversationSummary.model_validate(
+            create_conversation(session, identity.subject, body.title)
+        )
+
+    @application.get(
+        "/v1/conversations",
+        response_model=list[ConversationSummary],
+        tags=["conversations"],
+    )
+    def get_conversations(
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> list[ConversationSummary]:
+        return [
+            ConversationSummary.model_validate(conversation)
+            for conversation in list_conversations(session, identity.subject)
+        ]
+
+    @application.get(
+        "/v1/conversations/{conversation_id}",
+        response_model=ConversationDetail,
+        responses={404: {"model": ErrorEnvelope}},
+        tags=["conversations"],
+    )
+    def get_conversation_by_id(
+        conversation_id: UUID,
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> ConversationDetail:
+        return ConversationDetail.model_validate(
+            get_conversation(session, identity.subject, conversation_id)
+        )
+
+    @application.post(
+        "/v1/conversations/{conversation_id}/turns",
+        response_model=TurnResponse,
+        status_code=status.HTTP_202_ACCEPTED,
+        responses={404: {"model": ErrorEnvelope}, 422: {"model": ErrorEnvelope}},
+        tags=["turns"],
+    )
+    def post_turn(
+        conversation_id: UUID,
+        body: TurnCreate,
+        background_tasks: BackgroundTasks,
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+        idempotency_key: Annotated[
+            str,
+            Header(alias="Idempotency-Key", min_length=8, max_length=200),
+        ],
+        engine: Annotated[AssistantEngine, Depends(get_assistant_engine)],
+    ) -> TurnResponse:
+        turn, created = create_turn(
+            session,
+            identity.subject,
+            conversation_id,
+            body.content,
+            idempotency_key,
+        )
+        if created:
+            background_tasks.add_task(process_turn, turn.id, engine)
+        return TurnResponse.model_validate(turn)
+
+    @application.get(
+        "/v1/turns/{turn_id}",
+        response_model=TurnResponse,
+        responses={404: {"model": ErrorEnvelope}},
+        tags=["turns"],
+    )
+    def get_turn_by_id(
+        turn_id: UUID,
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> TurnResponse:
+        return TurnResponse.model_validate(get_turn(session, identity.subject, turn_id))
+
+    @application.get(
+        "/v1/turns/{turn_id}/events",
+        response_class=EventStreamResponse,
+        responses={
+            200: {
+                "model": StreamEventEnvelope,
+                "description": "Versioned events encoded as text/event-stream frames.",
+            },
+            404: {"model": ErrorEnvelope},
+            409: {"model": ErrorEnvelope},
+        },
+        tags=["turns"],
+    )
+    async def get_turn_events(
+        turn_id: UUID,
+        request: Request,
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+        last_event_id: Annotated[str | None, Header(alias="Last-Event-ID")] = None,
+    ) -> StreamingResponse:
+        get_turn(session, identity.subject, turn_id)
+        cursor = 0
+        if last_event_id is not None:
+            try:
+                cursor_id = UUID(last_event_id)
+            except ValueError as exc:
+                raise ApiError(
+                    409,
+                    "event_cursor_invalid",
+                    "The event cursor is not a valid identifier.",
+                ) from exc
+            cursor = event_cursor(session, turn_id, cursor_id)
+
+        async def event_stream() -> AsyncIterator[str]:
+            current = cursor
+            yield "retry: 1000\n\n"
+            while True:
+                if await request.is_disconnected():
+                    return
+                with SessionLocal() as event_session:
+                    rows = events_after(event_session, turn_id, current)
+                    turn = get_turn(event_session, identity.subject, turn_id)
+                    for row in rows:
+                        public_event = stream_event(row)
+                        current = public_event.sequence
+                        yield (
+                            f"id: {public_event.event_id}\n"
+                            f"event: {public_event.event_type}\n"
+                            f"data: {public_event.model_dump_json()}\n\n"
+                        )
+                    if turn.state in {"completed", "failed"} and not rows:
+                        return
+                await asyncio.sleep(0.05)
+
+        return StreamingResponse(
+            event_stream(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
+            },
+        )
+
+    openapi_schema = application.openapi()
+    stream_response = openapi_schema["paths"]["/v1/turns/{turn_id}/events"]["get"]["responses"][
+        "200"
+    ]
+    stream_response["content"] = {
+        "text/event-stream": {
+            "schema": {
+                "type": "string",
+                "x-event-schema": {"$ref": "#/components/schemas/StreamEventEnvelope"},
+            }
+        }
+    }
+    application.openapi_schema = openapi_schema
+    return application
+
+
+app = create_app()

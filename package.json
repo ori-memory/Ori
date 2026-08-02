@@ -1,0 +1,18 @@
+{
+  "name": "ori-workspace",
+  "private": true,
+  "packageManager": "pnpm@10.28.1",
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "scripts": {
+    "build": "pnpm --filter @ori/web build",
+    "dev:web": "pnpm --filter @ori/web dev",
+    "lint:web": "pnpm --filter @ori/web lint",
+    "test:web": "pnpm --filter @ori/web test",
+    "typecheck:web": "pnpm --filter @ori/web typecheck"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["sharp", "unrs-resolver"]
+  }
+}

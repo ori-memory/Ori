@@ -129,21 +129,35 @@ A consumer must be able to develop from the published schema and committed fixtu
 
 ## 7. Commands and verification
 
-The repository is documentation-only at present; there are no truthful install, build, lint, or test commands yet. Do not invent them or claim they ran.
+Run commands from the repository root. The supported toolchain is Python 3.12 through `uv`, Node.js 22, pnpm 10.28.1, Docker, and GNU Make. Copy `.env.example` to `.env` only when local values need to differ from the safe defaults.
 
-Milestone 0 must add a root task runner or equivalent and replace this section with exact verified commands for:
+Fresh local setup:
 
-| Purpose | Required command once scaffolded |
+```text
+make setup
+make infra-up
+make migrate
+make dev
+```
+
+`make dev` also runs `infra-up` and `migrate`; they are listed separately so setup failures are easy to locate. Stop the development processes with `Ctrl-C`; stop PostgreSQL with `make infra-down`.
+
+Verified commands:
+
+| Purpose | Command |
 |---|---|
-| Install dependencies | One command from repository root |
-| Start the services required by the current milestone | M0 starts web, API, and PostgreSQL; later milestones extend the command |
-| Run intelligence tests | Exact scoped command; add the evaluation command when evaluations begin |
-| Run backend tests/migrations | Exact scoped command |
-| Run frontend tests/type checks | Exact scoped command |
-| Run contract checks | Exact generation plus clean-diff check |
-| Run end-to-end tests | Exact local/development command |
-
-Until then, documentation edits must at least check internal links, Markdown structure, and `git diff --check` when the repository is initialized.
+| Install exactly from both lockfiles | `make setup` |
+| Generate OpenAPI, event, intelligence, fixture, and client artifacts | `make contracts` |
+| Verify generated contracts without changing the worktree | `make contracts-check` |
+| Format or verify formatting | `make format` / `make format-check` |
+| Lint all workstreams | `make lint` |
+| Type-check Python and TypeScript | `make typecheck` |
+| Intelligence tests | `make test-intelligence` |
+| Backend migrations and integration tests | `make test-api` |
+| Frontend tests | `make test-web` |
+| All non-browser checks with PostgreSQL already running | `make check` |
+| Production client build | `make build` |
+| Browser-to-API-to-engine-to-PostgreSQL flow | `make e2e` |
 
 Agents must report the exact commands executed and their outcomes. “Should pass” is not verification.
 

@@ -1,0 +1,79 @@
+{
+  "conversation_create": {
+    "title": "M0 integration"
+  },
+  "engine_events": [
+    {
+      "kind": "delta",
+      "text": "ORI received"
+    },
+    {
+      "kind": "delta",
+      "text": ": hello"
+    },
+    {
+      "kind": "completed",
+      "result": {
+        "answer": "ORI received: hello",
+        "schema_version": 1
+      }
+    }
+  ],
+  "intelligence_request": {
+    "conversation_id": "00000000-0000-4000-8000-000000000020",
+    "message": "hello",
+    "recent_context": [],
+    "schema_version": 1,
+    "turn_id": "00000000-0000-4000-8000-000000000010",
+    "user_message_id": "00000000-0000-4000-8000-000000000030"
+  },
+  "stream_events": [
+    {
+      "event_id": "00000000-0000-4000-8000-000000000101",
+      "event_type": "turn.started",
+      "occurred_at": "2026-08-02T00:00:00Z",
+      "payload": {
+        "user_message_id": "00000000-0000-4000-8000-000000000030"
+      },
+      "schema_version": 1,
+      "sequence": 1,
+      "turn_id": "00000000-0000-4000-8000-000000000010"
+    },
+    {
+      "event_id": "00000000-0000-4000-8000-000000000102",
+      "event_type": "assistant.delta",
+      "occurred_at": "2026-08-02T00:00:00Z",
+      "payload": {
+        "text": "ORI received"
+      },
+      "schema_version": 1,
+      "sequence": 2,
+      "turn_id": "00000000-0000-4000-8000-000000000010"
+    },
+    {
+      "event_id": "00000000-0000-4000-8000-000000000103",
+      "event_type": "assistant.delta",
+      "occurred_at": "2026-08-02T00:00:00Z",
+      "payload": {
+        "text": ": hello"
+      },
+      "schema_version": 1,
+      "sequence": 3,
+      "turn_id": "00000000-0000-4000-8000-000000000010"
+    },
+    {
+      "event_id": "00000000-0000-4000-8000-000000000199",
+      "event_type": "turn.completed",
+      "occurred_at": "2026-08-02T00:00:00Z",
+      "payload": {
+        "assistant_message_id": "00000000-0000-4000-8000-000000000040"
+      },
+      "schema_version": 1,
+      "sequence": 4,
+      "turn_id": "00000000-0000-4000-8000-000000000010"
+    }
+  ],
+  "turn_create": {
+    "content": "hello"
+  }
+}
