@@ -3,7 +3,9 @@
 **Status:** Baseline for the first release  
 **Last updated:** 2026-08-02
 
-This file is the technical contract between the client, backend, and intelligence components. Internal implementations may change freely while these boundaries remain intact. Team ownership and agent behavior are defined once in [AGENTS.md](AGENTS.md).
+This is ORI's technical design contract. Use it to decide how the system is divided, which component owns a responsibility, how data crosses a boundary, and which technical constraints an implementation must preserve. It owns the runtime shape, dependency rules, shared interfaces, data model, security and operations baseline, and approved extension points.
+
+Update this file when a technology, interface, dependency direction, data ownership rule, security boundary, deployment shape, or extension decision changes. Product scope belongs in [PLAN.md](PLAN.md), delivery status belongs in [ROADMAP.md](ROADMAP.md), contributor ownership and workflow belong in [AGENTS.md](AGENTS.md), and file-level placement belongs in [REPOSITORY_GUIDE.md](REPOSITORY_GUIDE.md). Internal refactors that preserve these boundaries do not require an architecture change.
 
 ## 1. Chosen architecture
 
@@ -44,9 +46,11 @@ flowchart LR
 
 There are three deployable processes at most for the first release: web, API, and worker. The intelligence package is shared code, not a separate HTTP service.
 
-## 3. Repository layout and boundaries
+## 3. Repository boundaries
 
-The initial scaffold must follow this layout unless the team records a replacement here:
+This section defines the stable top-level separation. The maintained file-by-file map, generated-file rules, and placement lookup are in [REPOSITORY_GUIDE.md](REPOSITORY_GUIDE.md).
+
+The repository follows this top-level layout unless the team records an architectural replacement here:
 
 ```text
 apps/

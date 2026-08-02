@@ -6,7 +6,9 @@
 
 **Last updated:** 2026-08-02
 
-This file tells each workstream what can be built independently, what it depends on, and where integration must occur. It does not duplicate product requirements or architecture.
+This is ORI's delivery coordination record. Use it to see what is active, what comes next, what each workstream must deliver, which dependencies block parallel work, and what end-to-end evidence completes a milestone. It owns milestone order, status, outcomes, assignments, contract checkpoints, and integration gates.
+
+Update this file when a milestone's status, order, dependency, outcome, assignment, or integration gate changes. Detailed implementation discussion and daily progress stay in the relevant issue or pull request. Product scope belongs in [PLAN.md](PLAN.md), technical decisions belong in [ARCHITECTURE.md](ARCHITECTURE.md), and repository workflow belongs in [AGENTS.md](AGENTS.md).
 
 ## 1. Delivery rule
 

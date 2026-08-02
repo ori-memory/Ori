@@ -1,6 +1,20 @@
 # Repository Instructions for Coding Agents
 
-This file is the operating contract for any coding agent working in ORI. Start agents from the repository root; if a tool does not load `AGENTS.md` automatically, its first instruction must be to read this file. Product scope is in [PLAN.md](PLAN.md), technical boundaries are in [ARCHITECTURE.md](ARCHITECTURE.md), and delivery order is in [ROADMAP.md](ROADMAP.md).
+This file is the repository operating manual for people and coding agents. It defines how work starts, who owns each boundary, how contracts change, which commands prove a change, and what a complete handoff contains. It does not define product scope, redesign the system, or set milestone priority.
+
+Start agents from the repository root. If a tool does not load `AGENTS.md` automatically, its first instruction must be to read this file.
+
+## Document map
+
+| Decision or question | Source of truth | Update it when |
+|---|---|---|
+| What ORI should do, what the current release includes, and which product or trust rules apply | [PLAN.md](PLAN.md) | A user-visible capability, release commitment, success condition, or trust rule changes |
+| How the system is built, where responsibilities sit, and how components or data cross a boundary | [ARCHITECTURE.md](ARCHITECTURE.md) | A technology, interface, dependency, data, security, deployment, or extension decision changes |
+| What is being delivered now or next, what it depends on, and what proves milestone integration | [ROADMAP.md](ROADMAP.md) | A milestone's status, order, dependency, outcome, assignment, or integration gate changes |
+| Where source, tests, contracts, migrations, automation, and generated files belong | [REPOSITORY_GUIDE.md](REPOSITORY_GUIDE.md) | A source category, authoritative file, generated path, test location, or internal package layout changes |
+| How a contributor should work safely in this repository | [AGENTS.md](AGENTS.md) | Ownership, workflow, verification commands, scope controls, or handoff rules change |
+
+Keep detailed implementation discussion and day-to-day progress in the relevant issue or pull request. Do not copy it into every root document.
 
 ## 1. Start every task this way
 
@@ -8,8 +22,9 @@ This file is the operating contract for any coding agent working in ORI. Start a
 2. Locate the task in the current milestone in [ROADMAP.md](ROADMAP.md).
 3. Identify one primary workstream: intelligence, backend/database, or frontend/client.
 4. Read only the relevant sections of [ARCHITECTURE.md](ARCHITECTURE.md), plus [PLAN.md](PLAN.md) when user-visible behavior or scope is affected.
-5. List the shared contract, migration, or event schema the task consumes or changes.
-6. Identify the exact command or observable flow that will prove the work is complete.
+5. Use [REPOSITORY_GUIDE.md](REPOSITORY_GUIDE.md) to choose the authoritative source path, generated outputs, and test location.
+6. List the shared contract, migration, or event schema the task consumes or changes.
+7. Identify the exact command or observable flow that will prove the work is complete.
 
 Before editing, state this compact task frame in the working response:
 
@@ -24,7 +39,7 @@ Proof: commands or integration flow
 
 If a required contract does not exist, define it only when the current milestone and the primary owner authorize it. Otherwise leave a precise handoff; do not guess another workstream's behavior or create a placeholder for a later feature.
 
-If an issue conflicts with these four files, surface the conflict before implementation. When an explicit user decision changes direction, update the relevant source of truth before building against it. Do not silently implement a fourth design.
+If an issue conflicts with the repository sources of truth, surface the conflict before implementation. When an explicit user decision changes direction, update the relevant source of truth before building against it. Do not silently implement another design.
 
 ## 2. Sources of truth
 
@@ -33,7 +48,8 @@ The current explicit instruction from the user governs the task. Among repositor
 1. `PLAN.md` — product and release scope
 2. `ARCHITECTURE.md` — technology, boundaries, data, and contracts
 3. `ROADMAP.md` — order, dependencies, and integration gates
-4. GitHub issue — the bounded unit of work
+4. `REPOSITORY_GUIDE.md` — source, test, generated-artifact, and internal package placement
+5. GitHub issue — the bounded unit of work
 
 An issue may narrow the work. It may not expand the release or replace an architectural decision without updating the relevant document.
 
@@ -46,7 +62,7 @@ This is the only authoritative team ownership table in the repository.
 | AI Systems, Intelligence & Integration | Soma | `packages/intelligence`, `tests/evals`, intelligence schemas published to `packages/contracts` | Public API behavior, SQL persistence, or client implementation |
 | Backend & Database | Krishna | `apps/api`, `db/migrations`, `infra`, REST/SSE sources published to `packages/contracts` | Model/retrieval behavior or client implementation |
 | Frontend & Client Application | Nikhil | `apps/web`, generated client bindings, client tests | Server persistence, public contract meaning, or intelligence behavior |
-| System architecture and integration | Soma with affected owners | `tests/e2e`, the four root documents, cross-contract compatibility | Internal implementation inside another owner's primary paths |
+| System architecture and integration | Soma with affected owners | `tests/e2e`, the root project documents, cross-contract compatibility | Internal implementation inside another owner's primary paths |
 
 Dependency direction is fixed:
 

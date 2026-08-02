@@ -3,7 +3,9 @@
 **Status:** Working product contract  
 **Last updated:** 2026-08-02
 
-This file defines what ORI is building and what is intentionally deferred. Technical decisions belong in [ARCHITECTURE.md](ARCHITECTURE.md), delivery order belongs in [ROADMAP.md](ROADMAP.md), and team execution rules belong in [AGENTS.md](AGENTS.md).
+This is ORI's product contract. Use it to decide whether a capability belongs in ORI, whether it belongs in the current release, and what user-visible outcome must be true. It owns the product definition, release scope, user journeys, trust rules, quality bar, and later product direction.
+
+Update this file when a user-visible capability, release commitment, success condition, or trust rule changes. Technical design belongs in [ARCHITECTURE.md](ARCHITECTURE.md), delivery status belongs in [ROADMAP.md](ROADMAP.md), and contributor workflow belongs in [AGENTS.md](AGENTS.md). An internal refactor that preserves product behavior does not require a product-plan change.
 
 ## 1. Product
 
