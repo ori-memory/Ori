@@ -1,0 +1,134 @@
+import os
+from uuid import uuid4
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
+
+from ori_api.database import SessionLocal
+import ori_api.repositories.document as doc_repo
+from ori_api.models import User
+from ori_api.services.conversation import _user_for_subject
+from ori_intelligence.providers.embedding import FakeEmbeddingProvider
+
+
+def headers(subject: str) -> dict[str, str]:
+    return {"X-Dev-User": subject}
+
+
+def test_document_upload_and_processing_pipeline(client: TestClient) -> None:
+    subject = f"doc-user-{uuid4()}"
+    filename = "test_document.pdf"
+    content = b"This is a test PDF document content that will be parsed, cleaned, and chunked by our ingestion pipeline."
+
+    # 1. Initiate upload
+    response = client.post(
+        "/v1/document-uploads",
+        headers=headers(subject),
+        json={"filename": filename},
+    )
+    assert response.status_code == 201
+    data = response.json()
+    document_id = data["document_id"]
+    upload_url = data["upload_url"]
+    
+    assert document_id is not None
+    assert upload_url is not None
+    assert "local-upload" in upload_url
+
+    # 2. Simulate direct file upload (PUT to the local upload url)
+    put_response = client.put(
+        upload_url,
+        content=content,
+    )
+    assert put_response.status_code == 200
+
+    # 3. Mark upload complete
+    complete_response = client.post(
+        f"/v1/documents/{document_id}/complete",
+        headers=headers(subject),
+    )
+    assert complete_response.status_code == 200
+    assert complete_response.json()["status"] in ("queued", "ready")
+
+    # 4. Check status (in TestClient, background tasks run synchronously)
+    status_response = client.get(
+        f"/v1/documents/{document_id}",
+        headers=headers(subject),
+    )
+    assert status_response.status_code == 200
+    doc_data = status_response.json()
+    assert doc_data["status"] == "ready"
+    assert doc_data["filename"] == filename
+
+    # 5. List documents
+    list_response = client.get(
+        "/v1/documents",
+        headers=headers(subject),
+    )
+    assert list_response.status_code == 200
+    assert len(list_response.json()) == 1
+    assert list_response.json()[0]["id"] == document_id
+
+    # 6. Verify chunks and pgvector similarity search in DB directly
+    with SessionLocal() as session:
+        user = _user_for_subject(session, subject)
+        
+        # Check that chunks exist in DB
+        chunks = session.query(doc_repo.DocumentChunk).filter_by(document_id=document_id).all()
+        assert len(chunks) > 0
+        assert chunks[0].text is not None
+        assert len(chunks[0].embedding) == 1536
+
+        # Test pgvector cosine search logic
+        query_text = "test PDF document"
+        embedder = FakeEmbeddingProvider(dimension=1536)
+        query_vector = embedder.embed([query_text])[0]
+
+        search_results = doc_repo.search_chunks(session, user.id, query_vector, limit=3)
+        assert len(search_results) > 0
+        # Check that the closest chunk returned is the one we just saved
+        best_chunk, distance = search_results[0]
+        assert best_chunk.document_id == UUID(document_id)
+        assert distance >= 0.0  # Cosine distance is non-negative
+
+    # 7. Delete document
+    delete_response = client.delete(
+        f"/v1/documents/{document_id}",
+        headers=headers(subject),
+    )
+    assert delete_response.status_code == 200
+    assert delete_response.json()["status"] == "deleting"
+
+    # Confirm it is removed from list
+    list_response_after = client.get(
+        "/v1/documents",
+        headers=headers(subject),
+    )
+    assert len(list_response_after.json()) == 0
+
+
+def test_document_scoping_fails_closed(client: TestClient) -> None:
+    owner = f"owner-{uuid4()}"
+    stranger = f"stranger-{uuid4()}"
+
+    # Owner creates a document
+    response = client.post(
+        "/v1/document-uploads",
+        headers=headers(owner),
+        json={"filename": "owner_file.txt"},
+    )
+    doc_id = response.json()["document_id"]
+
+    # Stranger tries to fetch it
+    get_response = client.get(
+        f"/v1/documents/{doc_id}",
+        headers=headers(stranger),
+    )
+    assert get_response.status_code == 404
+    assert get_response.json()["error"]["code"] == "document_not_found"
+
+    # Stranger tries to delete it
+    delete_response = client.delete(
+        f"/v1/documents/{doc_id}",
+        headers=headers(stranger),
+    )
+    assert delete_response.status_code == 404

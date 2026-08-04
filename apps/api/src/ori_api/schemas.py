@@ -13,6 +13,26 @@ class ConversationCreate(ApiModel):
     title: str = Field(default="New conversation", min_length=1, max_length=200)
 
 
+class DocumentUploadCreate(ApiModel):
+    filename: str = Field(min_length=1, max_length=200)
+
+
+class DocumentUploadResponse(ApiModel):
+    document_id: UUID
+    upload_url: str
+
+
+class DocumentSummary(ApiModel):
+    id: UUID
+    filename: str
+    status: str
+    error_code: str | None
+    error_message: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+
 class ConversationSummary(ApiModel):
     id: UUID
     title: str

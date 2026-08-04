@@ -23,6 +23,9 @@ from ori_api.schemas import (
     StreamEventEnvelope,
     TurnCreate,
     TurnResponse,
+    DocumentUploadCreate,
+    DocumentUploadResponse,
+    DocumentSummary,
 )
 from ori_api.services import (
     create_conversation,
@@ -34,7 +37,14 @@ from ori_api.services import (
     list_conversations,
     process_turn,
     stream_event,
+    initiate_document_upload,
+    complete_document_upload,
 )
+from ori_api.models import User
+import ori_api.repositories.document as doc_repo
+from ori_api.adapters.storage import get_storage_adapter
+from sqlalchemy import select
+
 
 
 class EventStreamResponse(StreamingResponse):
@@ -222,6 +232,105 @@ def create_app() -> FastAPI:
                 "X-Accel-Buffering": "no",
             },
         )
+
+    @application.post(
+        "/v1/document-uploads",
+        response_model=DocumentUploadResponse,
+        status_code=status.HTTP_201_CREATED,
+        tags=["documents"],
+    )
+    def post_document_upload(
+        body: DocumentUploadCreate,
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> DocumentUploadResponse:
+        doc, upload_url = initiate_document_upload(session, identity.subject, body.filename)
+        return DocumentUploadResponse(document_id=doc.id, upload_url=upload_url)
+
+    @application.post(
+        "/v1/documents/{document_id}/complete",
+        response_model=DocumentSummary,
+        tags=["documents"],
+    )
+    def post_document_complete(
+        document_id: UUID,
+        background_tasks: BackgroundTasks,
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> DocumentSummary:
+        doc = complete_document_upload(session, identity.subject, document_id, background_tasks)
+        return DocumentSummary.model_validate(doc)
+
+    @application.get(
+        "/v1/documents",
+        response_model=list[DocumentSummary],
+        tags=["documents"],
+    )
+    def get_documents(
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> list[DocumentSummary]:
+        user = session.scalar(select(User).where(User.external_subject == identity.subject))
+        if user is None:
+            return []
+        docs = doc_repo.list_documents(session, user.id)
+        return [DocumentSummary.model_validate(d) for d in docs]
+
+    @application.get(
+        "/v1/documents/{document_id}",
+        response_model=DocumentSummary,
+        tags=["documents"],
+    )
+    def get_document_by_id(
+        document_id: UUID,
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> DocumentSummary:
+        user = session.scalar(select(User).where(User.external_subject == identity.subject))
+        if user is None:
+            raise ApiError(404, "user_not_found", "User not found")
+        doc = doc_repo.get_document(session, user.id, document_id)
+        return DocumentSummary.model_validate(doc)
+
+    @application.delete(
+        "/v1/documents/{document_id}",
+        response_model=DocumentSummary,
+        tags=["documents"],
+    )
+    def delete_document_by_id(
+        document_id: UUID,
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> DocumentSummary:
+        user = session.scalar(select(User).where(User.external_subject == identity.subject))
+        if user is None:
+            raise ApiError(404, "user_not_found", "User not found")
+        # 1. Mark document deleting
+        doc = doc_repo.delete_document(session, user.id, document_id)
+        # 2. Trigger deletion of raw file from storage and cascade deletion in DB
+        storage = get_storage_adapter()
+        try:
+            storage.delete(doc.checksum)
+        except Exception:
+            pass
+        session.delete(doc)
+        session.commit()
+        return DocumentSummary.model_validate(doc)
+
+    @application.put(
+        "/v1/documents/local-upload/{blob_key}",
+        status_code=status.HTTP_200_OK,
+        tags=["documents"],
+    )
+    async def put_local_upload(
+        blob_key: str,
+        request: Request,
+    ) -> dict[str, str]:
+        body_bytes = await request.body()
+        storage = get_storage_adapter()
+        storage.upload(blob_key, body_bytes)
+        return {"status": "ok"}
+
 
     openapi_schema = application.openapi()
     stream_response = openapi_schema["paths"]["/v1/turns/{turn_id}/events"]["get"]["responses"][

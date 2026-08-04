@@ -3,7 +3,11 @@ name = "ori-intelligence"
 version = "0.1.0"
 description = "Typed intelligence boundary for ORI"
 requires-python = ">=3.12,<3.13"
-dependencies = ["pydantic>=2.10,<3"]
+dependencies = [
+    "pydantic>=2.10,<3",
+    "google-genai>=0.1.1,<1",
+    "pypdf>=5.0.0,<6",
+]
 
 [build-system]
 requires = ["hatchling"]
