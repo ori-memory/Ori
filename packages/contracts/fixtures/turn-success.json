@@ -15,7 +15,13 @@
       "kind": "completed",
       "result": {
         "answer": "ORI received: hello",
-        "schema_version": 1
+        "citations": [],
+        "latency_ms": null,
+        "model": null,
+        "prompt_version": null,
+        "provider_request_id": null,
+        "schema_version": 1,
+        "usage": null
       }
     }
   ],

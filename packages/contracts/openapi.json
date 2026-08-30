@@ -1,6 +1,80 @@
 {
   "components": {
     "schemas": {
+      "AssistantCitationEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "event_id": {
+            "format": "uuid",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "event_type": {
+            "const": "assistant.citation",
+            "default": "assistant.citation",
+            "title": "Event Type",
+            "type": "string"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/AssistantCitationPayload"
+          },
+          "schema_version": {
+            "const": 1,
+            "default": 1,
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "sequence": {
+            "minimum": 1.0,
+            "title": "Sequence",
+            "type": "integer"
+          },
+          "turn_id": {
+            "format": "uuid",
+            "title": "Turn Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "sequence",
+          "occurred_at",
+          "turn_id",
+          "payload"
+        ],
+        "title": "AssistantCitationEvent",
+        "type": "object"
+      },
+      "AssistantCitationPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "integer"
+          },
+          "source_id": {
+            "format": "uuid",
+            "title": "Source Id",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source_id",
+          "start",
+          "end"
+        ],
+        "title": "AssistantCitationPayload",
+        "type": "object"
+      },
       "AssistantDeltaEvent": {
         "additionalProperties": false,
         "properties": {
@@ -64,6 +138,31 @@
           "text"
         ],
         "title": "AssistantDeltaPayload",
+        "type": "object"
+      },
+      "CitationResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "integer"
+          },
+          "source_id": {
+            "format": "uuid",
+            "title": "Source Id",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source_id",
+          "start",
+          "end"
+        ],
+        "title": "CitationResponse",
         "type": "object"
       },
       "ConversationCreate": {
@@ -307,6 +406,20 @@
       "MessageResponse": {
         "additionalProperties": false,
         "properties": {
+          "citations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CitationResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Citations"
+          },
           "content": {
             "title": "Content",
             "type": "string"
@@ -348,6 +461,7 @@
         "description": "Named OpenAPI component for the discriminated SSE event union.",
         "discriminator": {
           "mapping": {
+            "assistant.citation": "#/components/schemas/AssistantCitationEvent",
             "assistant.delta": "#/components/schemas/AssistantDeltaEvent",
             "turn.completed": "#/components/schemas/TurnCompletedEvent",
             "turn.failed": "#/components/schemas/TurnFailedEvent",
@@ -361,6 +475,9 @@
           },
           {
             "$ref": "#/components/schemas/AssistantDeltaEvent"
+          },
+          {
+            "$ref": "#/components/schemas/AssistantCitationEvent"
           },
           {
             "$ref": "#/components/schemas/TurnCompletedEvent"

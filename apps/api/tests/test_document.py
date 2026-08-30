@@ -1,5 +1,5 @@
 import os
-from uuid import uuid4
+from uuid import UUID, uuid4
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
@@ -17,7 +17,17 @@ def headers(subject: str) -> dict[str, str]:
 def test_document_upload_and_processing_pipeline(client: TestClient) -> None:
     subject = f"doc-user-{uuid4()}"
     filename = "test_document.pdf"
-    content = b"This is a test PDF document content that will be parsed, cleaned, and chunked by our ingestion pipeline."
+    content = (
+        b"%PDF-1.4\n1 0 obj\n<<\n/Type /Catalog\n/Pages 2 0 R\n>>\nendobj\n2 0 obj\n"
+        b"<<\n/Type /Pages\n/Kids [3 0 R]\n/Count 1\n>>\nendobj\n3 0 obj\n"
+        b"<<\n/Type /Page\n/Parent 2 0 R\n/Resources <<\n/Font <<\n/F1 4 0 R\n>>\n>>\n"
+        b"/MediaBox [0 0 612 792]\n/Contents 5 0 R\n>>\nendobj\n4 0 obj\n"
+        b"<<\n/Type /Font\n/Subtype /Type1\n/BaseFont /Helvetica\n>>\nendobj\n5 0 obj\n"
+        b"<< /Length 44 >>\nstream\nBT\n/F1 24 Tf\n100 100 Td\n(Hello World) Tj\nET\n"
+        b"endstream\nendobj\nxref\n0 6\n0000000000 65535 f\n0000000009 00000 n\n"
+        b"0000000058 00000 n\n0000000115 00000 n\n0000000242 00000 n\n0000000310 00000 n\n"
+        b"trailer\n<<\n/Size 6\n/Root 1 0 R\n>>\nstartxref\n405\n%%EOF"
+    )
 
     # 1. Initiate upload
     response = client.post(

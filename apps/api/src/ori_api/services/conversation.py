@@ -9,6 +9,7 @@ from ori_intelligence import (
     EngineDeltaEvent,
     EngineFailedEvent,
     TurnRequest,
+    Citation,
 )
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -18,6 +19,7 @@ from ori_api.errors import ApiError
 from ori_api.models import Conversation, Message, Turn, TurnEvent, User
 from ori_api.schemas import (
     AssistantDeltaPayload,
+    AssistantCitationPayload,
     StreamEvent,
     TurnCompletedPayload,
     TurnFailedPayload,
@@ -216,7 +218,7 @@ def _record_delta(turn_id: UUID, text: str) -> None:
         session.commit()
 
 
-def _record_completion(turn_id: UUID, answer: str) -> None:
+def _record_completion(turn_id: UUID, answer: str, citations: list[Citation] | None = None) -> None:
     with SessionLocal() as session:
         turn = session.scalar(select(Turn).where(Turn.id == turn_id).with_for_update())
         if turn is None or turn.state in {"completed", "failed"}:
@@ -226,6 +228,27 @@ def _record_completion(turn_id: UUID, answer: str) -> None:
         )
         if conversation is None:
             raise RuntimeError("turn conversation disappeared")
+
+        # Validate citations against user's documents
+        valid_citations = []
+        if citations:
+            from ori_api.models import Document
+            for cit in citations:
+                doc_exists = session.scalar(
+                    select(Document).where(
+                        Document.id == cit.source_id,
+                        Document.user_id == turn.user_id,
+                        Document.status == "ready",
+                    )
+                )
+                if doc_exists is not None:
+                    valid_citations.append(cit)
+
+        citations_data = [
+            {"source_id": str(cit.source_id), "start": cit.start, "end": cit.end}
+            for cit in valid_citations
+        ]
+
         assistant_message = Message(
             id=uuid4(),
             conversation_id=conversation.id,
@@ -233,12 +256,33 @@ def _record_completion(turn_id: UUID, answer: str) -> None:
             role="assistant",
             content=answer,
             sequence=conversation.next_message_sequence,
+            citations=citations_data,
         )
         conversation.next_message_sequence += 1
         session.add(assistant_message)
         session.flush()
         turn.assistant_message_id = assistant_message.id
         turn.state = "completed"
+
+        # Emit assistant.citation events first
+        for cit in valid_citations:
+            session.add(
+                TurnEvent(
+                    id=uuid4(),
+                    turn_id=turn.id,
+                    user_id=turn.user_id,
+                    sequence=turn.next_event_sequence,
+                    event_type="assistant.citation",
+                    payload=AssistantCitationPayload(
+                        source_id=cit.source_id,
+                        start=cit.start,
+                        end=cit.end,
+                    ).model_dump(mode="json"),
+                )
+            )
+            turn.next_event_sequence += 1
+
+        # Emit turn.completed event
         session.add(
             TurnEvent(
                 id=uuid4(),
@@ -302,7 +346,7 @@ async def process_turn(turn_id: UUID, engine: AssistantEngine) -> None:
             if isinstance(event, EngineDeltaEvent):
                 _record_delta(turn_id, event.text)
             elif isinstance(event, EngineCompletedEvent):
-                _record_completion(turn_id, event.result.answer)
+                _record_completion(turn_id, event.result.answer, event.result.citations)
                 return
             elif isinstance(event, EngineFailedEvent):
                 _record_failure(

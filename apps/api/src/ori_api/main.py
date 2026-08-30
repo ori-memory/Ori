@@ -7,7 +7,9 @@ from fastapi import BackgroundTasks, Depends, FastAPI, Header, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from ori_intelligence import AssistantEngine, DeterministicAssistantEngine
+from ori_intelligence import AssistantEngine, DeterministicAssistantEngine, GeminiRAGAssistantEngine
+from ori_intelligence.providers.embedding import FakeEmbeddingProvider
+from ori_api.adapters.retrieval import PostgreSQLRetrievalAdapter
 from sqlalchemy.orm import Session
 from starlette.middleware.base import RequestResponseEndpoint
 
@@ -41,6 +43,7 @@ from ori_api.services import (
     complete_document_upload,
 )
 from ori_api.models import User
+from ori_api.services.conversation import _user_for_subject
 import ori_api.repositories.document as doc_repo
 from ori_api.adapters.storage import get_storage_adapter
 from sqlalchemy import select
@@ -51,7 +54,22 @@ class EventStreamResponse(StreamingResponse):
     media_type = "text/event-stream"
 
 
-def get_assistant_engine() -> AssistantEngine:
+def get_assistant_engine(
+    identity: Annotated[Identity, Depends(get_identity)],
+    session: Annotated[Session, Depends(get_session)],
+) -> AssistantEngine:
+    import os
+    settings = get_settings()
+    api_key = os.environ.get("GEMINI_API_KEY")
+    if api_key and settings.env != "test":
+        user = _user_for_subject(session, identity.subject)
+        embedder = FakeEmbeddingProvider(dimension=1536)
+        retrieval_port = PostgreSQLRetrievalAdapter(
+            session_factory=SessionLocal,
+            user_id=user.id,
+            embedding_provider=embedder,
+        )
+        return GeminiRAGAssistantEngine(api_key=api_key, retrieval_port=retrieval_port)
     return DeterministicAssistantEngine()
 
 
@@ -64,10 +82,14 @@ def create_app() -> FastAPI:
     )
     application.add_middleware(
         CORSMiddleware,
-        allow_origins=[settings.web_origin],
-        allow_credentials=False,
-        allow_methods=["GET", "POST", "OPTIONS"],
-        allow_headers=["Content-Type", "Idempotency-Key", "Last-Event-ID", "X-Dev-User"],
+        allow_origins=[
+            settings.web_origin,
+            "http://localhost:3000",
+            "http://127.0.0.1:3000",
+        ],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
     )
     application.add_exception_handler(ApiError, api_error_handler)  # type: ignore[arg-type]
     application.add_exception_handler(RequestValidationError, validation_error_handler)  # type: ignore[arg-type]
@@ -270,9 +292,7 @@ def create_app() -> FastAPI:
         identity: Annotated[Identity, Depends(get_identity)],
         session: Annotated[Session, Depends(get_session)],
     ) -> list[DocumentSummary]:
-        user = session.scalar(select(User).where(User.external_subject == identity.subject))
-        if user is None:
-            return []
+        user = _user_for_subject(session, identity.subject)
         docs = doc_repo.list_documents(session, user.id)
         return [DocumentSummary.model_validate(d) for d in docs]
 
@@ -286,9 +306,7 @@ def create_app() -> FastAPI:
         identity: Annotated[Identity, Depends(get_identity)],
         session: Annotated[Session, Depends(get_session)],
     ) -> DocumentSummary:
-        user = session.scalar(select(User).where(User.external_subject == identity.subject))
-        if user is None:
-            raise ApiError(404, "user_not_found", "User not found")
+        user = _user_for_subject(session, identity.subject)
         doc = doc_repo.get_document(session, user.id, document_id)
         return DocumentSummary.model_validate(doc)
 
@@ -302,9 +320,7 @@ def create_app() -> FastAPI:
         identity: Annotated[Identity, Depends(get_identity)],
         session: Annotated[Session, Depends(get_session)],
     ) -> DocumentSummary:
-        user = session.scalar(select(User).where(User.external_subject == identity.subject))
-        if user is None:
-            raise ApiError(404, "user_not_found", "User not found")
+        user = _user_for_subject(session, identity.subject)
         # 1. Mark document deleting
         doc = doc_repo.delete_document(session, user.id, document_id)
         # 2. Trigger deletion of raw file from storage and cascade deletion in DB
@@ -313,9 +329,10 @@ def create_app() -> FastAPI:
             storage.delete(doc.checksum)
         except Exception:
             pass
+        summary = DocumentSummary.model_validate(doc)
         session.delete(doc)
         session.commit()
-        return DocumentSummary.model_validate(doc)
+        return summary
 
     @application.put(
         "/v1/documents/local-upload/{blob_key}",

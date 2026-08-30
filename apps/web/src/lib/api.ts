@@ -4,6 +4,8 @@ export type ConversationSummary = components["schemas"]["ConversationSummary"];
 export type ConversationDetail = components["schemas"]["ConversationDetail"];
 export type TurnResponse = components["schemas"]["TurnResponse"];
 export type StreamEvent = components["schemas"]["StreamEventEnvelope"];
+export type DocumentSummary = components["schemas"]["DocumentSummary"];
+export type CitationResponse = components["schemas"]["CitationResponse"];
 type ErrorEnvelope = components["schemas"]["ErrorEnvelope"];
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
@@ -11,7 +13,7 @@ const DEV_SUBJECT = "local-user";
 
 export class ApiFailure extends Error {
   constructor(
-    message: string,
+    readonly message: string,
     readonly code: string,
     readonly status: number,
   ) {
@@ -83,6 +85,7 @@ export function parseStreamEvent(data: string): StreamEvent {
     ![
       "turn.started",
       "assistant.delta",
+      "assistant.citation",
       "turn.completed",
       "turn.failed",
     ].includes(String(value.event_type))
@@ -95,3 +98,49 @@ export function parseStreamEvent(data: string): StreamEvent {
   }
   return value as StreamEvent;
 }
+
+export function listDocuments(): Promise<DocumentSummary[]> {
+  return requestJson("/v1/documents");
+}
+
+export function initiateDocumentUpload(
+  filename: string,
+): Promise<components["schemas"]["DocumentUploadResponse"]> {
+  return requestJson("/v1/document-uploads", {
+    method: "POST",
+    body: JSON.stringify({ filename }),
+  });
+}
+
+export function completeDocumentUpload(
+  documentId: string,
+): Promise<DocumentSummary> {
+  return requestJson(`/v1/documents/${documentId}/complete`, {
+    method: "POST",
+  });
+}
+
+export function deleteDocument(documentId: string): Promise<DocumentSummary> {
+  return requestJson(`/v1/documents/${documentId}`, {
+    method: "DELETE",
+  });
+}
+
+export async function uploadFileToStorage(
+  uploadUrl: string,
+  file: File,
+): Promise<void> {
+  const targetUrl = uploadUrl.startsWith("http")
+    ? uploadUrl
+    : `${API_URL}${uploadUrl}`;
+
+  const response = await fetch(targetUrl, {
+    method: "PUT",
+    body: file,
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to upload file. Status code: ${response.status}`);
+  }
+}
+

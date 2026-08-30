@@ -16,6 +16,13 @@ import {
   listConversations,
   parseStreamEvent,
   turnEventsUrl,
+  listDocuments,
+  initiateDocumentUpload,
+  completeDocumentUpload,
+  deleteDocument,
+  uploadFileToStorage,
+  type DocumentSummary,
+  type CitationResponse,
 } from "@/lib/api";
 import { initialStreamState, streamReducer } from "@/lib/chat-state";
 
@@ -23,6 +30,7 @@ type UiMessage = {
   id: string;
   role: "user" | "assistant";
   content: string;
+  citations?: CitationResponse[] | null;
 };
 
 type ConversationView = {
@@ -49,6 +57,26 @@ export function ChatWorkspace() {
   const sourceRef = useRef<EventSource | null>(null);
   const eventIds = useRef(new Set<string>());
 
+  // Document management states
+  const [documents, setDocuments] = useState<DocumentSummary[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
+  // Active citation details modal state
+  const [activeCitation, setActiveCitation] = useState<{
+    documentName: string;
+    passage: string;
+  } | null>(null);
+
+  const fetchDocuments = useCallback(async () => {
+    try {
+      const docList = await listDocuments();
+      setDocuments(docList);
+    } catch (err) {
+      console.error("Failed to load documents", err);
+    }
+  }, []);
+
   const loadConversation = useCallback(async (conversationId: string) => {
     const detail = await getConversation(conversationId);
     setConversation({
@@ -58,6 +86,7 @@ export function ChatWorkspace() {
         id: message.id,
         role: message.role,
         content: message.content,
+        citations: message.citations,
       })),
     });
   }, []);
@@ -70,6 +99,7 @@ export function ChatWorkspace() {
         const selected = conversations[0] ?? (await createConversation());
         if (active) {
           await loadConversation(selected.id);
+          await fetchDocuments();
         }
       } catch (error) {
         if (active) setLoadError(errorMessage(error));
@@ -82,7 +112,55 @@ export function ChatWorkspace() {
       active = false;
       sourceRef.current?.close();
     };
-  }, [loadConversation]);
+  }, [loadConversation, fetchDocuments]);
+
+  // Polling hook to monitor pending document statuses
+  useEffect(() => {
+    const hasPending = documents.some(
+      (doc) => doc.status === "queued" || doc.status === "processing",
+    );
+    if (!hasPending) return;
+
+    const interval = setInterval(() => {
+      void fetchDocuments();
+    }, 2500);
+
+    return () => clearInterval(interval);
+  }, [documents, fetchDocuments]);
+
+  async function handleFileUpload(event: React.ChangeEvent<HTMLInputElement>) {
+    const files = event.target.files;
+    if (!files || files.length === 0) return;
+    const file = files[0];
+
+    setUploading(true);
+    setUploadError(null);
+
+    try {
+      // 1. Request presigned upload link or local upload slot
+      const uploadResp = await initiateDocumentUpload(file.name);
+      // 2. Transfer file bytes directly to the local storage adapter
+      await uploadFileToStorage(uploadResp.upload_url, file);
+      // 3. Complete and enqueue backend processing
+      await completeDocumentUpload(uploadResp.document_id);
+      // 4. Refresh local documents state
+      await fetchDocuments();
+    } catch (err) {
+      setUploadError(errorMessage(err));
+    } finally {
+      setUploading(false);
+      event.target.value = "";
+    }
+  }
+
+  async function handleDeleteDocument(docId: string) {
+    try {
+      await deleteDocument(docId);
+      await fetchDocuments();
+    } catch (err) {
+      console.error("Failed to delete document", err);
+    }
+  }
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -172,81 +250,205 @@ export function ChatWorkspace() {
   const busy = stream.phase === "sending" || stream.phase === "streaming";
 
   return (
-    <main className="workspace">
-      <header className="product-header">
-        <div>
-          <p className="eyebrow">Private personal workspace</p>
-          <h1>ORI</h1>
-        </div>
-        <span className="connection-state" aria-live="polite">
-          {loading
-            ? "Connecting…"
-            : busy
-              ? "Responding…"
-              : "Foundation connected"}
-        </span>
-      </header>
+    <div className="app-container">
+      {/* Document Sidebar Workspace */}
+      <aside className="sidebar" aria-label="Documents workspace">
+        <h2 className="sidebar-title">
+          <span>📄</span> Documents
+        </h2>
 
-      <section className="conversation" aria-label="Conversation">
-        {loading ? (
-          <div className="empty-state">Loading conversation…</div>
-        ) : loadError ? (
-          <div className="empty-state" role="alert">
-            {loadError}
-          </div>
-        ) : conversation?.messages.length === 0 && !stream.text ? (
-          <div className="empty-state">
-            No messages yet. Start with what is on your mind.
-          </div>
-        ) : (
-          <ol className="message-list" aria-live="polite">
-            {conversation?.messages.map((message) => (
-              <li className="message" data-role={message.role} key={message.id}>
-                <span className="sr-only">
-                  {message.role === "user" ? "You" : "ORI"}:{" "}
-                </span>
-                {message.content}
-              </li>
-            ))}
-            {stream.text ? (
-              <li
-                className="message"
-                data-role="assistant"
-                data-streaming="true"
-              >
-                <span className="sr-only">ORI: </span>
-                {stream.text}
-              </li>
-            ) : null}
-          </ol>
-        )}
-      </section>
-
-      <form className="composer" onSubmit={send}>
-        <label htmlFor="message" className="sr-only">
-          Message ORI
-        </label>
-        <div className="composer-row">
-          <textarea
-            id="message"
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            placeholder="Tell ORI what is happening…"
-            disabled={loading || !conversation || busy}
+        {/* Upload Zone */}
+        <div className="upload-section">
+          <label htmlFor="file-uploader" className="file-input-label">
+            <span>➕</span> Upload document
+          </label>
+          <input
+            id="file-uploader"
+            type="file"
+            accept=".pdf,.txt,.md"
+            onChange={handleFileUpload}
+            disabled={uploading}
+            className="sr-only"
           />
-          <button
-            type="submit"
-            disabled={loading || !conversation || busy || !draft.trim()}
-          >
-            {busy ? "Working" : "Send"}
-          </button>
+          {uploading && <div className="uploading-state">Uploading file…</div>}
+          {uploadError && <p className="error">{uploadError}</p>}
         </div>
-        {stream.error ? (
-          <p className="error" role="alert">
-            {stream.error}
-          </p>
-        ) : null}
-      </form>
-    </main>
+
+        {/* Documents List */}
+        <ul className="document-list">
+          {documents.map((doc) => (
+            <li key={doc.id} className="document-item">
+              <div className="document-info">
+                <span className="document-name" title={doc.filename}>
+                  {doc.filename}
+                </span>
+                <span className="document-status" data-status={doc.status}>
+                  {doc.status === "queued" && "⏳ Queued"}
+                  {doc.status === "processing" && "⚙️ Processing"}
+                  {doc.status === "ready" && "✅ Ready"}
+                  {doc.status === "failed" && "❌ Failed"}
+                </span>
+              </div>
+              <button
+                className="delete-doc-btn"
+                onClick={() => void handleDeleteDocument(doc.id)}
+                title="Delete document"
+                aria-label={`Delete ${doc.filename}`}
+              >
+                🗑️
+              </button>
+            </li>
+          ))}
+          {documents.length === 0 && !uploading && (
+            <div className="empty-state" style={{ minHeight: "120px" }}>
+              No documents yet.
+            </div>
+          )}
+        </ul>
+      </aside>
+
+      {/* Main Workspace chat component */}
+      <main className="workspace">
+        <header className="product-header">
+          <div>
+            <p className="eyebrow">Private personal workspace</p>
+            <h1>ORI</h1>
+          </div>
+          <span className="connection-state" aria-live="polite">
+            {loading
+              ? "Connecting…"
+              : busy
+                ? "Responding…"
+                : "Foundation connected"}
+          </span>
+        </header>
+
+        <section className="conversation" aria-label="Conversation">
+          {loading ? (
+            <div className="empty-state">Loading conversation…</div>
+          ) : loadError ? (
+            <div className="empty-state" role="alert">
+              {loadError}
+            </div>
+          ) : conversation?.messages.length === 0 && !stream.text ? (
+            <div className="empty-state">
+              No messages yet. Start with what is on your mind.
+            </div>
+          ) : (
+            <ol className="message-list" aria-live="polite">
+              {conversation?.messages.map((message) => (
+                <li
+                  className="message"
+                  data-role={message.role}
+                  key={message.id}
+                >
+                  <span className="sr-only">
+                    {message.role === "user" ? "You" : "ORI"}:{" "}
+                  </span>
+                  <div>{message.content}</div>
+
+                  {/* Message Grounding Citations */}
+                  {message.role === "assistant" &&
+                    message.citations &&
+                    message.citations.length > 0 && (
+                      <div className="citations-container">
+                        <span className="citations-label">Sources used:</span>
+                        {message.citations.map((cit, idx) => {
+                          const doc = documents.find(
+                            (d) => d.id === cit.source_id,
+                          );
+                          const filename = doc ? doc.filename : "Source Document";
+                          const passage = message.content.substring(
+                            cit.start,
+                            cit.end,
+                          );
+                          return (
+                            <button
+                              key={idx}
+                              className="citation-badge"
+                              onClick={() =>
+                                setActiveCitation({
+                                  documentName: filename,
+                                  passage,
+                                })
+                              }
+                            >
+                              📄 {filename}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                </li>
+              ))}
+              {stream.text ? (
+                <li
+                  className="message"
+                  data-role="assistant"
+                  data-streaming="true"
+                >
+                  <span className="sr-only">ORI: </span>
+                  {stream.text}
+                </li>
+              ) : null}
+            </ol>
+          )}
+        </section>
+
+        <form className="composer" onSubmit={send}>
+          <label htmlFor="message" className="sr-only">
+            Message ORI
+          </label>
+          <div className="composer-row">
+            <textarea
+              id="message"
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder="Tell ORI what is happening…"
+              disabled={loading || !conversation || busy}
+            />
+            <button
+              type="submit"
+              disabled={loading || !conversation || busy || !draft.trim()}
+            >
+              {busy ? "Working" : "Send"}
+            </button>
+          </div>
+          {stream.error ? (
+            <p className="error" role="alert">
+              {stream.error}
+            </p>
+          ) : null}
+        </form>
+      </main>
+
+      {/* Citation Passage Modal Overlay */}
+      {activeCitation && (
+        <div className="modal-overlay" onClick={() => setActiveCitation(null)}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3 className="modal-title">
+                Source: {activeCitation.documentName}
+              </h3>
+              <button
+                className="modal-close-btn"
+                onClick={() => setActiveCitation(null)}
+                aria-label="Close modal"
+              >
+                &times;
+              </button>
+            </div>
+            <div className="modal-body">
+              <p style={{ margin: "0 0 10px", color: "var(--text-muted)" }}>
+                Cited passage:
+              </p>
+              <blockquote className="citation-text-block">
+                "{activeCitation.passage}"
+              </blockquote>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

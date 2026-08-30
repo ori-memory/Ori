@@ -12,6 +12,11 @@ def test_openapi_exposes_only_m0_product_resources(client: TestClient) -> None:
         "/v1/conversations/{conversation_id}/turns",
         "/v1/turns/{turn_id}",
         "/v1/turns/{turn_id}/events",
+        "/v1/document-uploads",
+        "/v1/documents/{document_id}/complete",
+        "/v1/documents",
+        "/v1/documents/{document_id}",
+        "/v1/documents/local-upload/{blob_key}",
     }
     assert "StreamEventEnvelope" in openapi["components"]["schemas"]
     assert "Memory" not in openapi["components"]["schemas"]

@@ -40,12 +40,19 @@ class ConversationSummary(ApiModel):
     updated_at: datetime
 
 
+class CitationResponse(ApiModel):
+    source_id: UUID
+    start: int
+    end: int
+
+
 class MessageResponse(ApiModel):
     id: UUID
     role: Literal["user", "assistant"]
     content: str
     sequence: int
     created_at: datetime
+    citations: list[CitationResponse] | None = None
 
 
 class ConversationDetail(ConversationSummary):
@@ -87,6 +94,12 @@ class AssistantDeltaPayload(ApiModel):
     text: str = Field(min_length=1, max_length=4_000)
 
 
+class AssistantCitationPayload(ApiModel):
+    source_id: UUID
+    start: int
+    end: int
+
+
 class TurnCompletedPayload(ApiModel):
     assistant_message_id: UUID
 
@@ -115,6 +128,11 @@ class AssistantDeltaEvent(StreamEventBase):
     payload: AssistantDeltaPayload
 
 
+class AssistantCitationEvent(StreamEventBase):
+    event_type: Literal["assistant.citation"] = "assistant.citation"
+    payload: AssistantCitationPayload
+
+
 class TurnCompletedEvent(StreamEventBase):
     event_type: Literal["turn.completed"] = "turn.completed"
     payload: TurnCompletedPayload
@@ -126,7 +144,7 @@ class TurnFailedEvent(StreamEventBase):
 
 
 StreamEvent = Annotated[
-    TurnStartedEvent | AssistantDeltaEvent | TurnCompletedEvent | TurnFailedEvent,
+    TurnStartedEvent | AssistantDeltaEvent | AssistantCitationEvent | TurnCompletedEvent | TurnFailedEvent,
     Field(discriminator="event_type"),
 ]
 stream_event_adapter: TypeAdapter[StreamEvent] = TypeAdapter(StreamEvent)

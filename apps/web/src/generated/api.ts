@@ -197,6 +197,50 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AssistantCitationEvent */
+        AssistantCitationEvent: {
+            /**
+             * Event Id
+             * Format: uuid
+             */
+            event_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            event_type: "assistant.citation";
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            payload: components["schemas"]["AssistantCitationPayload"];
+            /**
+             * Schema Version
+             * @default 1
+             * @constant
+             */
+            schema_version: 1;
+            /** Sequence */
+            sequence: number;
+            /**
+             * Turn Id
+             * Format: uuid
+             */
+            turn_id: string;
+        };
+        /** AssistantCitationPayload */
+        AssistantCitationPayload: {
+            /** End */
+            end: number;
+            /**
+             * Source Id
+             * Format: uuid
+             */
+            source_id: string;
+            /** Start */
+            start: number;
+        };
         /** AssistantDeltaEvent */
         AssistantDeltaEvent: {
             /**
@@ -233,6 +277,18 @@ export interface components {
         AssistantDeltaPayload: {
             /** Text */
             text: string;
+        };
+        /** CitationResponse */
+        CitationResponse: {
+            /** End */
+            end: number;
+            /**
+             * Source Id
+             * Format: uuid
+             */
+            source_id: string;
+            /** Start */
+            start: number;
         };
         /** ConversationCreate */
         ConversationCreate: {
@@ -349,6 +405,8 @@ export interface components {
         };
         /** MessageResponse */
         MessageResponse: {
+            /** Citations */
+            citations?: components["schemas"]["CitationResponse"][] | null;
             /** Content */
             content: string;
             /**
@@ -373,7 +431,7 @@ export interface components {
          * StreamEventEnvelope
          * @description Named OpenAPI component for the discriminated SSE event union.
          */
-        StreamEventEnvelope: components["schemas"]["TurnStartedEvent"] | components["schemas"]["AssistantDeltaEvent"] | components["schemas"]["TurnCompletedEvent"] | components["schemas"]["TurnFailedEvent"];
+        StreamEventEnvelope: components["schemas"]["TurnStartedEvent"] | components["schemas"]["AssistantDeltaEvent"] | components["schemas"]["AssistantCitationEvent"] | components["schemas"]["TurnCompletedEvent"] | components["schemas"]["TurnFailedEvent"];
         /** TurnCompletedEvent */
         TurnCompletedEvent: {
             /**

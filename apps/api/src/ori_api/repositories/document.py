@@ -1,7 +1,7 @@
 from typing import Any
 from uuid import UUID, uuid4
 from sqlalchemy import delete, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from sqlalchemy.orm.properties import RelationshipProperty
 
 from ori_api.models import Document, DocumentChunk
@@ -86,6 +86,7 @@ def search_chunks(
         select(DocumentChunk, distance)
         .join(Document, Document.id == DocumentChunk.document_id)
         .where(Document.user_id == user_id, Document.status == "ready")
+        .options(joinedload(DocumentChunk.document))
         .order_by(distance)
         .limit(limit)
     )
