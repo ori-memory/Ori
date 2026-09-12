@@ -2,8 +2,8 @@ import io
 import os
 from typing import Protocol
 
-from google import genai
-from google.genai import types
+from google import genai  # type: ignore[import-untyped]
+from google.genai import types  # type: ignore[import-untyped]
 from pypdf import PdfReader
 
 
@@ -61,9 +61,11 @@ class GeminiDocumentExtractor:
                     mime_type=mime_type,
                 ),
                 (
-                    "You are a document transcription assistant. Extract all textual content from the attached document, "
-                    "including tables, diagrams, charts, schemas, and handwritten text. Convert all visual layouts "
-                    "and structural elements into clear Markdown/text. Do not summarize—provide a complete, faithful transcription."
+                    "You are a document transcription assistant. Extract all textual content from "
+                    "the attached document, including tables, diagrams, charts, schemas, and "
+                    "handwritten text. Convert all visual layouts and structural elements into "
+                    "clear Markdown/text. Do not summarize—provide a complete, "
+                    "faithful transcription."
                 ),
             ],
         )

@@ -28,8 +28,10 @@ class TurnRequest(ContractModel):
 
 class Citation(ContractModel):
     source_id: UUID
-    start: int
-    end: int
+    document_id: UUID | None = None
+    chunk_id: UUID | None = None
+    start: int | None = None
+    end: int | None = None
 
 
 class EngineResult(ContractModel):
@@ -51,6 +53,8 @@ class RetrievalQuery(ContractModel):
 class ContextItem(ContractModel):
     source_type: str = Field(default="document_chunk")
     source_id: str
+    document_id: UUID | None = None
+    chunk_id: UUID | None = None
     text: str
     title: str
     locator: dict[str, Any] | None = None
@@ -98,4 +102,3 @@ def intelligence_json_schemas() -> dict[str, dict[str, object]]:
         "retrieval-query.schema.json": RetrievalQuery.model_json_schema(),
         "context-bundle.schema.json": ContextBundle.model_json_schema(),
     }
-

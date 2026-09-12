@@ -1,23 +1,21 @@
-from uuid import uuid4, UUID
-import pytest
 from unittest.mock import AsyncMock, MagicMock
-from fastapi.testclient import TestClient
+from uuid import uuid4
 
+import ori_api.repositories.document as doc_repo
+import pytest
+from ori_api.adapters.retrieval import PostgreSQLRetrievalAdapter
+from ori_api.database import SessionLocal
+from ori_api.models import Document
+from ori_api.services.conversation import _user_for_subject
 from ori_intelligence.models import (
-    TurnRequest,
-    ConversationContextMessage,
-    RetrievalQuery,
     ContextBundle,
     ContextItem,
     EngineCompletedEvent,
     EngineDeltaEvent,
+    RetrievalQuery,
+    TurnRequest,
 )
 from ori_intelligence.providers.embedding import FakeEmbeddingProvider
-from ori_api.adapters.retrieval import PostgreSQLRetrievalAdapter
-from ori_api.database import SessionLocal
-from ori_api.models import User, Document, DocumentChunk, Message
-from ori_api.services.conversation import _user_for_subject, process_turn
-import ori_api.repositories.document as doc_repo
 
 
 def test_postgresql_retrieval_adapter() -> None:
@@ -26,7 +24,7 @@ def test_postgresql_retrieval_adapter() -> None:
 
     with SessionLocal() as session:
         user = _user_for_subject(session, subject)
-        
+
         # 1. Create a document metadata record in ready state
         document = Document(
             id=uuid4(),
@@ -39,7 +37,9 @@ def test_postgresql_retrieval_adapter() -> None:
 
         # 2. Add some chunks with embeddings
         embedder = FakeEmbeddingProvider(dimension=1536)
-        text_content = "The database URL is stored in config.py under database_url configuration setting."
+        text_content = (
+            "The database URL is stored in config.py under database_url configuration setting."
+        )
         embedding = embedder.embed([text_content])[0]
 
         chunks_data = [(0, text_content, {"locator": "test"}, embedding)]
@@ -48,9 +48,7 @@ def test_postgresql_retrieval_adapter() -> None:
 
         # 3. Instantiate the adapter
         adapter = PostgreSQLRetrievalAdapter(
-            session_factory=SessionLocal,
-            user_id=user.id,
-            embedding_provider=embedder
+            session_factory=SessionLocal, user_id=user.id, embedding_provider=embedder
         )
 
         # 4. Search
@@ -101,6 +99,7 @@ async def test_gemini_rag_engine_with_retrieval() -> None:
     # 3. Instantiate engine and mock its client
     # Set fake API key in environment to satisfy initialization check
     import os
+
     os.environ["GEMINI_API_KEY"] = "fake-key"
     engine = GeminiRAGAssistantEngine(api_key="fake-key", retrieval_port=mock_retrieval_port)
     engine.client = MagicMock()
@@ -129,6 +128,6 @@ async def test_gemini_rag_engine_with_retrieval() -> None:
     assert completed.result.answer == "You can find the database port in DatabaseConfig.java."
     assert len(completed.result.citations) == 1
     assert completed.result.citations[0].source_id == doc_id
-    assert completed.result.citations[0].start == 0
-    assert completed.result.citations[0].end == 53
+    assert completed.result.citations[0].start is None
+    assert completed.result.citations[0].end is None
     assert completed.result.usage == {"input_tokens": 10, "output_tokens": 20}

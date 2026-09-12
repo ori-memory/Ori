@@ -1,3 +1,4 @@
+import contextlib
 import os
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -5,10 +6,11 @@ from typing import Protocol
 
 try:
     from azure.storage.blob import (
-        BlobServiceClient,
         BlobSasPermissions,
+        BlobServiceClient,
         generate_blob_sas,
     )
+
     HAS_AZURE = True
 except ImportError:
     HAS_AZURE = False
@@ -77,17 +79,11 @@ class AzureBlobStorageAdapter:
             )
         self.connection_string = connection_string
         self.container_name = container_name
-        self.blob_service_client = BlobServiceClient.from_connection_string(
-            self.connection_string
-        )
-        self.container_client = self.blob_service_client.get_container_client(
-            self.container_name
-        )
+        self.blob_service_client = BlobServiceClient.from_connection_string(self.connection_string)
+        self.container_client = self.blob_service_client.get_container_client(self.container_name)
         # Create container if it does not exist (useful for Azurite setup)
-        try:
+        with contextlib.suppress(Exception):
             self.container_client.create_container()
-        except Exception:
-            pass
 
     def upload(self, blob_key: str, content: bytes) -> str:
         blob_client = self.container_client.get_blob_client(blob_key)
@@ -104,7 +100,7 @@ class AzureBlobStorageAdapter:
 
     def generate_upload_url(self, blob_key: str, expiry_seconds: int = 3600) -> str:
         blob_client = self.container_client.get_blob_client(blob_key)
-        
+
         # Parse connection string to get account details for SAS generation
         account_name = None
         account_key = None
@@ -124,8 +120,8 @@ class AzureBlobStorageAdapter:
                 expiry=datetime.utcnow() + timedelta(seconds=expiry_seconds),
             )
             return f"{blob_client.url}?{sas_token}"
-        
-        # Fallback to direct client upload URL if SAS cannot be signed (e.g. connection string format varies)
+
+        # Fallback to direct client upload URL if SAS cannot be signed
         return blob_client.url
 
 

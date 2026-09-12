@@ -1,34 +1,73 @@
 from uuid import uuid4
-import pytest
-from ori_intelligence.models import ContextItem, Citation
+
 from ori_intelligence.gemini import parse_citations
+from ori_intelligence.models import ContextItem
 
 
-def test_parse_citations_extracts_and_cleans_correctly() -> None:
-    doc_id_0 = uuid4()
-    doc_id_1 = uuid4()
+def test_parse_citations_maps_1_based_doc_markers() -> None:
+    doc_id_a = uuid4()
+    chunk_id_a = uuid4()
+    doc_id_b = uuid4()
+    chunk_id_b = uuid4()
+
     context_items = [
-        ContextItem(source_id=str(doc_id_0), text="Chunk 0 text", title="doc1.pdf"),
-        ContextItem(source_id=str(doc_id_1), text="Chunk 1 text", title="doc2.pdf"),
+        ContextItem(
+            source_id=str(doc_id_a),
+            document_id=doc_id_a,
+            chunk_id=chunk_id_a,
+            text="Chunk A text",
+            title="docA.pdf",
+        ),
+        ContextItem(
+            source_id=str(doc_id_b),
+            document_id=doc_id_b,
+            chunk_id=chunk_id_b,
+            text="Chunk B text",
+            title="docB.pdf",
+        ),
     ]
 
-    raw_text = "Here is a fact from document one [DOC-0]. Here is another from document two [DOC-1]."
+    raw_text = "Here is a fact from doc B [DOC-2]. Another statement from doc A [DOC-1]."
     clean_text, citations = parse_citations(raw_text, context_items)
 
-    assert clean_text == "Here is a fact from document one. Here is another from document two."
+    assert clean_text == "Here is a fact from doc B. Another statement from doc A."
     assert len(citations) == 2
 
-    # First citation: should span the first sentence
-    # "Here is a fact from document one." starts at 0, length is 32.
-    assert citations[0].source_id == doc_id_0
-    assert citations[0].start == 0
-    assert citations[0].end == 32
+    # DOC-2 maps to chunk B (index 1)
+    assert citations[0].document_id == doc_id_b
+    assert citations[0].chunk_id == chunk_id_b
+    assert citations[0].source_id == doc_id_b
+    assert citations[0].start is None
+    assert citations[0].end is None
 
-    # Second citation: should span the second sentence
-    # "Here is another from document two." starts at 34, length is 33 (34 to 67)
-    assert citations[1].source_id == doc_id_1
-    assert citations[1].start == 34
-    assert citations[1].end == 67
+    # DOC-1 maps to chunk A (index 0)
+    assert citations[1].document_id == doc_id_a
+    assert citations[1].chunk_id == chunk_id_a
+    assert citations[1].source_id == doc_id_a
+    assert citations[1].start is None
+    assert citations[1].end is None
+
+
+def test_parse_citations_repeated_citations() -> None:
+    doc_id = uuid4()
+    chunk_id = uuid4()
+    context_items = [
+        ContextItem(
+            source_id=str(doc_id),
+            document_id=doc_id,
+            chunk_id=chunk_id,
+            text="Chunk text",
+            title="doc.pdf",
+        )
+    ]
+
+    raw_text = "Statement one [DOC-1]. And statement two also grounded [DOC-1]."
+    clean_text, citations = parse_citations(raw_text, context_items)
+
+    assert clean_text == "Statement one. And statement two also grounded."
+    assert len(citations) == 2
+    assert citations[0].chunk_id == chunk_id
+    assert citations[1].chunk_id == chunk_id
 
 
 def test_parse_citations_handles_no_citations() -> None:
@@ -38,14 +77,42 @@ def test_parse_citations_handles_no_citations() -> None:
     assert len(citations) == 0
 
 
-def test_parse_citations_ignores_invalid_index() -> None:
+def test_parse_citations_ignores_out_of_range_index() -> None:
     doc_id = uuid4()
+    chunk_id = uuid4()
     context_items = [
-        ContextItem(source_id=str(doc_id), text="Chunk text", title="doc.pdf")
+        ContextItem(
+            source_id=str(doc_id),
+            document_id=doc_id,
+            chunk_id=chunk_id,
+            text="Chunk text",
+            title="doc.pdf",
+        )
     ]
-    raw_text = "This cites chunk index 0 [DOC-0] and invalid index 5 [DOC-5]."
+    raw_text = "This cites valid chunk [DOC-1] and invalid index [DOC-99]."
     clean_text, citations = parse_citations(raw_text, context_items)
 
-    assert clean_text == "This cites chunk index 0 and invalid index 5."
+    assert clean_text == "This cites valid chunk and invalid index."
     assert len(citations) == 1
-    assert citations[0].source_id == doc_id
+    assert citations[0].chunk_id == chunk_id
+    assert citations[0].document_id == doc_id
+
+
+def test_parse_citations_supports_0_based_fallback() -> None:
+    doc_id = uuid4()
+    chunk_id = uuid4()
+    context_items = [
+        ContextItem(
+            source_id=str(doc_id),
+            document_id=doc_id,
+            chunk_id=chunk_id,
+            text="Chunk text",
+            title="doc.pdf",
+        )
+    ]
+    raw_text = "This cites chunk index 0 [DOC-0]."
+    clean_text, citations = parse_citations(raw_text, context_items)
+
+    assert clean_text == "This cites chunk index 0."
+    assert len(citations) == 1
+    assert citations[0].chunk_id == chunk_id

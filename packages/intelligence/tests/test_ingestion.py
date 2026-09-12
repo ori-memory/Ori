@@ -1,5 +1,5 @@
-from ori_intelligence.ingestion.cleaner import TextCleaner
 from ori_intelligence.ingestion.chunker import FixedWordOverlapChunker
+from ori_intelligence.ingestion.cleaner import TextCleaner
 from ori_intelligence.providers.embedding import FakeEmbeddingProvider
 
 

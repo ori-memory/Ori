@@ -1,6 +1,7 @@
 """Retrieval boundary interface for RAG."""
 
 from typing import Protocol
+
 from ori_intelligence.models import ContextBundle, RetrievalQuery
 
 

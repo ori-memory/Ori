@@ -1,11 +1,8 @@
-import os
 from uuid import UUID, uuid4
-from fastapi.testclient import TestClient
-from sqlalchemy.orm import Session
 
-from ori_api.database import SessionLocal
 import ori_api.repositories.document as doc_repo
-from ori_api.models import User
+from fastapi.testclient import TestClient
+from ori_api.database import SessionLocal
 from ori_api.services.conversation import _user_for_subject
 from ori_intelligence.providers.embedding import FakeEmbeddingProvider
 
@@ -39,7 +36,7 @@ def test_document_upload_and_processing_pipeline(client: TestClient) -> None:
     data = response.json()
     document_id = data["document_id"]
     upload_url = data["upload_url"]
-    
+
     assert document_id is not None
     assert upload_url is not None
     assert "local-upload" in upload_url
@@ -81,7 +78,7 @@ def test_document_upload_and_processing_pipeline(client: TestClient) -> None:
     # 6. Verify chunks and pgvector similarity search in DB directly
     with SessionLocal() as session:
         user = _user_for_subject(session, subject)
-        
+
         # Check that chunks exist in DB
         chunks = session.query(doc_repo.DocumentChunk).filter_by(document_id=document_id).all()
         assert len(chunks) > 0

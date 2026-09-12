@@ -21,6 +21,7 @@ import {
   completeDocumentUpload,
   deleteDocument,
   uploadFileToStorage,
+  getDocumentChunk,
   type DocumentSummary,
   type CitationResponse,
 } from "@/lib/api";
@@ -67,6 +68,42 @@ export function ChatWorkspace() {
     documentName: string;
     passage: string;
   } | null>(null);
+
+  const handleCitationClick = useCallback(
+    async (cit: CitationResponse) => {
+      const docId = cit.document_id || cit.source_id;
+      const chunkId = cit.chunk_id;
+      const doc = documents.find((d) => d.id === docId);
+      const filename = doc ? doc.filename : "Source Document";
+
+      if (!chunkId || !docId) {
+        setActiveCitation({
+          documentName: filename,
+          passage: "Source unavailable",
+        });
+        return;
+      }
+
+      setActiveCitation({
+        documentName: filename,
+        passage: "Loading source passage...",
+      });
+
+      try {
+        const chunk = await getDocumentChunk(docId, chunkId);
+        setActiveCitation({
+          documentName: filename,
+          passage: chunk.text,
+        });
+      } catch {
+        setActiveCitation({
+          documentName: filename,
+          passage: "Source unavailable",
+        });
+      }
+    },
+    [documents],
+  );
 
   const fetchDocuments = useCallback(async () => {
     try {
@@ -354,24 +391,14 @@ export function ChatWorkspace() {
                       <div className="citations-container">
                         <span className="citations-label">Sources used:</span>
                         {message.citations.map((cit, idx) => {
-                          const doc = documents.find(
-                            (d) => d.id === cit.source_id,
-                          );
+                          const docId = cit.document_id || cit.source_id;
+                          const doc = documents.find((d) => d.id === docId);
                           const filename = doc ? doc.filename : "Source Document";
-                          const passage = message.content.substring(
-                            cit.start,
-                            cit.end,
-                          );
                           return (
                             <button
                               key={idx}
                               className="citation-badge"
-                              onClick={() =>
-                                setActiveCitation({
-                                  documentName: filename,
-                                  passage,
-                                })
-                              }
+                              onClick={() => void handleCitationClick(cit)}
                             >
                               📄 {filename}
                             </button>

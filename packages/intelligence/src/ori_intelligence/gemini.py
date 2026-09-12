@@ -3,57 +3,66 @@
 import os
 import re
 from collections.abc import AsyncIterator
-from google import genai
-from google.genai import types
+from uuid import UUID
 
-from ori_intelligence.engine import AssistantEngine
-from ori_intelligence.retrieval import RetrievalPort
+from google import genai  # type: ignore[import-untyped]
+from google.genai import types  # type: ignore[import-untyped]
+
 from ori_intelligence.models import (
+    Citation,
+    ContextItem,
     EngineCompletedEvent,
     EngineDeltaEvent,
     EngineEvent,
     EngineFailedEvent,
     EngineFailure,
     EngineResult,
-    TurnRequest,
-    Citation,
     RetrievalQuery,
+    TurnRequest,
 )
+from ori_intelligence.retrieval import RetrievalPort
 
 
-def parse_citations(raw_text: str, context_items: list) -> tuple[str, list[Citation]]:
-    """Parse [DOC-i] markers, clean the text, and return clean text with Citation offsets."""
+def parse_citations(
+    raw_text: str, context_items: list[ContextItem]
+) -> tuple[str, list[Citation]]:
+    """Parse [DOC-i] markers, map to server-known context chunks, and return clean text."""
     pattern = re.compile(r"\[DOC-(\d+)\]")
-    citations = []
+    citations: list[Citation] = []
     clean_text = ""
     last_pos = 0
 
     for match in pattern.finditer(raw_text):
         start_idx, end_idx = match.span()
-        chunk_index = int(match.group(1))
+        chunk_marker_num = int(match.group(1))
 
         # Append preceding text, stripping trailing whitespace before marker
         preceding = raw_text[last_pos:start_idx]
         clean_text += preceding.rstrip(" \t")
 
-        # Calculate cited range sentence/clause start in clean_text
-        citation_end = len(clean_text)
-        boundary_matches = list(re.finditer(r"(?:[.!?](?:\s|$))|\n", clean_text[:citation_end]))
-        if boundary_matches:
-            citation_start = boundary_matches[-1].end()
-        else:
-            citation_start = 0
+        # Resolve 1-based index (with 0-based fallback for backward compatibility)
+        target_item: ContextItem | None = None
+        if 1 <= chunk_marker_num <= len(context_items):
+            target_item = context_items[chunk_marker_num - 1]
+        elif chunk_marker_num == 0 and len(context_items) > 0:
+            target_item = context_items[0]
 
-        # Strip leading spaces from sentence
-        while citation_start < citation_end and clean_text[citation_start].isspace():
-            citation_start += 1
+        if target_item is not None:
+            doc_id: UUID
+            if target_item.document_id is not None:
+                doc_id = target_item.document_id
+            elif isinstance(target_item.source_id, UUID):
+                doc_id = target_item.source_id
+            else:
+                doc_id = UUID(str(target_item.source_id))
 
-        if chunk_index < len(context_items):
             citations.append(
                 Citation(
-                    source_id=context_items[chunk_index].source_id,
-                    start=citation_start,
-                    end=citation_end,
+                    source_id=doc_id,
+                    document_id=doc_id,
+                    chunk_id=target_item.chunk_id,
+                    start=None,
+                    end=None,
                 )
             )
 
@@ -94,7 +103,7 @@ class GeminiRAGAssistantEngine:
 
             # 2. Build contents and system instruction
             contents = []
-            
+
             # Add conversation history context
             for msg in request.recent_context:
                 contents.append(
@@ -107,10 +116,16 @@ class GeminiRAGAssistantEngine:
             # Build current user message with context chunks
             current_user_text = ""
             if context_items:
-                current_user_text += "Here are the relevant document chunks retrieved for this query:\n"
-                for idx, item in enumerate(context_items):
-                    current_user_text += f"\n--- CHUNK [DOC-{idx}] (Document: {item.title}) ---\n{item.text}\n"
-                current_user_text += "\nAnswer the following question based on the document chunks above:\n"
+                current_user_text += (
+                    "Here are the relevant document chunks retrieved for this query:\n"
+                )
+                for idx, item in enumerate(context_items, start=1):
+                    current_user_text += (
+                        f"\n--- CHUNK [DOC-{idx}] (Document: {item.title}) ---\n{item.text}\n"
+                    )
+                current_user_text += (
+                    "\nAnswer the following question based on the document chunks above:\n"
+                )
 
             current_user_text += request.message
             contents.append(
@@ -123,17 +138,22 @@ class GeminiRAGAssistantEngine:
             # Define System Instructions based on retrieval presence
             if context_items:
                 system_instruction = (
-                    "You are ORI, a helpful personal assistant. Answer the user's question based strictly on the provided document contexts.\n"
-                    "For every sentence or statement that is grounded in a document chunk, append `[DOC-i]` at the end of the sentence "
-                    "(where `i` is the chunk index, 0-based, matching the order of chunks presented below). Do not use any other citation format.\n"
-                    "If the provided context does not contain the answer, say that you cannot find the answer in the provided documents. "
-                    "Do not make up or assume anything. Do not fabricate citations."
+                    "You are ORI, a helpful personal assistant. Answer the user's question based "
+                    "strictly on the provided document contexts.\n"
+                    "For every sentence or statement that is grounded in a document chunk, append "
+                    "`[DOC-i]` at the end of the sentence (where `i` is the chunk number 1, 2, ... "
+                    "matching the chunks presented below). Do not use any other citation format.\n"
+                    "If the provided context does not contain the answer, say that you cannot find "
+                    "the answer in the provided documents. Do not make up or assume anything. "
+                    "Do not fabricate citations."
                 )
                 temperature = 0.0
             else:
                 system_instruction = (
-                    "You are ORI, a helpful personal assistant. Answer the user's question directly.\n"
-                    "Note that the user has not uploaded any relevant documents for this query, so answer from your general knowledge."
+                    "You are ORI, a helpful personal assistant. Answer the user's "
+                    "question directly.\n"
+                    "Note that the user has not uploaded any relevant documents for this query, "
+                    "so answer from your general knowledge."
                 )
                 temperature = 0.7
 
@@ -152,7 +172,7 @@ class GeminiRAGAssistantEngine:
             accumulated_text = ""
             input_tokens = 0
             output_tokens = 0
-            
+
             async for chunk in response_stream:
                 if chunk.text:
                     accumulated_text += chunk.text
@@ -172,7 +192,7 @@ class GeminiRAGAssistantEngine:
                     model="gemini-2.5-flash",
                     prompt_version="rag-v1" if context_items else "chat-v1",
                     usage={"input_tokens": input_tokens, "output_tokens": output_tokens},
-                    latency_ms=0,  # We can optionally compute latency but 0 is acceptable per baseline
+                    latency_ms=0,
                     provider_request_id="gemini-req",
                 )
             )

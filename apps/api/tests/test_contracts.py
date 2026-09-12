@@ -16,6 +16,7 @@ def test_openapi_exposes_only_m0_product_resources(client: TestClient) -> None:
         "/v1/documents/{document_id}/complete",
         "/v1/documents",
         "/v1/documents/{document_id}",
+        "/v1/documents/{document_id}/chunks/{chunk_id}",
         "/v1/documents/local-upload/{blob_key}",
     }
     assert "StreamEventEnvelope" in openapi["components"]["schemas"]

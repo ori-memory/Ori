@@ -142,6 +142,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/documents/{document_id}/chunks/{chunk_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Document Chunk By Id */
+        get: operations["get_document_chunk_by_id_v1_documents__document_id__chunks__chunk_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/documents/{document_id}/complete": {
         parameters: {
             query?: never;
@@ -231,15 +248,19 @@ export interface components {
         };
         /** AssistantCitationPayload */
         AssistantCitationPayload: {
+            /** Chunk Id */
+            chunk_id?: string | null;
+            /** Document Id */
+            document_id?: string | null;
             /** End */
-            end: number;
+            end?: number | null;
             /**
              * Source Id
              * Format: uuid
              */
             source_id: string;
             /** Start */
-            start: number;
+            start?: number | null;
         };
         /** AssistantDeltaEvent */
         AssistantDeltaEvent: {
@@ -280,15 +301,19 @@ export interface components {
         };
         /** CitationResponse */
         CitationResponse: {
+            /** Chunk Id */
+            chunk_id?: string | null;
+            /** Document Id */
+            document_id?: string | null;
             /** End */
-            end: number;
+            end?: number | null;
             /**
              * Source Id
              * Format: uuid
              */
             source_id: string;
             /** Start */
-            start: number;
+            start?: number | null;
         };
         /** ConversationCreate */
         ConversationCreate: {
@@ -339,6 +364,27 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** DocumentChunkResponse */
+        DocumentChunkResponse: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Locator */
+            locator?: {
+                [key: string]: unknown;
+            } | null;
+            /** Ordinal */
+            ordinal: number;
+            /** Text */
+            text: string;
         };
         /** DocumentSummary */
         DocumentSummary: {
@@ -948,6 +994,49 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocumentSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_document_chunk_by_id_v1_documents__document_id__chunks__chunk_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Dev-User"?: string | null;
+            };
+            path: {
+                document_id: string;
+                chunk_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentChunkResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Validation Error */

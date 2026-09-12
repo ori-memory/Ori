@@ -48,9 +48,7 @@ def main() -> int:
 
             try:
                 chunk_count = reindex_document(session, doc_uuid, embedding_provider=provider)
-                logger.info(
-                    f"Successfully re-indexed document {doc_uuid} ({chunk_count} chunks)."
-                )
+                logger.info(f"Successfully re-indexed document {doc_uuid} ({chunk_count} chunks).")
                 return 0
             except Exception as exc:
                 logger.error(f"Failed to re-index document {doc_uuid}: {exc}")

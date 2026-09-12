@@ -10,8 +10,8 @@ from ori_api.services.conversation import (
     stream_event,
 )
 from ori_api.services.document import (
-    initiate_document_upload,
     complete_document_upload,
+    initiate_document_upload,
     process_document_job,
 )
 

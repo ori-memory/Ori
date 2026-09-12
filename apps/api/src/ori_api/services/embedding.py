@@ -29,6 +29,4 @@ def get_embedding_provider(settings: Settings | None = None) -> EmbeddingProvide
             dimension=resolved_settings.embedding_dimension,
         )
 
-    raise ValueError(
-        f"Unsupported embedding provider '{resolved_settings.embedding_provider}'."
-    )
+    raise ValueError(f"Unsupported embedding provider '{resolved_settings.embedding_provider}'.")

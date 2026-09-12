@@ -4,12 +4,12 @@ from uuid import UUID, uuid4
 
 from ori_intelligence import (
     AssistantEngine,
+    Citation,
     ConversationContextMessage,
     EngineCompletedEvent,
     EngineDeltaEvent,
     EngineFailedEvent,
     TurnRequest,
-    Citation,
 )
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -18,8 +18,8 @@ from ori_api.database import SessionLocal
 from ori_api.errors import ApiError
 from ori_api.models import Conversation, Message, Turn, TurnEvent, User
 from ori_api.schemas import (
-    AssistantDeltaPayload,
     AssistantCitationPayload,
+    AssistantDeltaPayload,
     StreamEvent,
     TurnCompletedPayload,
     TurnFailedPayload,
@@ -229,23 +229,43 @@ def _record_completion(turn_id: UUID, answer: str, citations: list[Citation] | N
         if conversation is None:
             raise RuntimeError("turn conversation disappeared")
 
-        # Validate citations against user's documents
+        # Validate citations against user's documents and chunks
         valid_citations = []
         if citations:
-            from ori_api.models import Document
+            from ori_api.models import Document, DocumentChunk
+
             for cit in citations:
+                doc_id = cit.document_id or cit.source_id
                 doc_exists = session.scalar(
                     select(Document).where(
-                        Document.id == cit.source_id,
+                        Document.id == doc_id,
                         Document.user_id == turn.user_id,
                         Document.status == "ready",
                     )
                 )
-                if doc_exists is not None:
-                    valid_citations.append(cit)
+                if doc_exists is None:
+                    continue
+
+                if cit.chunk_id is not None:
+                    chunk_exists = session.scalar(
+                        select(DocumentChunk).where(
+                            DocumentChunk.id == cit.chunk_id,
+                            DocumentChunk.document_id == doc_id,
+                        )
+                    )
+                    if chunk_exists is None:
+                        continue
+
+                valid_citations.append(cit)
 
         citations_data = [
-            {"source_id": str(cit.source_id), "start": cit.start, "end": cit.end}
+            {
+                "source_id": str(cit.document_id or cit.source_id),
+                "document_id": str(cit.document_id or cit.source_id),
+                "chunk_id": str(cit.chunk_id) if cit.chunk_id else None,
+                "start": cit.start,
+                "end": cit.end,
+            }
             for cit in valid_citations
         ]
 
@@ -266,6 +286,7 @@ def _record_completion(turn_id: UUID, answer: str, citations: list[Citation] | N
 
         # Emit assistant.citation events first
         for cit in valid_citations:
+            doc_id = cit.document_id or cit.source_id
             session.add(
                 TurnEvent(
                     id=uuid4(),
@@ -274,7 +295,9 @@ def _record_completion(turn_id: UUID, answer: str, citations: list[Citation] | N
                     sequence=turn.next_event_sequence,
                     event_type="assistant.citation",
                     payload=AssistantCitationPayload(
-                        source_id=cit.source_id,
+                        source_id=doc_id,
+                        document_id=doc_id,
+                        chunk_id=cit.chunk_id,
                         start=cit.start,
                         end=cit.end,
                     ).model_dump(mode="json"),

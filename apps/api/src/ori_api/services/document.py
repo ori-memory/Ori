@@ -1,37 +1,35 @@
 import logging
 from uuid import UUID, uuid4
+
 from fastapi import BackgroundTasks
+from ori_intelligence.ingestion.chunker import FixedWordOverlapChunker
+from ori_intelligence.ingestion.cleaner import TextCleaner
+from ori_intelligence.ingestion.extractor import get_extractor
+from ori_intelligence.providers.embedding import EmbeddingProvider
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ori_intelligence.ingestion.extractor import get_extractor
-from ori_intelligence.ingestion.cleaner import TextCleaner
-from ori_intelligence.ingestion.chunker import FixedWordOverlapChunker
-from ori_intelligence.providers.embedding import EmbeddingProvider
-
+import ori_api.repositories.document as doc_repo
+from ori_api.adapters.storage import get_storage_adapter
 from ori_api.database import SessionLocal
 from ori_api.errors import ApiError
-from ori_api.models import User, Document, DocumentChunk
-from ori_api.adapters.storage import get_storage_adapter
-from ori_api.services.embedding import get_embedding_provider
-import ori_api.repositories.document as doc_repo
+from ori_api.models import Document, DocumentChunk
 from ori_api.services.conversation import _user_for_subject
+from ori_api.services.embedding import get_embedding_provider
 
 logger = logging.getLogger(__name__)
 
 
-def initiate_document_upload(
-    session: Session, subject: str, filename: str
-) -> tuple[Document, str]:
+def initiate_document_upload(session: Session, subject: str, filename: str) -> tuple[Document, str]:
     """Pre-registers the document and returns a secure upload URL."""
     user = _user_for_subject(session, subject)
-    
+
     # Generate a unique blob key for Azure/local storage
     blob_key = f"{uuid4()}_{filename}"
-    
+
     storage = get_storage_adapter()
     upload_url = storage.generate_upload_url(blob_key)
-    
+
     # Checksum column is repurposed to store the blob key/path for lookup
     document = doc_repo.create_document(session, user.id, filename, checksum=blob_key)
     return document, upload_url
@@ -43,13 +41,13 @@ def complete_document_upload(
     """Confirms upload is finished and queues background ingestion."""
     user = _user_for_subject(session, subject)
     document = doc_repo.get_document(session, user.id, document_id)
-    
+
     if document.status != "uploaded":
         return document
-        
+
     document.status = "queued"
     session.commit()
-    
+
     background_tasks.add_task(process_document_job, document.id)
     return document
 
@@ -63,7 +61,7 @@ def process_document_job(
         document = session.get(Document, document_id)
         if not document or document.status != "queued":
             return
-            
+
         document.status = "processing"
         session.commit()
 
@@ -73,34 +71,29 @@ def process_document_job(
         if not document.checksum:
             raise ValueError(f"Document {document_id} has no storage key configured.")
         content = storage.download(document.checksum)
-        
+
         # 2. Extract raw text
         extractor = get_extractor(document.filename)
         raw_text = extractor.extract(document.filename, content)
-        
+
         # 3. Clean and normalize text
         cleaner = TextCleaner()
         clean_text = cleaner.clean(raw_text)
-        
+
         # 4. Split into chunks
         chunker = FixedWordOverlapChunker(chunk_size=900, overlap=150)
         chunks = chunker.chunk(clean_text)
-        
+
         # 5. Generate embeddings using centralized provider
         embedder = embedding_provider or get_embedding_provider()
         texts_to_embed = [chunk.text for chunk in chunks]
         embeddings = embedder.embed(texts_to_embed) if texts_to_embed else []
-        
+
         # 6. Save to database
         db_chunks = []
         for i, chunk in enumerate(chunks):
-            db_chunks.append((
-                chunk.ordinal,
-                chunk.text,
-                chunk.locator,
-                embeddings[i]
-            ))
-            
+            db_chunks.append((chunk.ordinal, chunk.text, chunk.locator, embeddings[i]))
+
         with SessionLocal() as session:
             doc_repo.save_chunks(session, document_id, db_chunks)
             doc = session.get(Document, document_id)
@@ -108,7 +101,7 @@ def process_document_job(
                 doc.status = "ready"
                 session.commit()
                 logger.info(f"Ingestion succeeded for document {document_id}")
-                
+
     except Exception as exc:
         logger.exception(f"Ingestion failed for document {document_id}")
         with SessionLocal() as session:
@@ -181,4 +174,3 @@ def reindex_all_documents(
             logger.exception(f"Re-indexing failed for document {doc.id}")
             failed += 1
     return {"total": len(docs), "succeeded": succeeded, "failed": failed}
-

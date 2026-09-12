@@ -1,11 +1,10 @@
 from typing import Any
 from uuid import UUID, uuid4
+
+from ori_api.errors import ApiError
+from ori_api.models import Document, DocumentChunk
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy.orm.properties import RelationshipProperty
-
-from ori_api.models import Document, DocumentChunk
-from ori_api.errors import ApiError
 
 
 def create_document(
@@ -39,9 +38,7 @@ def list_documents(session: Session, user_id: UUID) -> list[Document]:
     """Retrieve all document records for a specific user, sorted by creation date."""
     return list(
         session.scalars(
-            select(Document)
-            .where(Document.user_id == user_id)
-            .order_by(Document.created_at.desc())
+            select(Document).where(Document.user_id == user_id).order_by(Document.created_at.desc())
         ).all()
     )
 
@@ -62,7 +59,7 @@ def save_chunks(
     """Save document chunks with embeddings in a single transaction."""
     # 1. Clean existing chunks first to ensure idempotency if job is retried
     session.execute(delete(DocumentChunk).where(DocumentChunk.document_id == document_id))
-    
+
     # 2. Add new chunks
     for ordinal, text, locator, embedding in chunks:
         chunk = DocumentChunk(
@@ -93,3 +90,19 @@ def search_chunks(
     results = session.execute(stmt).all()
     # Return as list of (chunk, distance) tuples
     return [(row[0], float(row[1])) for row in results]
+
+
+def get_chunk(session: Session, user_id: UUID, document_id: UUID, chunk_id: UUID) -> DocumentChunk:
+    """Retrieve a single document chunk, verifying user ownership of the parent document."""
+    chunk = session.scalar(
+        select(DocumentChunk)
+        .join(Document, Document.id == DocumentChunk.document_id)
+        .where(
+            DocumentChunk.id == chunk_id,
+            DocumentChunk.document_id == document_id,
+            Document.user_id == user_id,
+        )
+    )
+    if chunk is None:
+        raise ApiError(404, "chunk_not_found", "The document chunk was not found.")
+    return chunk

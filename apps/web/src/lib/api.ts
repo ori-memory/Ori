@@ -6,6 +6,7 @@ export type TurnResponse = components["schemas"]["TurnResponse"];
 export type StreamEvent = components["schemas"]["StreamEventEnvelope"];
 export type DocumentSummary = components["schemas"]["DocumentSummary"];
 export type CitationResponse = components["schemas"]["CitationResponse"];
+export type DocumentChunkResponse = components["schemas"]["DocumentChunkResponse"];
 type ErrorEnvelope = components["schemas"]["ErrorEnvelope"];
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
@@ -143,4 +144,12 @@ export async function uploadFileToStorage(
     throw new Error(`Failed to upload file. Status code: ${response.status}`);
   }
 }
+
+export function getDocumentChunk(
+  documentId: string,
+  chunkId: string,
+): Promise<DocumentChunkResponse> {
+  return requestJson(`/v1/documents/${documentId}/chunks/${chunkId}`);
+}
+
 

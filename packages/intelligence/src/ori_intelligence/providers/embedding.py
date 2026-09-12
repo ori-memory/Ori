@@ -107,4 +107,3 @@ class GeminiEmbeddingProvider:
             )
 
         return results
-

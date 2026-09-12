@@ -52,9 +52,43 @@
     "AssistantCitationPayload": {
       "additionalProperties": false,
       "properties": {
+        "chunk_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Chunk Id"
+        },
+        "document_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Document Id"
+        },
         "end": {
-          "title": "End",
-          "type": "integer"
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End"
         },
         "source_id": {
           "format": "uuid",
@@ -62,14 +96,20 @@
           "type": "string"
         },
         "start": {
-          "title": "Start",
-          "type": "integer"
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Start"
         }
       },
       "required": [
-        "source_id",
-        "start",
-        "end"
+        "source_id"
       ],
       "title": "AssistantCitationPayload",
       "type": "object"

@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 from collections.abc import AsyncIterator
 from typing import Annotated
 from uuid import UUID
@@ -8,11 +9,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from ori_intelligence import AssistantEngine, DeterministicAssistantEngine, GeminiRAGAssistantEngine
-from ori_api.adapters.retrieval import PostgreSQLRetrievalAdapter
-from ori_api.services.embedding import get_embedding_provider
 from sqlalchemy.orm import Session
 from starlette.middleware.base import RequestResponseEndpoint
 
+import ori_api.repositories.document as doc_repo
+from ori_api.adapters.retrieval import PostgreSQLRetrievalAdapter
+from ori_api.adapters.storage import get_storage_adapter
 from ori_api.config import get_settings
 from ori_api.database import SessionLocal, get_session
 from ori_api.errors import ApiError, api_error_handler, validation_error_handler
@@ -21,33 +23,30 @@ from ori_api.schemas import (
     ConversationCreate,
     ConversationDetail,
     ConversationSummary,
+    DocumentChunkResponse,
+    DocumentSummary,
+    DocumentUploadCreate,
+    DocumentUploadResponse,
     ErrorEnvelope,
     StreamEventEnvelope,
     TurnCreate,
     TurnResponse,
-    DocumentUploadCreate,
-    DocumentUploadResponse,
-    DocumentSummary,
 )
 from ori_api.services import (
+    complete_document_upload,
     create_conversation,
     create_turn,
     event_cursor,
     events_after,
     get_conversation,
     get_turn,
+    initiate_document_upload,
     list_conversations,
     process_turn,
     stream_event,
-    initiate_document_upload,
-    complete_document_upload,
 )
-from ori_api.models import User
 from ori_api.services.conversation import _user_for_subject
-import ori_api.repositories.document as doc_repo
-from ori_api.adapters.storage import get_storage_adapter
-from sqlalchemy import select
-
+from ori_api.services.embedding import get_embedding_provider
 
 
 class EventStreamResponse(StreamingResponse):
@@ -70,7 +69,6 @@ def get_assistant_engine(
         )
         return GeminiRAGAssistantEngine(api_key=api_key, retrieval_port=retrieval_port)
     return DeterministicAssistantEngine()
-
 
 
 def create_app() -> FastAPI:
@@ -310,6 +308,22 @@ def create_app() -> FastAPI:
         doc = doc_repo.get_document(session, user.id, document_id)
         return DocumentSummary.model_validate(doc)
 
+    @application.get(
+        "/v1/documents/{document_id}/chunks/{chunk_id}",
+        response_model=DocumentChunkResponse,
+        responses={404: {"model": ErrorEnvelope}},
+        tags=["documents"],
+    )
+    def get_document_chunk_by_id(
+        document_id: UUID,
+        chunk_id: UUID,
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> DocumentChunkResponse:
+        user = _user_for_subject(session, identity.subject)
+        chunk = doc_repo.get_chunk(session, user.id, document_id, chunk_id)
+        return DocumentChunkResponse.model_validate(chunk)
+
     @application.delete(
         "/v1/documents/{document_id}",
         response_model=DocumentSummary,
@@ -326,10 +340,8 @@ def create_app() -> FastAPI:
         # 2. Trigger deletion of raw file from storage and cascade deletion in DB
         storage = get_storage_adapter()
         if doc.checksum:
-            try:
+            with contextlib.suppress(Exception):
                 storage.delete(doc.checksum)
-            except Exception:
-                pass
 
         summary = DocumentSummary.model_validate(doc)
         session.delete(doc)
@@ -349,7 +361,6 @@ def create_app() -> FastAPI:
         storage = get_storage_adapter()
         storage.upload(blob_key, body_bytes)
         return {"status": "ok"}
-
 
     openapi_schema = application.openapi()
     stream_response = openapi_schema["paths"]["/v1/turns/{turn_id}/events"]["get"]["responses"][

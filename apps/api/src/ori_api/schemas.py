@@ -32,6 +32,13 @@ class DocumentSummary(ApiModel):
     updated_at: datetime
 
 
+class DocumentChunkResponse(ApiModel):
+    id: UUID
+    document_id: UUID
+    text: str
+    ordinal: int
+    locator: dict[str, Any] | None = None
+
 
 class ConversationSummary(ApiModel):
     id: UUID
@@ -42,8 +49,10 @@ class ConversationSummary(ApiModel):
 
 class CitationResponse(ApiModel):
     source_id: UUID
-    start: int
-    end: int
+    document_id: UUID | None = None
+    chunk_id: UUID | None = None
+    start: int | None = None
+    end: int | None = None
 
 
 class MessageResponse(ApiModel):
@@ -96,8 +105,10 @@ class AssistantDeltaPayload(ApiModel):
 
 class AssistantCitationPayload(ApiModel):
     source_id: UUID
-    start: int
-    end: int
+    document_id: UUID | None = None
+    chunk_id: UUID | None = None
+    start: int | None = None
+    end: int | None = None
 
 
 class TurnCompletedPayload(ApiModel):
@@ -144,7 +155,11 @@ class TurnFailedEvent(StreamEventBase):
 
 
 StreamEvent = Annotated[
-    TurnStartedEvent | AssistantDeltaEvent | AssistantCitationEvent | TurnCompletedEvent | TurnFailedEvent,
+    TurnStartedEvent
+    | AssistantDeltaEvent
+    | AssistantCitationEvent
+    | TurnCompletedEvent
+    | TurnFailedEvent,
     Field(discriminator="event_type"),
 ]
 stream_event_adapter: TypeAdapter[StreamEvent] = TypeAdapter(StreamEvent)
