@@ -20,10 +20,14 @@ def test_openapi_exposes_only_m0_product_resources(client: TestClient) -> None:
         "/v1/documents/local-upload/{blob_key}",
         "/v1/goals",
         "/v1/goals/{goal_id}",
+        "/v1/tasks",
+        "/v1/tasks/{task_id}",
     }
     assert "StreamEventEnvelope" in openapi["components"]["schemas"]
     assert "GoalResponse" in openapi["components"]["schemas"]
+    assert "TaskResponse" in openapi["components"]["schemas"]
     assert "Memory" not in openapi["components"]["schemas"]
     assert "Task" not in openapi["components"]["schemas"]
+    assert "Note" not in openapi["components"]["schemas"]
     assert "Reminder" not in openapi["components"]["schemas"]
 

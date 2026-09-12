@@ -10,6 +10,9 @@ export type DocumentChunkResponse = components["schemas"]["DocumentChunkResponse
 export type GoalResponse = components["schemas"]["GoalResponse"];
 export type GoalCreateRequest = components["schemas"]["GoalCreateRequest"];
 export type GoalUpdateRequest = components["schemas"]["GoalUpdateRequest"];
+export type TaskResponse = components["schemas"]["TaskResponse"];
+export type TaskCreateRequest = components["schemas"]["TaskCreateRequest"];
+export type TaskUpdateRequest = components["schemas"]["TaskUpdateRequest"];
 type ErrorEnvelope = components["schemas"]["ErrorEnvelope"];
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
@@ -185,6 +188,44 @@ export function updateGoal(
 
 export function deleteGoal(goalId: string): Promise<GoalResponse> {
   return requestJson(`/v1/goals/${goalId}`, {
+    method: "DELETE",
+  });
+}
+
+export function listTasks(
+  status?: TaskResponse["status"],
+  goalId?: string,
+): Promise<TaskResponse[]> {
+  const params = new URLSearchParams();
+  if (status) params.set("status", status);
+  if (goalId) params.set("goal_id", goalId);
+  const query = params.toString() ? `?${params.toString()}` : "";
+  return requestJson(`/v1/tasks${query}`);
+}
+
+export function getTask(taskId: string): Promise<TaskResponse> {
+  return requestJson(`/v1/tasks/${taskId}`);
+}
+
+export function createTask(data: TaskCreateRequest): Promise<TaskResponse> {
+  return requestJson("/v1/tasks", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export function updateTask(
+  taskId: string,
+  data: TaskUpdateRequest,
+): Promise<TaskResponse> {
+  return requestJson(`/v1/tasks/${taskId}`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+  });
+}
+
+export function deleteTask(taskId: string): Promise<TaskResponse> {
+  return requestJson(`/v1/tasks/${taskId}`, {
     method: "DELETE",
   });
 }

@@ -21,6 +21,13 @@ from ori_api.services.goal import (
     list_goals,
     update_goal,
 )
+from ori_api.services.task import (
+    create_task,
+    delete_task,
+    get_task,
+    list_tasks,
+    update_task,
+)
 
 __all__ = [
     "create_conversation",
@@ -40,5 +47,10 @@ __all__ = [
     "list_goals",
     "update_goal",
     "delete_goal",
+    "create_task",
+    "get_task",
+    "list_tasks",
+    "update_task",
+    "delete_task",
 ]
 

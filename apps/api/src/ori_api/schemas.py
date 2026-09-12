@@ -63,6 +63,61 @@ class GoalResponse(ApiModel):
     updated_at: datetime
 
 
+TaskStatus = Literal["pending", "in_progress", "completed", "cancelled"]
+TaskPriority = Literal["low", "medium", "high"]
+
+
+class TaskCreateRequest(ApiModel):
+    title: str = Field(min_length=1, max_length=200)
+    description: str | None = None
+    priority: TaskPriority = "medium"
+    goal_id: UUID | None = None
+    due_at: datetime | None = None
+
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, v: str) -> str:
+        stripped = v.strip()
+        if not stripped:
+            raise PydanticCustomError("value_error", "Title must not be empty or whitespace only")
+        if len(stripped) > 200:
+            raise PydanticCustomError("value_error", "Title must not exceed 200 characters")
+        return stripped
+
+
+class TaskUpdateRequest(ApiModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = None
+    status: TaskStatus | None = None
+    priority: TaskPriority | None = None
+    goal_id: UUID | None = None
+    due_at: datetime | None = None
+
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        stripped = v.strip()
+        if not stripped:
+            raise PydanticCustomError("value_error", "Title must not be empty or whitespace only")
+        if len(stripped) > 200:
+            raise PydanticCustomError("value_error", "Title must not exceed 200 characters")
+        return stripped
+
+
+class TaskResponse(ApiModel):
+    id: UUID
+    title: str
+    description: str | None
+    status: TaskStatus
+    priority: TaskPriority
+    goal_id: UUID | None
+    due_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
 
 class ConversationCreate(ApiModel):
     title: str = Field(default="New conversation", min_length=1, max_length=200)

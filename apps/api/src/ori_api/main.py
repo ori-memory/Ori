@@ -33,6 +33,10 @@ from ori_api.schemas import (
     GoalStatus,
     GoalUpdateRequest,
     StreamEventEnvelope,
+    TaskCreateRequest,
+    TaskResponse,
+    TaskStatus,
+    TaskUpdateRequest,
     TurnCreate,
     TurnResponse,
 )
@@ -40,19 +44,24 @@ from ori_api.services import (
     complete_document_upload,
     create_conversation,
     create_goal,
+    create_task,
     create_turn,
     delete_goal,
+    delete_task,
     event_cursor,
     events_after,
     get_conversation,
     get_goal,
+    get_task,
     get_turn,
     initiate_document_upload,
     list_conversations,
     list_goals,
+    list_tasks,
     process_turn,
     stream_event,
     update_goal,
+    update_task,
 )
 from ori_api.services.conversation import _user_for_subject
 from ori_api.services.embedding import get_embedding_provider
@@ -446,6 +455,86 @@ def create_app() -> FastAPI:
     ) -> GoalResponse:
         return GoalResponse.model_validate(
             delete_goal(session, identity.subject, goal_id)
+        )
+
+    @application.post(
+        "/v1/tasks",
+        response_model=TaskResponse,
+        status_code=status.HTTP_201_CREATED,
+        responses={404: {"model": ErrorEnvelope}, 422: {"model": ErrorEnvelope}},
+        tags=["tasks"],
+    )
+    def post_task(
+        body: TaskCreateRequest,
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> TaskResponse:
+        return TaskResponse.model_validate(
+            create_task(session, identity.subject, body)
+        )
+
+    @application.get(
+        "/v1/tasks",
+        response_model=list[TaskResponse],
+        tags=["tasks"],
+    )
+    def get_tasks(
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+        status: TaskStatus | None = None,
+        goal_id: UUID | None = None,
+    ) -> list[TaskResponse]:
+        return [
+            TaskResponse.model_validate(task)
+            for task in list_tasks(
+                session, identity.subject, status=status, goal_id=goal_id
+            )
+        ]
+
+    @application.get(
+        "/v1/tasks/{task_id}",
+        response_model=TaskResponse,
+        responses={404: {"model": ErrorEnvelope}},
+        tags=["tasks"],
+    )
+    def get_task_by_id(
+        task_id: UUID,
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> TaskResponse:
+        return TaskResponse.model_validate(
+            get_task(session, identity.subject, task_id)
+        )
+
+    @application.patch(
+        "/v1/tasks/{task_id}",
+        response_model=TaskResponse,
+        responses={404: {"model": ErrorEnvelope}, 422: {"model": ErrorEnvelope}},
+        tags=["tasks"],
+    )
+    def patch_task(
+        task_id: UUID,
+        body: TaskUpdateRequest,
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> TaskResponse:
+        return TaskResponse.model_validate(
+            update_task(session, identity.subject, task_id, body)
+        )
+
+    @application.delete(
+        "/v1/tasks/{task_id}",
+        response_model=TaskResponse,
+        responses={404: {"model": ErrorEnvelope}},
+        tags=["tasks"],
+    )
+    def delete_task_by_id(
+        task_id: UUID,
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> TaskResponse:
+        return TaskResponse.model_validate(
+            delete_task(session, identity.subject, task_id)
         )
 
     openapi_schema = application.openapi()
