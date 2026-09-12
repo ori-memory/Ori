@@ -7,6 +7,9 @@ export type StreamEvent = components["schemas"]["StreamEventEnvelope"];
 export type DocumentSummary = components["schemas"]["DocumentSummary"];
 export type CitationResponse = components["schemas"]["CitationResponse"];
 export type DocumentChunkResponse = components["schemas"]["DocumentChunkResponse"];
+export type GoalResponse = components["schemas"]["GoalResponse"];
+export type GoalCreateRequest = components["schemas"]["GoalCreateRequest"];
+export type GoalUpdateRequest = components["schemas"]["GoalUpdateRequest"];
 type ErrorEnvelope = components["schemas"]["ErrorEnvelope"];
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
@@ -151,5 +154,40 @@ export function getDocumentChunk(
 ): Promise<DocumentChunkResponse> {
   return requestJson(`/v1/documents/${documentId}/chunks/${chunkId}`);
 }
+
+export function listGoals(
+  status?: GoalResponse["status"],
+): Promise<GoalResponse[]> {
+  const query = status ? `?status=${encodeURIComponent(status)}` : "";
+  return requestJson(`/v1/goals${query}`);
+}
+
+export function getGoal(goalId: string): Promise<GoalResponse> {
+  return requestJson(`/v1/goals/${goalId}`);
+}
+
+export function createGoal(data: GoalCreateRequest): Promise<GoalResponse> {
+  return requestJson("/v1/goals", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export function updateGoal(
+  goalId: string,
+  data: GoalUpdateRequest,
+): Promise<GoalResponse> {
+  return requestJson(`/v1/goals/${goalId}`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+  });
+}
+
+export function deleteGoal(goalId: string): Promise<GoalResponse> {
+  return requestJson(`/v1/goals/${goalId}`, {
+    method: "DELETE",
+  });
+}
+
 
 

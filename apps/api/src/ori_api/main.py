@@ -28,6 +28,10 @@ from ori_api.schemas import (
     DocumentUploadCreate,
     DocumentUploadResponse,
     ErrorEnvelope,
+    GoalCreateRequest,
+    GoalResponse,
+    GoalStatus,
+    GoalUpdateRequest,
     StreamEventEnvelope,
     TurnCreate,
     TurnResponse,
@@ -35,15 +39,20 @@ from ori_api.schemas import (
 from ori_api.services import (
     complete_document_upload,
     create_conversation,
+    create_goal,
     create_turn,
+    delete_goal,
     event_cursor,
     events_after,
     get_conversation,
+    get_goal,
     get_turn,
     initiate_document_upload,
     list_conversations,
+    list_goals,
     process_turn,
     stream_event,
+    update_goal,
 )
 from ori_api.services.conversation import _user_for_subject
 from ori_api.services.embedding import get_embedding_provider
@@ -361,6 +370,83 @@ def create_app() -> FastAPI:
         storage = get_storage_adapter()
         storage.upload(blob_key, body_bytes)
         return {"status": "ok"}
+
+    @application.post(
+        "/v1/goals",
+        response_model=GoalResponse,
+        status_code=status.HTTP_201_CREATED,
+        responses={422: {"model": ErrorEnvelope}},
+        tags=["goals"],
+    )
+    def post_goal(
+        body: GoalCreateRequest,
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> GoalResponse:
+        return GoalResponse.model_validate(
+            create_goal(session, identity.subject, body)
+        )
+
+    @application.get(
+        "/v1/goals",
+        response_model=list[GoalResponse],
+        tags=["goals"],
+    )
+    def get_goals(
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+        status: GoalStatus | None = None,
+    ) -> list[GoalResponse]:
+        return [
+            GoalResponse.model_validate(goal)
+            for goal in list_goals(session, identity.subject, status=status)
+        ]
+
+    @application.get(
+        "/v1/goals/{goal_id}",
+        response_model=GoalResponse,
+        responses={404: {"model": ErrorEnvelope}},
+        tags=["goals"],
+    )
+    def get_goal_by_id(
+        goal_id: UUID,
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> GoalResponse:
+        return GoalResponse.model_validate(
+            get_goal(session, identity.subject, goal_id)
+        )
+
+    @application.patch(
+        "/v1/goals/{goal_id}",
+        response_model=GoalResponse,
+        responses={404: {"model": ErrorEnvelope}, 422: {"model": ErrorEnvelope}},
+        tags=["goals"],
+    )
+    def patch_goal(
+        goal_id: UUID,
+        body: GoalUpdateRequest,
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> GoalResponse:
+        return GoalResponse.model_validate(
+            update_goal(session, identity.subject, goal_id, body)
+        )
+
+    @application.delete(
+        "/v1/goals/{goal_id}",
+        response_model=GoalResponse,
+        responses={404: {"model": ErrorEnvelope}},
+        tags=["goals"],
+    )
+    def delete_goal_by_id(
+        goal_id: UUID,
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> GoalResponse:
+        return GoalResponse.model_validate(
+            delete_goal(session, identity.subject, goal_id)
+        )
 
     openapi_schema = application.openapi()
     stream_response = openapi_schema["paths"]["/v1/turns/{turn_id}/events"]["get"]["responses"][

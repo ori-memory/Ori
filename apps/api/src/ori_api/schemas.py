@@ -2,11 +2,66 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, RootModel, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, RootModel, TypeAdapter, field_validator
+from pydantic_core import PydanticCustomError
 
 
 class ApiModel(BaseModel):
     model_config = ConfigDict(extra="forbid", from_attributes=True)
+
+
+GoalStatus = Literal["active", "completed", "paused", "cancelled"]
+GoalPriority = Literal["low", "medium", "high"]
+
+
+class GoalCreateRequest(ApiModel):
+    title: str = Field(min_length=1, max_length=200)
+    description: str | None = None
+    priority: GoalPriority = "medium"
+    deadline: datetime | None = None
+
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, v: str) -> str:
+        stripped = v.strip()
+        if not stripped:
+            raise PydanticCustomError("value_error", "Title must not be empty or whitespace only")
+        if len(stripped) > 200:
+            raise PydanticCustomError("value_error", "Title must not exceed 200 characters")
+        return stripped
+
+
+class GoalUpdateRequest(ApiModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = None
+    status: GoalStatus | None = None
+    priority: GoalPriority | None = None
+    deadline: datetime | None = None
+
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        stripped = v.strip()
+        if not stripped:
+            raise PydanticCustomError("value_error", "Title must not be empty or whitespace only")
+        if len(stripped) > 200:
+            raise PydanticCustomError("value_error", "Title must not exceed 200 characters")
+        return stripped
+
+
+
+class GoalResponse(ApiModel):
+    id: UUID
+    title: str
+    description: str | None
+    status: GoalStatus
+    priority: GoalPriority
+    deadline: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
 
 
 class ConversationCreate(ApiModel):

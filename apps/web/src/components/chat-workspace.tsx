@@ -26,6 +26,7 @@ import {
   type CitationResponse,
 } from "@/lib/api";
 import { initialStreamState, streamReducer } from "@/lib/chat-state";
+import { GoalsWorkspace } from "./goals-workspace";
 
 type UiMessage = {
   id: string;
@@ -48,6 +49,7 @@ function errorMessage(error: unknown): string {
 }
 
 export function ChatWorkspace() {
+  const [activeTab, setActiveTab] = useState<"chat" | "goals">("chat");
   const [conversation, setConversation] = useState<ConversationView | null>(
     null,
   );
@@ -360,93 +362,118 @@ export function ChatWorkspace() {
           </span>
         </header>
 
-        <section className="conversation" aria-label="Conversation">
-          {loading ? (
-            <div className="empty-state">Loading conversation…</div>
-          ) : loadError ? (
-            <div className="empty-state" role="alert">
-              {loadError}
-            </div>
-          ) : conversation?.messages.length === 0 && !stream.text ? (
-            <div className="empty-state">
-              No messages yet. Start with what is on your mind.
-            </div>
-          ) : (
-            <ol className="message-list" aria-live="polite">
-              {conversation?.messages.map((message) => (
-                <li
-                  className="message"
-                  data-role={message.role}
-                  key={message.id}
-                >
-                  <span className="sr-only">
-                    {message.role === "user" ? "You" : "ORI"}:{" "}
-                  </span>
-                  <div>{message.content}</div>
+        <nav className="workspace-nav" aria-label="Main navigation" role="tablist">
+          <button
+            role="tab"
+            aria-selected={activeTab === "chat"}
+            className={`nav-tab ${activeTab === "chat" ? "active" : ""}`}
+            onClick={() => setActiveTab("chat")}
+          >
+            💬 Chat & Docs
+          </button>
+          <button
+            role="tab"
+            aria-selected={activeTab === "goals"}
+            className={`nav-tab ${activeTab === "goals" ? "active" : ""}`}
+            onClick={() => setActiveTab("goals")}
+          >
+            🎯 Goals
+          </button>
+        </nav>
 
-                  {/* Message Grounding Citations */}
-                  {message.role === "assistant" &&
-                    message.citations &&
-                    message.citations.length > 0 && (
-                      <div className="citations-container">
-                        <span className="citations-label">Sources used:</span>
-                        {message.citations.map((cit, idx) => {
-                          const docId = cit.document_id || cit.source_id;
-                          const doc = documents.find((d) => d.id === docId);
-                          const filename = doc ? doc.filename : "Source Document";
-                          return (
-                            <button
-                              key={idx}
-                              className="citation-badge"
-                              onClick={() => void handleCitationClick(cit)}
-                            >
-                              📄 {filename}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                </li>
-              ))}
-              {stream.text ? (
-                <li
-                  className="message"
-                  data-role="assistant"
-                  data-streaming="true"
+        {activeTab === "goals" ? (
+          <GoalsWorkspace />
+        ) : (
+          <>
+            <section className="conversation" aria-label="Conversation">
+              {loading ? (
+                <div className="empty-state">Loading conversation…</div>
+              ) : loadError ? (
+                <div className="empty-state" role="alert">
+                  {loadError}
+                </div>
+              ) : conversation?.messages.length === 0 && !stream.text ? (
+                <div className="empty-state">
+                  No messages yet. Start with what is on your mind.
+                </div>
+              ) : (
+                <ol className="message-list" aria-live="polite">
+                  {conversation?.messages.map((message) => (
+                    <li
+                      className="message"
+                      data-role={message.role}
+                      key={message.id}
+                    >
+                      <span className="sr-only">
+                        {message.role === "user" ? "You" : "ORI"}:{" "}
+                      </span>
+                      <div>{message.content}</div>
+
+                      {/* Message Grounding Citations */}
+                      {message.role === "assistant" &&
+                        message.citations &&
+                        message.citations.length > 0 && (
+                          <div className="citations-container">
+                            <span className="citations-label">Sources used:</span>
+                            {message.citations.map((cit, idx) => {
+                              const docId = cit.document_id || cit.source_id;
+                              const doc = documents.find((d) => d.id === docId);
+                              const filename = doc ? doc.filename : "Source Document";
+                              return (
+                                <button
+                                  key={idx}
+                                  className="citation-badge"
+                                  onClick={() => void handleCitationClick(cit)}
+                                >
+                                  📄 {filename}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                    </li>
+                  ))}
+                  {stream.text ? (
+                    <li
+                      className="message"
+                      data-role="assistant"
+                      data-streaming="true"
+                    >
+                      <span className="sr-only">ORI: </span>
+                      {stream.text}
+                    </li>
+                  ) : null}
+                </ol>
+              )}
+            </section>
+
+            <form className="composer" onSubmit={send}>
+              <label htmlFor="message" className="sr-only">
+                Message ORI
+              </label>
+              <div className="composer-row">
+                <textarea
+                  id="message"
+                  value={draft}
+                  onChange={(event) => setDraft(event.target.value)}
+                  placeholder="Tell ORI what is happening…"
+                  disabled={loading || !conversation || busy}
+                />
+                <button
+                  type="submit"
+                  disabled={loading || !conversation || busy || !draft.trim()}
                 >
-                  <span className="sr-only">ORI: </span>
-                  {stream.text}
-                </li>
+                  {busy ? "Working" : "Send"}
+                </button>
+              </div>
+              {stream.error ? (
+                <p className="error" role="alert">
+                  {stream.error}
+                </p>
               ) : null}
-            </ol>
-          )}
-        </section>
-
-        <form className="composer" onSubmit={send}>
-          <label htmlFor="message" className="sr-only">
-            Message ORI
-          </label>
-          <div className="composer-row">
-            <textarea
-              id="message"
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              placeholder="Tell ORI what is happening…"
-              disabled={loading || !conversation || busy}
-            />
-            <button
-              type="submit"
-              disabled={loading || !conversation || busy || !draft.trim()}
-            >
-              {busy ? "Working" : "Send"}
-            </button>
-          </div>
-          {stream.error ? (
-            <p className="error" role="alert">
-              {stream.error}
-            </p>
-          ) : null}
-        </form>
+            </form>
+          </>
+        )}
       </main>
 
       {/* Citation Passage Modal Overlay */}

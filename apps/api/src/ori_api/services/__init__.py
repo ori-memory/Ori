@@ -14,6 +14,13 @@ from ori_api.services.document import (
     initiate_document_upload,
     process_document_job,
 )
+from ori_api.services.goal import (
+    create_goal,
+    delete_goal,
+    get_goal,
+    list_goals,
+    update_goal,
+)
 
 __all__ = [
     "create_conversation",
@@ -28,4 +35,10 @@ __all__ = [
     "initiate_document_upload",
     "complete_document_upload",
     "process_document_job",
+    "create_goal",
+    "get_goal",
+    "list_goals",
+    "update_goal",
+    "delete_goal",
 ]
+
