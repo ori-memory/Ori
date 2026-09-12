@@ -7,11 +7,13 @@ from sqlalchemy.orm import Session
 from ori_intelligence.ingestion.extractor import get_extractor
 from ori_intelligence.ingestion.cleaner import TextCleaner
 from ori_intelligence.ingestion.chunker import FixedWordOverlapChunker
-from ori_intelligence.providers.embedding import FakeEmbeddingProvider
+from ori_intelligence.providers.embedding import EmbeddingProvider
 
 from ori_api.database import SessionLocal
-from ori_api.models import User, Document
+from ori_api.errors import ApiError
+from ori_api.models import User, Document, DocumentChunk
 from ori_api.adapters.storage import get_storage_adapter
+from ori_api.services.embedding import get_embedding_provider
 import ori_api.repositories.document as doc_repo
 from ori_api.services.conversation import _user_for_subject
 
@@ -52,7 +54,10 @@ def complete_document_upload(
     return document
 
 
-def process_document_job(document_id: UUID) -> None:
+def process_document_job(
+    document_id: UUID,
+    embedding_provider: EmbeddingProvider | None = None,
+) -> None:
     """Background pipeline job to extract, clean, chunk, embed, and store document data."""
     with SessionLocal() as session:
         document = session.get(Document, document_id)
@@ -65,6 +70,8 @@ def process_document_job(document_id: UUID) -> None:
     try:
         # 1. Download file bytes
         storage = get_storage_adapter()
+        if not document.checksum:
+            raise ValueError(f"Document {document_id} has no storage key configured.")
         content = storage.download(document.checksum)
         
         # 2. Extract raw text
@@ -79,9 +86,8 @@ def process_document_job(document_id: UUID) -> None:
         chunker = FixedWordOverlapChunker(chunk_size=900, overlap=150)
         chunks = chunker.chunk(clean_text)
         
-        # 5. Generate embeddings
-        # Standardize on 1536 dimensions (matching Azure OpenAI text-embedding-3-small)
-        embedder = FakeEmbeddingProvider(dimension=1536)
+        # 5. Generate embeddings using centralized provider
+        embedder = embedding_provider or get_embedding_provider()
         texts_to_embed = [chunk.text for chunk in chunks]
         embeddings = embedder.embed(texts_to_embed) if texts_to_embed else []
         
@@ -112,3 +118,67 @@ def process_document_job(document_id: UUID) -> None:
                 doc.error_code = "ingestion_failed"
                 doc.error_message = str(exc)[:500]
                 session.commit()
+
+
+def reindex_document(
+    session: Session,
+    document_id: UUID,
+    embedding_provider: EmbeddingProvider | None = None,
+) -> int:
+    """Re-embeds all existing chunks of a document using the configured embedding provider."""
+    document = session.get(Document, document_id)
+    if not document:
+        raise ApiError(404, "document_not_found", "The document was not found.")
+
+    chunks = list(
+        session.scalars(
+            select(DocumentChunk)
+            .where(DocumentChunk.document_id == document_id)
+            .order_by(DocumentChunk.ordinal)
+        ).all()
+    )
+    if not chunks:
+        return 0
+
+    embedder = embedding_provider or get_embedding_provider()
+    texts = [c.text for c in chunks]
+    try:
+        embeddings = embedder.embed(texts)
+        for i, chunk in enumerate(chunks):
+            chunk.embedding = embeddings[i]
+        document.status = "ready"
+        document.error_code = None
+        document.error_message = None
+        session.commit()
+        return len(chunks)
+    except Exception as exc:
+        session.rollback()
+        document.status = "failed"
+        document.error_code = "reindex_failed"
+        document.error_message = str(exc)[:500]
+        session.commit()
+        raise
+
+
+def reindex_all_documents(
+    session: Session,
+    embedding_provider: EmbeddingProvider | None = None,
+) -> dict[str, int]:
+    """Re-indexes all existing documents that have chunks."""
+    docs = list(
+        session.scalars(
+            select(Document).where(Document.status.in_(["ready", "uploaded", "queued"]))
+        ).all()
+    )
+    succeeded = 0
+    failed = 0
+    embedder = embedding_provider or get_embedding_provider()
+    for doc in docs:
+        try:
+            reindex_document(session, doc.id, embedding_provider=embedder)
+            succeeded += 1
+        except Exception:
+            logger.exception(f"Re-indexing failed for document {doc.id}")
+            failed += 1
+    return {"total": len(docs), "succeeded": succeeded, "failed": failed}
+

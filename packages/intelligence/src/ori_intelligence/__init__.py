@@ -4,6 +4,11 @@ from ori_intelligence.engine import AssistantEngine
 from ori_intelligence.fake import DeterministicAssistantEngine
 from ori_intelligence.gemini import GeminiRAGAssistantEngine
 from ori_intelligence.retrieval import RetrievalPort
+from ori_intelligence.providers.embedding import (
+    EmbeddingProvider,
+    FakeEmbeddingProvider,
+    GeminiEmbeddingProvider,
+)
 from ori_intelligence.models import (
     ConversationContextMessage,
     EngineCompletedEvent,
@@ -26,6 +31,9 @@ __all__ = [
     "DeterministicAssistantEngine",
     "GeminiRAGAssistantEngine",
     "RetrievalPort",
+    "EmbeddingProvider",
+    "FakeEmbeddingProvider",
+    "GeminiEmbeddingProvider",
     "EngineCompletedEvent",
     "EngineDeltaEvent",
     "EngineEvent",
@@ -39,4 +47,5 @@ __all__ = [
     "ContextBundle",
     "intelligence_json_schemas",
 ]
+
 

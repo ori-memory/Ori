@@ -8,8 +8,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from ori_intelligence import AssistantEngine, DeterministicAssistantEngine, GeminiRAGAssistantEngine
-from ori_intelligence.providers.embedding import FakeEmbeddingProvider
 from ori_api.adapters.retrieval import PostgreSQLRetrievalAdapter
+from ori_api.services.embedding import get_embedding_provider
 from sqlalchemy.orm import Session
 from starlette.middleware.base import RequestResponseEndpoint
 
@@ -58,12 +58,11 @@ def get_assistant_engine(
     identity: Annotated[Identity, Depends(get_identity)],
     session: Annotated[Session, Depends(get_session)],
 ) -> AssistantEngine:
-    import os
     settings = get_settings()
-    api_key = os.environ.get("GEMINI_API_KEY")
+    api_key = settings.gemini_api_key
     if api_key and settings.env != "test":
         user = _user_for_subject(session, identity.subject)
-        embedder = FakeEmbeddingProvider(dimension=1536)
+        embedder = get_embedding_provider(settings)
         retrieval_port = PostgreSQLRetrievalAdapter(
             session_factory=SessionLocal,
             user_id=user.id,
@@ -71,6 +70,7 @@ def get_assistant_engine(
         )
         return GeminiRAGAssistantEngine(api_key=api_key, retrieval_port=retrieval_port)
     return DeterministicAssistantEngine()
+
 
 
 def create_app() -> FastAPI:
@@ -325,10 +325,12 @@ def create_app() -> FastAPI:
         doc = doc_repo.delete_document(session, user.id, document_id)
         # 2. Trigger deletion of raw file from storage and cascade deletion in DB
         storage = get_storage_adapter()
-        try:
-            storage.delete(doc.checksum)
-        except Exception:
-            pass
+        if doc.checksum:
+            try:
+                storage.delete(doc.checksum)
+            except Exception:
+                pass
+
         summary = DocumentSummary.model_validate(doc)
         session.delete(doc)
         session.commit()

@@ -1,8 +1,17 @@
 import hashlib
 import random
-from typing import Protocol
+from typing import Any, Protocol, runtime_checkable
+
+try:
+    from google import genai  # type: ignore[import-untyped]
+    from google.genai import types  # type: ignore[import-untyped]
+
+    HAS_GENAI = True
+except ImportError:
+    HAS_GENAI = False
 
 
+@runtime_checkable
 class EmbeddingProvider(Protocol):
     """Protocol defining the embedding provider interface."""
 
@@ -35,3 +44,67 @@ class FakeEmbeddingProvider:
 
             results.append(normalized_vec)
         return results
+
+
+class GeminiEmbeddingProvider:
+    """Generates real semantic embeddings using Google Gemini API."""
+
+    def __init__(
+        self,
+        api_key: str | None = None,
+        model: str = "gemini-embedding-2",
+        dimension: int = 1536,
+        client: Any | None = None,
+    ):
+        if not HAS_GENAI:
+            raise ImportError(
+                "google-genai is not installed. Please run `make setup` or install it."
+            )
+        self.model = model
+        self.dimension = dimension
+        if client is not None:
+            self.client = client
+        else:
+            if not api_key:
+                raise ValueError("API key must be provided for GeminiEmbeddingProvider.")
+            self.client = genai.Client(api_key=api_key)
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        if not texts:
+            return []
+
+        results: list[list[float]] = []
+        batch_size = 100
+        for i in range(0, len(texts), batch_size):
+            batch = texts[i : i + batch_size]
+            try:
+                response = self.client.models.embed_content(
+                    model=self.model,
+                    contents=batch,
+                    config=types.EmbedContentConfig(output_dimensionality=self.dimension),
+                )
+            except Exception as exc:
+                raise RuntimeError(
+                    f"Gemini embedding generation failed for model '{self.model}': {exc}"
+                ) from exc
+
+            if not response or not getattr(response, "embeddings", None):
+                raise RuntimeError("Gemini embedding API returned empty or invalid response.")
+
+            for embedding_obj in response.embeddings:
+                values = getattr(embedding_obj, "values", None)
+                if values is None or len(values) != self.dimension:
+                    actual_dim = len(values) if values is not None else 0
+                    raise ValueError(
+                        f"Expected embedding dimension {self.dimension}, got {actual_dim} "
+                        f"from Gemini model {self.model}"
+                    )
+                results.append(list(values))
+
+        if len(results) != len(texts):
+            raise RuntimeError(
+                f"Expected {len(texts)} embeddings, but received {len(results)} from Gemini API."
+            )
+
+        return results
+

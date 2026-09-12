@@ -9,7 +9,7 @@ from ori_intelligence.models import (
     ContextItem,
     RetrievalQuery,
 )
-from ori_intelligence.providers.embedding import FakeEmbeddingProvider
+from ori_intelligence.providers.embedding import EmbeddingProvider
 import ori_api.repositories.document as doc_repo
 
 
@@ -20,11 +20,12 @@ class PostgreSQLRetrievalAdapter:
         self,
         session_factory: sessionmaker[Session] | type[Session],
         user_id: UUID,
-        embedding_provider: FakeEmbeddingProvider,
+        embedding_provider: EmbeddingProvider,
     ):
         self.session_factory = session_factory
         self.user_id = user_id
         self.embedding_provider = embedding_provider
+
 
     def search(self, query: RetrievalQuery) -> ContextBundle:
         # 1. Open a short-lived database session
