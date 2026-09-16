@@ -1,0 +1,128 @@
+from uuid import uuid4
+
+import pytest
+from ori_intelligence import (
+    CreateTaskCommand,
+    DeterministicAssistantEngine,
+    EngineCompletedEvent,
+    IntentClassificationResult,
+    TurnRequest,
+)
+from pydantic import ValidationError
+
+
+def request_for(message: str) -> TurnRequest:
+    return TurnRequest(
+        turn_id=uuid4(),
+        conversation_id=uuid4(),
+        user_message_id=uuid4(),
+        message=message,
+        user_timezone="America/New_York",
+    )
+
+
+@pytest.mark.asyncio
+async def test_fake_engine_handles_task_command() -> None:
+    engine = DeterministicAssistantEngine()
+    req = request_for("__cmd_task:Finish slides||high|2026-12-01T10:00:00Z")
+    events = [event async for event in engine.run_turn(req)]
+    completed = events[-1]
+    assert isinstance(completed, EngineCompletedEvent)
+    assert completed.result.command is not None
+    assert completed.result.command.action == "create_task"
+    assert completed.result.command.title == "Finish slides"
+    assert completed.result.command.priority == "high"
+
+
+@pytest.mark.asyncio
+async def test_fake_engine_handles_goal_command() -> None:
+    engine = DeterministicAssistantEngine()
+    req = request_for("__cmd_goal:Run 5k||high|2026-12-31T23:59:59Z")
+    events = [event async for event in engine.run_turn(req)]
+    completed = events[-1]
+    assert isinstance(completed, EngineCompletedEvent)
+    assert completed.result.command is not None
+    assert completed.result.command.action == "create_goal"
+    assert completed.result.command.title == "Run 5k"
+
+
+@pytest.mark.asyncio
+async def test_fake_engine_handles_note_command() -> None:
+    engine = DeterministicAssistantEngine()
+    req = request_for("__cmd_note:Meeting Ideas|Discuss Q3 goals")
+    events = [event async for event in engine.run_turn(req)]
+    completed = events[-1]
+    assert isinstance(completed, EngineCompletedEvent)
+    assert completed.result.command is not None
+    assert completed.result.command.action == "create_note"
+    assert completed.result.command.title == "Meeting Ideas"
+    assert completed.result.command.content == "Discuss Q3 goals"
+
+
+@pytest.mark.asyncio
+async def test_fake_engine_handles_reminder_command() -> None:
+    engine = DeterministicAssistantEngine()
+    req = request_for("__cmd_reminder:Call dentist|2026-11-01T15:00:00Z")
+    events = [event async for event in engine.run_turn(req)]
+    completed = events[-1]
+    assert isinstance(completed, EngineCompletedEvent)
+    assert completed.result.command is not None
+    assert completed.result.command.action == "create_reminder"
+    assert completed.result.command.title == "Call dentist"
+
+
+@pytest.mark.asyncio
+async def test_fake_engine_handles_clarification() -> None:
+    engine = DeterministicAssistantEngine()
+    req = request_for("__clarify_reminder__")
+    events = [event async for event in engine.run_turn(req)]
+    completed = events[-1]
+    assert isinstance(completed, EngineCompletedEvent)
+    assert completed.result.command is None
+    assert "When would you like me to remind you?" in completed.result.answer
+
+
+def test_intent_classification_result_validation() -> None:
+    # Command variant
+    res = IntentClassificationResult.model_validate(
+        {
+            "intent": "command",
+            "command": {
+                "action": "create_task",
+                "title": "Buy groceries",
+                "priority": "medium",
+            },
+        }
+    )
+    assert res.intent == "command"
+    assert isinstance(res.command, CreateTaskCommand)
+
+    # Clarification variant
+    clarify = IntentClassificationResult.model_validate(
+        {
+            "intent": "clarification_needed",
+            "clarification_prompt": "What time?",
+        }
+    )
+    assert clarify.intent == "clarification_needed"
+    assert clarify.clarification_prompt == "What time?"
+
+    # Conversation variant
+    conv = IntentClassificationResult.model_validate(
+        {
+            "intent": "conversation",
+        }
+    )
+    assert conv.intent == "conversation"
+
+    # Invalid action in command should fail validation
+    with pytest.raises(ValidationError):
+        IntentClassificationResult.model_validate(
+            {
+                "intent": "command",
+                "command": {
+                    "action": "delete_all_reminders",
+                    "title": "hack",
+                },
+            }
+        )

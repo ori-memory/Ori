@@ -31,9 +31,7 @@ def list_notes(
     return note_repo.list_notes(session=session, user_id=user.id)
 
 
-def update_note(
-    session: Session, subject: str, note_id: UUID, request: NoteUpdateRequest
-) -> Note:
+def update_note(session: Session, subject: str, note_id: UUID, request: NoteUpdateRequest) -> Note:
     user = _user_for_subject(session, subject)
     updates = request.model_dump(exclude_unset=True)
     return note_repo.update_note(

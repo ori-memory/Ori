@@ -76,9 +76,17 @@ export function createTurn(
   conversationId: string,
   content: string,
 ): Promise<TurnResponse> {
+  const userTimezone =
+    typeof Intl !== "undefined" && Intl.DateTimeFormat
+      ? Intl.DateTimeFormat().resolvedOptions().timeZone
+      : "UTC";
+
   return requestJson(`/v1/conversations/${conversationId}/turns`, {
     method: "POST",
-    headers: { "Idempotency-Key": crypto.randomUUID() },
+    headers: {
+      "Idempotency-Key": crypto.randomUUID(),
+      "X-User-Timezone": userTimezone,
+    },
     body: JSON.stringify({ content }),
   });
 }

@@ -1173,6 +1173,7 @@ export interface operations {
             query?: never;
             header: {
                 "Idempotency-Key": string;
+                "X-User-Timezone"?: string | null;
                 "X-Dev-User"?: string | null;
             };
             path: {

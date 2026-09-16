@@ -25,16 +25,12 @@ def get_goal(session: Session, subject: str, goal_id: UUID) -> Goal:
     return goal_repo.get_goal(session=session, user_id=user.id, goal_id=goal_id)
 
 
-def list_goals(
-    session: Session, subject: str, status: str | None = None
-) -> list[Goal]:
+def list_goals(session: Session, subject: str, status: str | None = None) -> list[Goal]:
     user = _user_for_subject(session, subject)
     return goal_repo.list_goals(session=session, user_id=user.id, status=status)
 
 
-def update_goal(
-    session: Session, subject: str, goal_id: UUID, request: GoalUpdateRequest
-) -> Goal:
+def update_goal(session: Session, subject: str, goal_id: UUID, request: GoalUpdateRequest) -> Goal:
     user = _user_for_subject(session, subject)
     updates = request.model_dump(exclude_unset=True)
     return goal_repo.update_goal(

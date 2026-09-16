@@ -36,9 +36,7 @@ def create_task(
 
 def get_task(session: Session, user_id: UUID, task_id: UUID) -> Task:
     """Retrieve a task record by ID, scoped strictly by user_id."""
-    task = session.scalar(
-        select(Task).where(Task.id == task_id, Task.user_id == user_id)
-    )
+    task = session.scalar(select(Task).where(Task.id == task_id, Task.user_id == user_id))
     if task is None:
         raise ApiError(404, "task_not_found", "The task was not found.")
     return task

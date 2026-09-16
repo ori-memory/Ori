@@ -1,0 +1,126 @@
+import logging
+from datetime import UTC, datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from ori_intelligence.models import (
+    CommandPayload,
+    CreateGoalCommand,
+    CreateNoteCommand,
+    CreateReminderCommand,
+    CreateTaskCommand,
+)
+from sqlalchemy.orm import Session
+
+from ori_api.errors import ApiError
+from ori_api.schemas import (
+    GoalCreateRequest,
+    NoteCreateRequest,
+    ReminderCreateRequest,
+    TaskCreateRequest,
+)
+from ori_api.services.goal import create_goal
+from ori_api.services.note import create_note
+from ori_api.services.reminder import create_reminder
+from ori_api.services.task import create_task
+
+logger = logging.getLogger(__name__)
+
+
+def _parse_datetime(
+    dt_str: str | None,
+    user_timezone: str | None,
+) -> datetime | None:
+    """Parse an ISO datetime string into a timezone-aware UTC datetime."""
+    if not dt_str:
+        return None
+    dt_str = dt_str.strip()
+    try:
+        dt = datetime.fromisoformat(dt_str)
+    except ValueError as err:
+        raise ValueError(
+            f"Invalid date/time format '{dt_str}'. Please provide a valid ISO timestamp."
+        ) from err
+
+    if dt.tzinfo is None:
+        if user_timezone:
+            try:
+                tz = ZoneInfo(user_timezone)
+                dt = dt.replace(tzinfo=tz)
+            except ZoneInfoNotFoundError:
+                raise ValueError(f"Unknown timezone '{user_timezone}'.") from None
+        else:
+            raise ValueError(
+                "Date/time lacks timezone information. "
+                "Please specify your timezone or an absolute offset."
+            )
+    return dt.astimezone(UTC)
+
+
+def execute_command(
+    session: Session,
+    subject: str,
+    command: CommandPayload,
+    user_timezone: str | None = None,
+) -> tuple[bool, str]:
+    """Execute a validated command deterministically using existing services.
+
+    Returns:
+      (success: bool, assistant_message: str)
+    """
+    try:
+        if isinstance(command, CreateGoalCommand):
+            deadline_dt = _parse_datetime(command.deadline, user_timezone)
+            goal_req = GoalCreateRequest(
+                title=command.title,
+                description=command.description,
+                priority=command.priority,
+                deadline=deadline_dt,
+            )
+            goal = create_goal(session=session, subject=subject, request=goal_req)
+            desc_suffix = f": {goal.description}" if goal.description else ""
+            return True, f"Done — I created the goal '{goal.title}'{desc_suffix}."
+
+        elif isinstance(command, CreateTaskCommand):
+            due_at_dt = _parse_datetime(command.due_at, user_timezone)
+            task_req = TaskCreateRequest(
+                title=command.title,
+                description=command.description,
+                priority=command.priority,
+                due_at=due_at_dt,
+            )
+            task = create_task(session=session, subject=subject, request=task_req)
+            due_suffix = f" due {task.due_at.strftime('%b %d, %Y')}" if task.due_at else ""
+            return True, f"Done — I created the task '{task.title}'{due_suffix}."
+
+        elif isinstance(command, CreateNoteCommand):
+            note_req = NoteCreateRequest(
+                title=command.title,
+                content=command.content,
+            )
+            note = create_note(session=session, subject=subject, request=note_req)
+            return True, f"Done — I saved that as a note '{note.title}'."
+
+        elif isinstance(command, CreateReminderCommand):
+            remind_at_dt = _parse_datetime(command.remind_at, user_timezone)
+            if remind_at_dt is None:
+                return False, "Could not set reminder: date and time are required."
+
+            reminder_req = ReminderCreateRequest(
+                title=command.title,
+                description=command.description,
+                remind_at=remind_at_dt,
+            )
+            reminder = create_reminder(session=session, subject=subject, request=reminder_req)
+            time_display = reminder.remind_at.strftime("%b %d, %Y at %I:%M %p UTC")
+            return True, f"Done — I set a reminder for {time_display}: '{reminder.title}'."
+
+        else:
+            return False, "This command is not currently supported."
+
+    except (ValueError, ApiError) as exc:
+        msg = exc.message if isinstance(exc, ApiError) else str(exc)
+        logger.warning("Command execution rejected: %s", msg)
+        return False, f"Could not complete action: {msg}"
+    except Exception as exc:
+        logger.exception("Unexpected error executing command: %s", exc)
+        return False, "Could not complete action: unexpected error."

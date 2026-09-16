@@ -28,9 +28,7 @@ def create_note(
 
 def get_note(session: Session, user_id: UUID, note_id: UUID) -> Note:
     """Retrieve a note record by ID, scoped strictly by user_id."""
-    note = session.scalar(
-        select(Note).where(Note.id == note_id, Note.user_id == user_id)
-    )
+    note = session.scalar(select(Note).where(Note.id == note_id, Note.user_id == user_id))
     if note is None:
         raise ApiError(404, "note_not_found", "The note was not found.")
     return note

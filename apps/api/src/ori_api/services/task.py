@@ -36,14 +36,10 @@ def list_tasks(
     goal_id: UUID | None = None,
 ) -> list[Task]:
     user = _user_for_subject(session, subject)
-    return task_repo.list_tasks(
-        session=session, user_id=user.id, status=status, goal_id=goal_id
-    )
+    return task_repo.list_tasks(session=session, user_id=user.id, status=status, goal_id=goal_id)
 
 
-def update_task(
-    session: Session, subject: str, task_id: UUID, request: TaskUpdateRequest
-) -> Task:
+def update_task(session: Session, subject: str, task_id: UUID, request: TaskUpdateRequest) -> Task:
     user = _user_for_subject(session, subject)
     updates = request.model_dump(exclude_unset=True)
     if "goal_id" in updates and updates["goal_id"] is not None:

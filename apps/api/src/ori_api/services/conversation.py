@@ -348,7 +348,9 @@ def _record_failure(turn_id: UUID, code: str, message: str, retryable: bool) -> 
         session.commit()
 
 
-async def process_turn(turn_id: UUID, engine: AssistantEngine) -> None:
+async def process_turn(
+    turn_id: UUID, engine: AssistantEngine, user_timezone: str | None = None
+) -> None:
     try:
         with SessionLocal() as session:
             turn = session.get(Turn, turn_id)
@@ -363,13 +365,30 @@ async def process_turn(turn_id: UUID, engine: AssistantEngine) -> None:
                 user_message_id=user_message.id,
                 message=user_message.content,
                 recent_context=_context_for_turn(session, turn),
+                user_timezone=user_timezone,
             )
 
         async for event in engine.run_turn(request):
             if isinstance(event, EngineDeltaEvent):
                 _record_delta(turn_id, event.text)
             elif isinstance(event, EngineCompletedEvent):
-                _record_completion(turn_id, event.result.answer, event.result.citations)
+                # If command is present, execute it deterministically
+                if event.result.command is not None:
+                    with SessionLocal() as session:
+                        user = session.get(User, turn.user_id)
+                        if user is None:
+                            raise RuntimeError("user disappeared")
+                        from ori_api.services.command_executor import execute_command
+
+                        _success, confirmation_message = execute_command(
+                            session=session,
+                            subject=user.external_subject,
+                            command=event.result.command,
+                            user_timezone=user_timezone,
+                        )
+                    _record_completion(turn_id, confirmation_message, event.result.citations)
+                else:
+                    _record_completion(turn_id, event.result.answer, event.result.citations)
                 return
             elif isinstance(event, EngineFailedEvent):
                 _record_failure(

@@ -45,15 +45,9 @@ class User(Base):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
 
-    goals: Mapped[list["Goal"]] = relationship(
-        back_populates="user", cascade="all, delete-orphan"
-    )
-    tasks: Mapped[list["Task"]] = relationship(
-        back_populates="user", cascade="all, delete-orphan"
-    )
-    notes: Mapped[list["Note"]] = relationship(
-        back_populates="user", cascade="all, delete-orphan"
-    )
+    goals: Mapped[list["Goal"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    tasks: Mapped[list["Task"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    notes: Mapped[list["Note"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     reminders: Mapped[list["Reminder"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
@@ -246,9 +240,7 @@ class Task(TimestampMixin, Base):
 
 class Note(TimestampMixin, Base):
     __tablename__ = "notes"
-    __table_args__ = (
-        Index("ix_notes_user_updated", "user_id", "updated_at"),
-    )
+    __table_args__ = (Index("ix_notes_user_updated", "user_id", "updated_at"),)
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     user_id: Mapped[UUID] = mapped_column(
@@ -287,4 +279,3 @@ class Reminder(TimestampMixin, Base):
     dismissed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     user: Mapped[User] = relationship(back_populates="reminders")
-

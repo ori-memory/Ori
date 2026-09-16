@@ -51,7 +51,6 @@ class GoalUpdateRequest(ApiModel):
         return stripped
 
 
-
 class GoalResponse(ApiModel):
     id: UUID
     title: str

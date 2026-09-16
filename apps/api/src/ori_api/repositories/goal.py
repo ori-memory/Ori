@@ -34,17 +34,13 @@ def create_goal(
 
 def get_goal(session: Session, user_id: UUID, goal_id: UUID) -> Goal:
     """Retrieve a goal record by ID, scoped strictly by user_id."""
-    goal = session.scalar(
-        select(Goal).where(Goal.id == goal_id, Goal.user_id == user_id)
-    )
+    goal = session.scalar(select(Goal).where(Goal.id == goal_id, Goal.user_id == user_id))
     if goal is None:
         raise ApiError(404, "goal_not_found", "The goal was not found.")
     return goal
 
 
-def list_goals(
-    session: Session, user_id: UUID, status: str | None = None
-) -> list[Goal]:
+def list_goals(session: Session, user_id: UUID, status: str | None = None) -> list[Goal]:
     """Retrieve all goals for a specific user, ordered by creation date desc,
     with optional status filter.
     """

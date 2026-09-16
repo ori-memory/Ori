@@ -17,6 +17,47 @@ class ConversationContextMessage(ContractModel):
     content: str = Field(min_length=1, max_length=32_000)
 
 
+class CreateGoalCommand(ContractModel):
+    action: Literal["create_goal"] = "create_goal"
+    title: str = Field(min_length=1, max_length=200)
+    description: str | None = None
+    priority: Literal["low", "medium", "high"] = "medium"
+    deadline: str | None = None
+
+
+class CreateTaskCommand(ContractModel):
+    action: Literal["create_task"] = "create_task"
+    title: str = Field(min_length=1, max_length=200)
+    description: str | None = None
+    priority: Literal["low", "medium", "high"] = "medium"
+    due_at: str | None = None
+
+
+class CreateNoteCommand(ContractModel):
+    action: Literal["create_note"] = "create_note"
+    title: str = Field(min_length=1, max_length=200)
+    content: str = Field(min_length=1)
+
+
+class CreateReminderCommand(ContractModel):
+    action: Literal["create_reminder"] = "create_reminder"
+    title: str = Field(min_length=1, max_length=200)
+    description: str | None = None
+    remind_at: str
+
+
+CommandPayload = Annotated[
+    CreateGoalCommand | CreateTaskCommand | CreateNoteCommand | CreateReminderCommand,
+    Field(discriminator="action"),
+]
+
+
+class IntentClassificationResult(ContractModel):
+    intent: Literal["conversation", "rag_question", "command", "clarification_needed"]
+    command: CommandPayload | None = None
+    clarification_prompt: str | None = None
+
+
 class TurnRequest(ContractModel):
     schema_version: Literal[1] = 1
     turn_id: UUID
@@ -24,6 +65,7 @@ class TurnRequest(ContractModel):
     user_message_id: UUID
     message: str = Field(min_length=1, max_length=32_000)
     recent_context: list[ConversationContextMessage] = Field(default_factory=list, max_length=24)
+    user_timezone: str | None = None
 
 
 class Citation(ContractModel):
@@ -38,6 +80,7 @@ class EngineResult(ContractModel):
     schema_version: Literal[1] = 1
     answer: str = Field(min_length=1, max_length=64_000)
     citations: list[Citation] = Field(default_factory=list)
+    command: CommandPayload | None = None
     model: str | None = None
     prompt_version: str | None = None
     usage: dict[str, int] | None = None

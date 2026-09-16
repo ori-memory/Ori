@@ -1,8 +1,7 @@
-"""Gemini RAG Assistant Engine implementation using the google-genai SDK."""
-
 import os
 import re
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from uuid import UUID
 
 from google import genai  # type: ignore[import-untyped]
@@ -17,15 +16,14 @@ from ori_intelligence.models import (
     EngineFailedEvent,
     EngineFailure,
     EngineResult,
+    IntentClassificationResult,
     RetrievalQuery,
     TurnRequest,
 )
 from ori_intelligence.retrieval import RetrievalPort
 
 
-def parse_citations(
-    raw_text: str, context_items: list[ContextItem]
-) -> tuple[str, list[Citation]]:
+def parse_citations(raw_text: str, context_items: list[ContextItem]) -> tuple[str, list[Citation]]:
     """Parse [DOC-i] markers, map to server-known context chunks, and return clean text."""
     pattern = re.compile(r"\[DOC-(\d+)\]")
     citations: list[Citation] = []
@@ -84,7 +82,90 @@ class GeminiRAGAssistantEngine:
 
     async def run_turn(self, request: TurnRequest) -> AsyncIterator[EngineEvent]:
         try:
-            # 1. Fetch relevant chunks if retrieval_port is available
+            # 1. First classify intent using Gemini structured output
+            now_utc = datetime.now(UTC).isoformat()
+            user_tz = request.user_timezone or "UTC"
+
+            classify_instruction = (
+                "You are ORI, a personal productivity assistant.\n"
+                f"Authoritative current time: {now_utc}. User timezone: {user_tz}.\n"
+                "Analyze the user message and determine their intent:\n"
+                "1. 'command': The user wants to CREATE a goal, task, note, or reminder.\n"
+                "   - 'create_goal': title, description (optional), priority ('low', 'medium', "
+                "'high'), deadline (ISO 8601 string if mentioned).\n"
+                "   - 'create_task': title, description (optional), priority ('low', 'medium', "
+                "'high'), due_at (ISO 8601 string if mentioned).\n"
+                "   - 'create_note': title, content.\n"
+                "   - 'create_reminder': title, description (optional), "
+                "remind_at (ISO 8601 string calculated relative to authoritative time/tz).\n"
+                "2. 'clarification_needed': The user clearly wants to create a goal, task, note, "
+                "or reminder, but mandatory information is missing (e.g. reminder without a time, "
+                "or task without a title). Provide a polite clarification_prompt.\n"
+                "3. 'rag_question': The user is asking about their uploaded files or documents.\n"
+                "4. 'conversation': General chat or questions not related to entity creation."
+            )
+
+            classify_config = types.GenerateContentConfig(
+                system_instruction=classify_instruction,
+                response_mime_type="application/json",
+                response_schema=IntentClassificationResult,
+                temperature=0.0,
+            )
+
+            intent_result: IntentClassificationResult | None = None
+            try:
+                classify_resp = await self.client.aio.models.generate_content(
+                    model="gemini-2.5-flash",
+                    contents=[
+                        types.Content(
+                            role="user", parts=[types.Part.from_text(text=request.message)]
+                        )
+                    ],
+                    config=classify_config,
+                )
+                if classify_resp.text:
+                    intent_result = IntentClassificationResult.model_validate_json(
+                        classify_resp.text
+                    )
+            except Exception:
+                # If classification fails, proceed as normal conversation
+                intent_result = None
+
+            # Handle clarification_needed
+            if intent_result and intent_result.intent == "clarification_needed":
+                clarification = (
+                    intent_result.clarification_prompt or "Could you please provide more details?"
+                )
+                yield EngineDeltaEvent(text=clarification)
+                yield EngineCompletedEvent(
+                    result=EngineResult(
+                        answer=clarification,
+                        model="gemini-2.5-flash",
+                        prompt_version="clarify-v1",
+                    )
+                )
+                return
+
+            # Handle command
+            if (
+                intent_result
+                and intent_result.intent == "command"
+                and intent_result.command is not None
+            ):
+                # We return the command in EngineResult
+                placeholder = f"Executing {intent_result.command.action}..."
+                yield EngineCompletedEvent(
+                    result=EngineResult(
+                        answer=placeholder,
+                        command=intent_result.command,
+                        model="gemini-2.5-flash",
+                        prompt_version="command-v1",
+                    )
+                )
+                return
+
+            # 2. If conversation or rag_question, fetch relevant chunks
+            # if retrieval_port is available
             context_items = []
             if self.retrieval_port is not None:
                 try:
@@ -101,7 +182,7 @@ class GeminiRAGAssistantEngine:
                     )
                     return
 
-            # 2. Build contents and system instruction
+            # 3. Build contents and system instruction
             contents = []
 
             # Add conversation history context
@@ -162,7 +243,7 @@ class GeminiRAGAssistantEngine:
                 temperature=temperature,
             )
 
-            # 3. Stream from Gemini
+            # 4. Stream from Gemini
             response_stream = await self.client.aio.models.generate_content_stream(
                 model="gemini-2.5-flash",
                 contents=contents,
@@ -181,10 +262,10 @@ class GeminiRAGAssistantEngine:
                     input_tokens = chunk.usage_metadata.prompt_token_count
                     output_tokens = chunk.usage_metadata.candidates_token_count
 
-            # 4. Clean up text and parse citations
+            # 5. Clean up text and parse citations
             clean_answer, citations = parse_citations(accumulated_text, context_items)
 
-            # 5. Complete turn
+            # 6. Complete turn
             yield EngineCompletedEvent(
                 result=EngineResult(
                     answer=clean_answer,

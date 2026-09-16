@@ -217,6 +217,10 @@ def create_app() -> FastAPI:
             Header(alias="Idempotency-Key", min_length=8, max_length=200),
         ],
         engine: Annotated[AssistantEngine, Depends(get_assistant_engine)],
+        x_user_timezone: Annotated[
+            str | None,
+            Header(alias="X-User-Timezone"),
+        ] = None,
     ) -> TurnResponse:
         turn, created = create_turn(
             session,
@@ -226,7 +230,7 @@ def create_app() -> FastAPI:
             idempotency_key,
         )
         if created:
-            background_tasks.add_task(process_turn, turn.id, engine)
+            background_tasks.add_task(process_turn, turn.id, engine, x_user_timezone)
         return TurnResponse.model_validate(turn)
 
     @application.get(
@@ -426,9 +430,7 @@ def create_app() -> FastAPI:
         identity: Annotated[Identity, Depends(get_identity)],
         session: Annotated[Session, Depends(get_session)],
     ) -> GoalResponse:
-        return GoalResponse.model_validate(
-            create_goal(session, identity.subject, body)
-        )
+        return GoalResponse.model_validate(create_goal(session, identity.subject, body))
 
     @application.get(
         "/v1/goals",
@@ -456,9 +458,7 @@ def create_app() -> FastAPI:
         identity: Annotated[Identity, Depends(get_identity)],
         session: Annotated[Session, Depends(get_session)],
     ) -> GoalResponse:
-        return GoalResponse.model_validate(
-            get_goal(session, identity.subject, goal_id)
-        )
+        return GoalResponse.model_validate(get_goal(session, identity.subject, goal_id))
 
     @application.patch(
         "/v1/goals/{goal_id}",
@@ -472,9 +472,7 @@ def create_app() -> FastAPI:
         identity: Annotated[Identity, Depends(get_identity)],
         session: Annotated[Session, Depends(get_session)],
     ) -> GoalResponse:
-        return GoalResponse.model_validate(
-            update_goal(session, identity.subject, goal_id, body)
-        )
+        return GoalResponse.model_validate(update_goal(session, identity.subject, goal_id, body))
 
     @application.delete(
         "/v1/goals/{goal_id}",
@@ -487,9 +485,7 @@ def create_app() -> FastAPI:
         identity: Annotated[Identity, Depends(get_identity)],
         session: Annotated[Session, Depends(get_session)],
     ) -> GoalResponse:
-        return GoalResponse.model_validate(
-            delete_goal(session, identity.subject, goal_id)
-        )
+        return GoalResponse.model_validate(delete_goal(session, identity.subject, goal_id))
 
     @application.post(
         "/v1/tasks",
@@ -503,9 +499,7 @@ def create_app() -> FastAPI:
         identity: Annotated[Identity, Depends(get_identity)],
         session: Annotated[Session, Depends(get_session)],
     ) -> TaskResponse:
-        return TaskResponse.model_validate(
-            create_task(session, identity.subject, body)
-        )
+        return TaskResponse.model_validate(create_task(session, identity.subject, body))
 
     @application.get(
         "/v1/tasks",
@@ -520,9 +514,7 @@ def create_app() -> FastAPI:
     ) -> list[TaskResponse]:
         return [
             TaskResponse.model_validate(task)
-            for task in list_tasks(
-                session, identity.subject, status=status, goal_id=goal_id
-            )
+            for task in list_tasks(session, identity.subject, status=status, goal_id=goal_id)
         ]
 
     @application.get(
@@ -536,9 +528,7 @@ def create_app() -> FastAPI:
         identity: Annotated[Identity, Depends(get_identity)],
         session: Annotated[Session, Depends(get_session)],
     ) -> TaskResponse:
-        return TaskResponse.model_validate(
-            get_task(session, identity.subject, task_id)
-        )
+        return TaskResponse.model_validate(get_task(session, identity.subject, task_id))
 
     @application.patch(
         "/v1/tasks/{task_id}",
@@ -552,9 +542,7 @@ def create_app() -> FastAPI:
         identity: Annotated[Identity, Depends(get_identity)],
         session: Annotated[Session, Depends(get_session)],
     ) -> TaskResponse:
-        return TaskResponse.model_validate(
-            update_task(session, identity.subject, task_id, body)
-        )
+        return TaskResponse.model_validate(update_task(session, identity.subject, task_id, body))
 
     @application.delete(
         "/v1/tasks/{task_id}",
@@ -567,9 +555,7 @@ def create_app() -> FastAPI:
         identity: Annotated[Identity, Depends(get_identity)],
         session: Annotated[Session, Depends(get_session)],
     ) -> TaskResponse:
-        return TaskResponse.model_validate(
-            delete_task(session, identity.subject, task_id)
-        )
+        return TaskResponse.model_validate(delete_task(session, identity.subject, task_id))
 
     @application.post(
         "/v1/notes",
@@ -583,9 +569,7 @@ def create_app() -> FastAPI:
         identity: Annotated[Identity, Depends(get_identity)],
         session: Annotated[Session, Depends(get_session)],
     ) -> NoteResponse:
-        return NoteResponse.model_validate(
-            create_note(session, identity.subject, body)
-        )
+        return NoteResponse.model_validate(create_note(session, identity.subject, body))
 
     @application.get(
         "/v1/notes",
@@ -596,10 +580,7 @@ def create_app() -> FastAPI:
         identity: Annotated[Identity, Depends(get_identity)],
         session: Annotated[Session, Depends(get_session)],
     ) -> list[NoteResponse]:
-        return [
-            NoteResponse.model_validate(note)
-            for note in list_notes(session, identity.subject)
-        ]
+        return [NoteResponse.model_validate(note) for note in list_notes(session, identity.subject)]
 
     @application.get(
         "/v1/notes/{note_id}",
@@ -612,9 +593,7 @@ def create_app() -> FastAPI:
         identity: Annotated[Identity, Depends(get_identity)],
         session: Annotated[Session, Depends(get_session)],
     ) -> NoteResponse:
-        return NoteResponse.model_validate(
-            get_note(session, identity.subject, note_id)
-        )
+        return NoteResponse.model_validate(get_note(session, identity.subject, note_id))
 
     @application.patch(
         "/v1/notes/{note_id}",
@@ -628,9 +607,7 @@ def create_app() -> FastAPI:
         identity: Annotated[Identity, Depends(get_identity)],
         session: Annotated[Session, Depends(get_session)],
     ) -> NoteResponse:
-        return NoteResponse.model_validate(
-            update_note(session, identity.subject, note_id, body)
-        )
+        return NoteResponse.model_validate(update_note(session, identity.subject, note_id, body))
 
     @application.delete(
         "/v1/notes/{note_id}",
@@ -643,9 +620,7 @@ def create_app() -> FastAPI:
         identity: Annotated[Identity, Depends(get_identity)],
         session: Annotated[Session, Depends(get_session)],
     ) -> NoteResponse:
-        return NoteResponse.model_validate(
-            delete_note(session, identity.subject, note_id)
-        )
+        return NoteResponse.model_validate(delete_note(session, identity.subject, note_id))
 
     @application.post(
         "/v1/reminders",
@@ -659,9 +634,7 @@ def create_app() -> FastAPI:
         identity: Annotated[Identity, Depends(get_identity)],
         session: Annotated[Session, Depends(get_session)],
     ) -> ReminderResponse:
-        return ReminderResponse.model_validate(
-            create_reminder(session, identity.subject, body)
-        )
+        return ReminderResponse.model_validate(create_reminder(session, identity.subject, body))
 
     @application.get(
         "/v1/reminders",
@@ -689,9 +662,7 @@ def create_app() -> FastAPI:
         identity: Annotated[Identity, Depends(get_identity)],
         session: Annotated[Session, Depends(get_session)],
     ) -> ReminderResponse:
-        return ReminderResponse.model_validate(
-            get_reminder(session, identity.subject, reminder_id)
-        )
+        return ReminderResponse.model_validate(get_reminder(session, identity.subject, reminder_id))
 
     @application.patch(
         "/v1/reminders/{reminder_id}",

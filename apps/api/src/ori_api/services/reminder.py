@@ -93,6 +93,4 @@ def update_reminder(
 
 def delete_reminder(session: Session, subject: str, reminder_id: UUID) -> Reminder:
     user = _user_for_subject(session, subject)
-    return reminder_repo.delete_reminder(
-        session=session, user_id=user.id, reminder_id=reminder_id
-    )
+    return reminder_repo.delete_reminder(session=session, user_id=user.id, reminder_id=reminder_id)

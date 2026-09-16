@@ -65,6 +65,185 @@
       "title": "Citation",
       "type": "object"
     },
+    "CreateGoalCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "const": "create_goal",
+          "default": "create_goal",
+          "title": "Action",
+          "type": "string"
+        },
+        "deadline": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Deadline"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "priority": {
+          "default": "medium",
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "title": "Priority",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "title": "CreateGoalCommand",
+      "type": "object"
+    },
+    "CreateNoteCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "const": "create_note",
+          "default": "create_note",
+          "title": "Action",
+          "type": "string"
+        },
+        "content": {
+          "minLength": 1,
+          "title": "Content",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "content"
+      ],
+      "title": "CreateNoteCommand",
+      "type": "object"
+    },
+    "CreateReminderCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "const": "create_reminder",
+          "default": "create_reminder",
+          "title": "Action",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "remind_at": {
+          "title": "Remind At",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "remind_at"
+      ],
+      "title": "CreateReminderCommand",
+      "type": "object"
+    },
+    "CreateTaskCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "const": "create_task",
+          "default": "create_task",
+          "title": "Action",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "due_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Due At"
+        },
+        "priority": {
+          "default": "medium",
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "title": "Priority",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "title": "CreateTaskCommand",
+      "type": "object"
+    },
     "EngineCompletedEvent": {
       "additionalProperties": false,
       "properties": {
@@ -167,6 +346,40 @@
           },
           "title": "Citations",
           "type": "array"
+        },
+        "command": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "create_goal": "#/$defs/CreateGoalCommand",
+                  "create_note": "#/$defs/CreateNoteCommand",
+                  "create_reminder": "#/$defs/CreateReminderCommand",
+                  "create_task": "#/$defs/CreateTaskCommand"
+                },
+                "propertyName": "action"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/CreateGoalCommand"
+                },
+                {
+                  "$ref": "#/$defs/CreateTaskCommand"
+                },
+                {
+                  "$ref": "#/$defs/CreateNoteCommand"
+                },
+                {
+                  "$ref": "#/$defs/CreateReminderCommand"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Command"
         },
         "latency_ms": {
           "anyOf": [

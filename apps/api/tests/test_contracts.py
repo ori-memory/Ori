@@ -36,4 +36,3 @@ def test_openapi_exposes_only_m0_product_resources(client: TestClient) -> None:
     assert "Task" not in openapi["components"]["schemas"]
     assert "Note" not in openapi["components"]["schemas"]
     assert "Reminder" not in openapi["components"]["schemas"]
-

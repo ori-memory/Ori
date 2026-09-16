@@ -1899,6 +1899,22 @@
           },
           {
             "in": "header",
+            "name": "X-User-Timezone",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-User-Timezone"
+            }
+          },
+          {
+            "in": "header",
             "name": "X-Dev-User",
             "required": false,
             "schema": {
