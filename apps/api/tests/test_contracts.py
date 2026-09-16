@@ -24,11 +24,14 @@ def test_openapi_exposes_only_m0_product_resources(client: TestClient) -> None:
         "/v1/tasks/{task_id}",
         "/v1/notes",
         "/v1/notes/{note_id}",
+        "/v1/reminders",
+        "/v1/reminders/{reminder_id}",
     }
     assert "StreamEventEnvelope" in openapi["components"]["schemas"]
     assert "GoalResponse" in openapi["components"]["schemas"]
     assert "TaskResponse" in openapi["components"]["schemas"]
     assert "NoteResponse" in openapi["components"]["schemas"]
+    assert "ReminderResponse" in openapi["components"]["schemas"]
     assert "Memory" not in openapi["components"]["schemas"]
     assert "Task" not in openapi["components"]["schemas"]
     assert "Note" not in openapi["components"]["schemas"]

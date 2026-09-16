@@ -16,6 +16,9 @@ export type TaskUpdateRequest = components["schemas"]["TaskUpdateRequest"];
 export type NoteResponse = components["schemas"]["NoteResponse"];
 export type NoteCreateRequest = components["schemas"]["NoteCreateRequest"];
 export type NoteUpdateRequest = components["schemas"]["NoteUpdateRequest"];
+export type ReminderResponse = components["schemas"]["ReminderResponse"];
+export type ReminderCreateRequest = components["schemas"]["ReminderCreateRequest"];
+export type ReminderUpdateRequest = components["schemas"]["ReminderUpdateRequest"];
 type ErrorEnvelope = components["schemas"]["ErrorEnvelope"];
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
@@ -260,6 +263,46 @@ export function updateNote(
 
 export function deleteNote(noteId: string): Promise<NoteResponse> {
   return requestJson(`/v1/notes/${noteId}`, {
+    method: "DELETE",
+  });
+}
+
+export function listReminders(
+  status?: string,
+): Promise<ReminderResponse[]> {
+  const params = new URLSearchParams();
+  if (status) params.set("status", status);
+  const query = params.toString() ? `?${params.toString()}` : "";
+  return requestJson(`/v1/reminders${query}`);
+}
+
+export function getReminder(reminderId: string): Promise<ReminderResponse> {
+  return requestJson(`/v1/reminders/${reminderId}`);
+}
+
+export function createReminder(
+  data: ReminderCreateRequest,
+): Promise<ReminderResponse> {
+  return requestJson("/v1/reminders", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export function updateReminder(
+  reminderId: string,
+  data: ReminderUpdateRequest,
+): Promise<ReminderResponse> {
+  return requestJson(`/v1/reminders/${reminderId}`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+  });
+}
+
+export function deleteReminder(
+  reminderId: string,
+): Promise<ReminderResponse> {
+  return requestJson(`/v1/reminders/${reminderId}`, {
     method: "DELETE",
   });
 }

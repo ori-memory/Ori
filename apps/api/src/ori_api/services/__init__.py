@@ -28,6 +28,13 @@ from ori_api.services.note import (
     list_notes,
     update_note,
 )
+from ori_api.services.reminder import (
+    create_reminder,
+    delete_reminder,
+    get_reminder,
+    list_reminders,
+    update_reminder,
+)
 from ori_api.services.task import (
     create_task,
     delete_task,
@@ -64,5 +71,10 @@ __all__ = [
     "list_notes",
     "update_note",
     "delete_note",
+    "create_reminder",
+    "get_reminder",
+    "list_reminders",
+    "update_reminder",
+    "delete_reminder",
 ]
 

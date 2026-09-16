@@ -19,6 +19,7 @@ from ori_api.config import get_settings
 from ori_api.database import SessionLocal, get_session
 from ori_api.errors import ApiError, api_error_handler, validation_error_handler
 from ori_api.identity import Identity, get_identity
+from ori_api.scheduler import reminder_scheduler_loop
 from ori_api.schemas import (
     ConversationCreate,
     ConversationDetail,
@@ -35,6 +36,10 @@ from ori_api.schemas import (
     NoteCreateRequest,
     NoteResponse,
     NoteUpdateRequest,
+    ReminderCreateRequest,
+    ReminderResponse,
+    ReminderStatus,
+    ReminderUpdateRequest,
     StreamEventEnvelope,
     TaskCreateRequest,
     TaskResponse,
@@ -48,27 +53,32 @@ from ori_api.services import (
     create_conversation,
     create_goal,
     create_note,
+    create_reminder,
     create_task,
     create_turn,
     delete_goal,
     delete_note,
+    delete_reminder,
     delete_task,
     event_cursor,
     events_after,
     get_conversation,
     get_goal,
     get_note,
+    get_reminder,
     get_task,
     get_turn,
     initiate_document_upload,
     list_conversations,
     list_goals,
     list_notes,
+    list_reminders,
     list_tasks,
     process_turn,
     stream_event,
     update_goal,
     update_note,
+    update_reminder,
     update_task,
 )
 from ori_api.services.conversation import _user_for_subject
@@ -97,12 +107,28 @@ def get_assistant_engine(
     return DeterministicAssistantEngine()
 
 
+@contextlib.asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    settings = get_settings()
+    task = None
+    if settings.env != "test":
+        task = asyncio.create_task(reminder_scheduler_loop())
+    try:
+        yield
+    finally:
+        if task is not None:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+
+
 def create_app() -> FastAPI:
     settings = get_settings()
     application = FastAPI(
         title="ORI API",
         version="0.1.0",
         description="Milestone 0 application boundary for ORI.",
+        lifespan=lifespan,
     )
     application.add_middleware(
         CORSMiddleware,
@@ -619,6 +645,87 @@ def create_app() -> FastAPI:
     ) -> NoteResponse:
         return NoteResponse.model_validate(
             delete_note(session, identity.subject, note_id)
+        )
+
+    @application.post(
+        "/v1/reminders",
+        response_model=ReminderResponse,
+        status_code=status.HTTP_201_CREATED,
+        responses={422: {"model": ErrorEnvelope}},
+        tags=["reminders"],
+    )
+    def post_reminder(
+        body: ReminderCreateRequest,
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> ReminderResponse:
+        return ReminderResponse.model_validate(
+            create_reminder(session, identity.subject, body)
+        )
+
+    @application.get(
+        "/v1/reminders",
+        response_model=list[ReminderResponse],
+        tags=["reminders"],
+    )
+    def get_reminders(
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+        status: ReminderStatus | None = None,
+    ) -> list[ReminderResponse]:
+        return [
+            ReminderResponse.model_validate(reminder)
+            for reminder in list_reminders(session, identity.subject, status=status)
+        ]
+
+    @application.get(
+        "/v1/reminders/{reminder_id}",
+        response_model=ReminderResponse,
+        responses={404: {"model": ErrorEnvelope}},
+        tags=["reminders"],
+    )
+    def get_reminder_by_id(
+        reminder_id: UUID,
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> ReminderResponse:
+        return ReminderResponse.model_validate(
+            get_reminder(session, identity.subject, reminder_id)
+        )
+
+    @application.patch(
+        "/v1/reminders/{reminder_id}",
+        response_model=ReminderResponse,
+        responses={
+            404: {"model": ErrorEnvelope},
+            409: {"model": ErrorEnvelope},
+            422: {"model": ErrorEnvelope},
+        },
+        tags=["reminders"],
+    )
+    def patch_reminder(
+        reminder_id: UUID,
+        body: ReminderUpdateRequest,
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> ReminderResponse:
+        return ReminderResponse.model_validate(
+            update_reminder(session, identity.subject, reminder_id, body)
+        )
+
+    @application.delete(
+        "/v1/reminders/{reminder_id}",
+        response_model=ReminderResponse,
+        responses={404: {"model": ErrorEnvelope}},
+        tags=["reminders"],
+    )
+    def delete_reminder_by_id(
+        reminder_id: UUID,
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> ReminderResponse:
+        return ReminderResponse.model_validate(
+            delete_reminder(session, identity.subject, reminder_id)
         )
 
     openapi_schema = application.openapi()

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -173,6 +173,78 @@ class NoteResponse(ApiModel):
     created_at: datetime
     updated_at: datetime
 
+
+ReminderStatus = Literal["pending", "triggered", "dismissed", "cancelled"]
+ReminderUpdateStatus = Literal["dismissed", "cancelled"]
+
+
+class ReminderCreateRequest(ApiModel):
+    title: str = Field(min_length=1, max_length=200)
+    description: str | None = None
+    remind_at: datetime
+
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, v: str) -> str:
+        stripped = v.strip()
+        if not stripped:
+            raise PydanticCustomError("value_error", "Title must not be empty or whitespace only")
+        if len(stripped) > 200:
+            raise PydanticCustomError("value_error", "Title must not exceed 200 characters")
+        return stripped
+
+    @field_validator("remind_at")
+    @classmethod
+    def validate_remind_at(cls, v: datetime) -> datetime:
+        if v.tzinfo is None:
+            raise PydanticCustomError("value_error", "remind_at must be a timezone-aware datetime")
+        now = datetime.now(UTC)
+        if v < now - timedelta(seconds=10):
+            raise PydanticCustomError("value_error", "remind_at cannot be in the past")
+        return v
+
+
+class ReminderUpdateRequest(ApiModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = None
+    remind_at: datetime | None = None
+    status: ReminderUpdateStatus | None = None
+
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        stripped = v.strip()
+        if not stripped:
+            raise PydanticCustomError("value_error", "Title must not be empty or whitespace only")
+        if len(stripped) > 200:
+            raise PydanticCustomError("value_error", "Title must not exceed 200 characters")
+        return stripped
+
+    @field_validator("remind_at")
+    @classmethod
+    def validate_remind_at(cls, v: datetime | None) -> datetime | None:
+        if v is None:
+            return None
+        if v.tzinfo is None:
+            raise PydanticCustomError("value_error", "remind_at must be a timezone-aware datetime")
+        now = datetime.now(UTC)
+        if v < now - timedelta(seconds=10):
+            raise PydanticCustomError("value_error", "remind_at cannot be in the past")
+        return v
+
+
+class ReminderResponse(ApiModel):
+    id: UUID
+    title: str
+    description: str | None
+    remind_at: datetime
+    status: ReminderStatus
+    triggered_at: datetime | None
+    dismissed_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
 
 
 class ConversationCreate(ApiModel):
