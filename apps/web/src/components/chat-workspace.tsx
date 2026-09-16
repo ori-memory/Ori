@@ -28,6 +28,7 @@ import {
 import { initialStreamState, streamReducer } from "@/lib/chat-state";
 import { GoalsWorkspace } from "./goals-workspace";
 import { TasksWorkspace } from "./tasks-workspace";
+import { NotesWorkspace } from "./notes-workspace";
 
 type UiMessage = {
   id: string;
@@ -50,7 +51,7 @@ function errorMessage(error: unknown): string {
 }
 
 export function ChatWorkspace() {
-  const [activeTab, setActiveTab] = useState<"chat" | "goals" | "tasks">("chat");
+  const [activeTab, setActiveTab] = useState<"chat" | "goals" | "tasks" | "notes">("chat");
   const [conversation, setConversation] = useState<ConversationView | null>(
     null,
   );
@@ -388,12 +389,22 @@ export function ChatWorkspace() {
           >
             ✅ Tasks
           </button>
+          <button
+            role="tab"
+            aria-selected={activeTab === "notes"}
+            className={`nav-tab ${activeTab === "notes" ? "active" : ""}`}
+            onClick={() => setActiveTab("notes")}
+          >
+            📝 Notes
+          </button>
         </nav>
 
         {activeTab === "goals" ? (
           <GoalsWorkspace />
         ) : activeTab === "tasks" ? (
           <TasksWorkspace />
+        ) : activeTab === "notes" ? (
+          <NotesWorkspace />
         ) : (
           <>
             <section className="conversation" aria-label="Conversation">

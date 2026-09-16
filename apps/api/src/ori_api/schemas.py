@@ -118,6 +118,62 @@ class TaskResponse(ApiModel):
     updated_at: datetime
 
 
+class NoteCreateRequest(ApiModel):
+    title: str = Field(min_length=1, max_length=200)
+    content: str = Field(min_length=1)
+
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, v: str) -> str:
+        stripped = v.strip()
+        if not stripped:
+            raise PydanticCustomError("value_error", "Title must not be empty or whitespace only")
+        if len(stripped) > 200:
+            raise PydanticCustomError("value_error", "Title must not exceed 200 characters")
+        return stripped
+
+    @field_validator("content")
+    @classmethod
+    def validate_content(cls, v: str) -> str:
+        if not v or not v.strip():
+            raise PydanticCustomError("value_error", "Content must not be empty or whitespace only")
+        return v
+
+
+class NoteUpdateRequest(ApiModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    content: str | None = Field(default=None, min_length=1)
+
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        stripped = v.strip()
+        if not stripped:
+            raise PydanticCustomError("value_error", "Title must not be empty or whitespace only")
+        if len(stripped) > 200:
+            raise PydanticCustomError("value_error", "Title must not exceed 200 characters")
+        return stripped
+
+    @field_validator("content")
+    @classmethod
+    def validate_content(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        if not v or not v.strip():
+            raise PydanticCustomError("value_error", "Content must not be empty or whitespace only")
+        return v
+
+
+class NoteResponse(ApiModel):
+    id: UUID
+    title: str
+    content: str
+    created_at: datetime
+    updated_at: datetime
+
+
 
 class ConversationCreate(ApiModel):
     title: str = Field(default="New conversation", min_length=1, max_length=200)

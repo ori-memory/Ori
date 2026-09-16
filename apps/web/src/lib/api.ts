@@ -13,6 +13,9 @@ export type GoalUpdateRequest = components["schemas"]["GoalUpdateRequest"];
 export type TaskResponse = components["schemas"]["TaskResponse"];
 export type TaskCreateRequest = components["schemas"]["TaskCreateRequest"];
 export type TaskUpdateRequest = components["schemas"]["TaskUpdateRequest"];
+export type NoteResponse = components["schemas"]["NoteResponse"];
+export type NoteCreateRequest = components["schemas"]["NoteCreateRequest"];
+export type NoteUpdateRequest = components["schemas"]["NoteUpdateRequest"];
 type ErrorEnvelope = components["schemas"]["ErrorEnvelope"];
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
@@ -226,6 +229,37 @@ export function updateTask(
 
 export function deleteTask(taskId: string): Promise<TaskResponse> {
   return requestJson(`/v1/tasks/${taskId}`, {
+    method: "DELETE",
+  });
+}
+
+export function listNotes(): Promise<NoteResponse[]> {
+  return requestJson("/v1/notes");
+}
+
+export function getNote(noteId: string): Promise<NoteResponse> {
+  return requestJson(`/v1/notes/${noteId}`);
+}
+
+export function createNote(data: NoteCreateRequest): Promise<NoteResponse> {
+  return requestJson("/v1/notes", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export function updateNote(
+  noteId: string,
+  data: NoteUpdateRequest,
+): Promise<NoteResponse> {
+  return requestJson(`/v1/notes/${noteId}`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+  });
+}
+
+export function deleteNote(noteId: string): Promise<NoteResponse> {
+  return requestJson(`/v1/notes/${noteId}`, {
     method: "DELETE",
   });
 }

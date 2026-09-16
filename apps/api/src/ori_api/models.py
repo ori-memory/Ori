@@ -50,6 +50,9 @@ class User(Base):
     tasks: Mapped[list["Task"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
+    notes: Mapped[list["Note"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
 
 
 class Conversation(TimestampMixin, Base):
@@ -235,4 +238,20 @@ class Task(TimestampMixin, Base):
 
     user: Mapped[User] = relationship(back_populates="tasks")
     goal: Mapped[Goal | None] = relationship(back_populates="tasks")
+
+
+class Note(TimestampMixin, Base):
+    __tablename__ = "notes"
+    __table_args__ = (
+        Index("ix_notes_user_updated", "user_id", "updated_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+
+    user: Mapped[User] = relationship(back_populates="notes")
 

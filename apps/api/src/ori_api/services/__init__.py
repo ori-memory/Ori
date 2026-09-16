@@ -21,6 +21,13 @@ from ori_api.services.goal import (
     list_goals,
     update_goal,
 )
+from ori_api.services.note import (
+    create_note,
+    delete_note,
+    get_note,
+    list_notes,
+    update_note,
+)
 from ori_api.services.task import (
     create_task,
     delete_task,
@@ -52,5 +59,10 @@ __all__ = [
     "list_tasks",
     "update_task",
     "delete_task",
+    "create_note",
+    "get_note",
+    "list_notes",
+    "update_note",
+    "delete_note",
 ]
 

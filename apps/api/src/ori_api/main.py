@@ -32,6 +32,9 @@ from ori_api.schemas import (
     GoalResponse,
     GoalStatus,
     GoalUpdateRequest,
+    NoteCreateRequest,
+    NoteResponse,
+    NoteUpdateRequest,
     StreamEventEnvelope,
     TaskCreateRequest,
     TaskResponse,
@@ -44,23 +47,28 @@ from ori_api.services import (
     complete_document_upload,
     create_conversation,
     create_goal,
+    create_note,
     create_task,
     create_turn,
     delete_goal,
+    delete_note,
     delete_task,
     event_cursor,
     events_after,
     get_conversation,
     get_goal,
+    get_note,
     get_task,
     get_turn,
     initiate_document_upload,
     list_conversations,
     list_goals,
+    list_notes,
     list_tasks,
     process_turn,
     stream_event,
     update_goal,
+    update_note,
     update_task,
 )
 from ori_api.services.conversation import _user_for_subject
@@ -535,6 +543,82 @@ def create_app() -> FastAPI:
     ) -> TaskResponse:
         return TaskResponse.model_validate(
             delete_task(session, identity.subject, task_id)
+        )
+
+    @application.post(
+        "/v1/notes",
+        response_model=NoteResponse,
+        status_code=status.HTTP_201_CREATED,
+        responses={422: {"model": ErrorEnvelope}},
+        tags=["notes"],
+    )
+    def post_note(
+        body: NoteCreateRequest,
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> NoteResponse:
+        return NoteResponse.model_validate(
+            create_note(session, identity.subject, body)
+        )
+
+    @application.get(
+        "/v1/notes",
+        response_model=list[NoteResponse],
+        tags=["notes"],
+    )
+    def get_notes(
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> list[NoteResponse]:
+        return [
+            NoteResponse.model_validate(note)
+            for note in list_notes(session, identity.subject)
+        ]
+
+    @application.get(
+        "/v1/notes/{note_id}",
+        response_model=NoteResponse,
+        responses={404: {"model": ErrorEnvelope}},
+        tags=["notes"],
+    )
+    def get_note_by_id(
+        note_id: UUID,
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> NoteResponse:
+        return NoteResponse.model_validate(
+            get_note(session, identity.subject, note_id)
+        )
+
+    @application.patch(
+        "/v1/notes/{note_id}",
+        response_model=NoteResponse,
+        responses={404: {"model": ErrorEnvelope}, 422: {"model": ErrorEnvelope}},
+        tags=["notes"],
+    )
+    def patch_note(
+        note_id: UUID,
+        body: NoteUpdateRequest,
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> NoteResponse:
+        return NoteResponse.model_validate(
+            update_note(session, identity.subject, note_id, body)
+        )
+
+    @application.delete(
+        "/v1/notes/{note_id}",
+        response_model=NoteResponse,
+        responses={404: {"model": ErrorEnvelope}},
+        tags=["notes"],
+    )
+    def delete_note_by_id(
+        note_id: UUID,
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> NoteResponse:
+        return NoteResponse.model_validate(
+            delete_note(session, identity.subject, note_id)
         )
 
     openapi_schema = application.openapi()
