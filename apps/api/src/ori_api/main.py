@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from starlette.middleware.base import RequestResponseEndpoint
 
 import ori_api.repositories.document as doc_repo
+from ori_api.adapters.context import PostgreSQLContextAdapter
 from ori_api.adapters.retrieval import PostgreSQLRetrievalAdapter
 from ori_api.adapters.storage import get_storage_adapter
 from ori_api.config import get_settings
@@ -103,7 +104,16 @@ def get_assistant_engine(
             user_id=user.id,
             embedding_provider=embedder,
         )
-        return GeminiRAGAssistantEngine(api_key=api_key, retrieval_port=retrieval_port)
+        context_port = PostgreSQLContextAdapter(
+            session_factory=SessionLocal,
+            user_id=user.id,
+            retrieval_port=retrieval_port,
+        )
+        return GeminiRAGAssistantEngine(
+            api_key=api_key,
+            retrieval_port=retrieval_port,
+            context_port=context_port,
+        )
     return DeterministicAssistantEngine()
 
 

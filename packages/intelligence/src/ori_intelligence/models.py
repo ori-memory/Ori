@@ -3,7 +3,7 @@
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 
 class ContractModel(BaseModel):
@@ -52,10 +52,53 @@ CommandPayload = Annotated[
 ]
 
 
+class ContextRequirements(ContractModel):
+    include_goals: bool = False
+    include_tasks: bool = False
+    include_reminders: bool = False
+    include_notes: bool = False
+    include_documents: bool = False
+    topic_keywords: list[str] = Field(default_factory=list)
+
+
 class IntentClassificationResult(ContractModel):
-    intent: Literal["conversation", "rag_question", "command", "clarification_needed"]
+    intent: Literal["conversation", "query", "rag_question", "command", "clarification_needed"]
     command: CommandPayload | None = None
     clarification_prompt: str | None = None
+    context_requirements: ContextRequirements = Field(default_factory=ContextRequirements)
+
+
+class GoalContextItem(ContractModel):
+    id: UUID
+    title: str
+    priority: str
+    status: str
+    deadline: str | None = None
+
+
+class TaskContextItem(ContractModel):
+    id: UUID
+    goal_id: UUID | None = None
+    title: str
+    description: str | None = None
+    priority: str
+    status: str
+    due_at: str | None = None
+
+
+class NoteContextItem(ContractModel):
+    id: UUID
+    title: str
+    content: str
+    updated_at: str
+
+
+class ReminderContextItem(ContractModel):
+    id: UUID
+    title: str
+    description: str | None = None
+    remind_at: str
+    status: str
 
 
 class TurnRequest(ContractModel):
@@ -105,7 +148,21 @@ class ContextItem(ContractModel):
 
 
 class ContextBundle(ContractModel):
+    goals: list[GoalContextItem] = Field(default_factory=list)
+    tasks: list[TaskContextItem] = Field(default_factory=list)
+    notes: list[NoteContextItem] = Field(default_factory=list)
+    reminders: list[ReminderContextItem] = Field(default_factory=list)
+    documents: list[ContextItem] = Field(default_factory=list)
     items: list[ContextItem] = Field(default_factory=list)
+    retrieval_errors: dict[str, str] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _sync_documents_and_items(self) -> "ContextBundle":
+        if self.documents and not self.items:
+            self.items = list(self.documents)
+        elif self.items and not self.documents:
+            self.documents = list(self.items)
+        return self
 
 
 class EngineFailure(ContractModel):

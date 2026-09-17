@@ -1,3 +1,4 @@
+import asyncio
 import os
 import re
 from collections.abc import AsyncIterator
@@ -7,8 +8,10 @@ from uuid import UUID
 from google import genai  # type: ignore[import-untyped]
 from google.genai import types  # type: ignore[import-untyped]
 
+from ori_intelligence.context import ContextPort
 from ori_intelligence.models import (
     Citation,
+    ContextBundle,
     ContextItem,
     EngineCompletedEvent,
     EngineDeltaEvent,
@@ -70,15 +73,74 @@ def parse_citations(raw_text: str, context_items: list[ContextItem]) -> tuple[st
     return clean_text, citations
 
 
+def _parse_retry_delay(err_str: str) -> float:
+    match = re.search(
+        r"(?:retryDelay['\"]?:\s*['\"]?|retry in\s+)(\d+(?:\.\d+)?)", err_str, re.IGNORECASE
+    )
+    if match:
+        return float(match.group(1)) + 2.0
+    return 20.0
+
+
+CLASSIFY_SCHEMA: dict[str, object] = {
+    "type": "object",
+    "properties": {
+        "intent": {
+            "type": "string",
+            "enum": ["conversation", "query", "rag_question", "command", "clarification_needed"],
+        },
+        "clarification_prompt": {"type": "string"},
+        "command": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": ["create_goal", "create_task", "create_note", "create_reminder"],
+                },
+                "title": {"type": "string"},
+                "description": {"type": "string"},
+                "priority": {"type": "string", "enum": ["low", "medium", "high"]},
+                "deadline": {"type": "string"},
+                "due_at": {"type": "string"},
+                "content": {"type": "string"},
+                "remind_at": {"type": "string"},
+            },
+            "required": ["action", "title"],
+        },
+        "context_requirements": {
+            "type": "object",
+            "properties": {
+                "include_goals": {"type": "boolean"},
+                "include_tasks": {"type": "boolean"},
+                "include_reminders": {"type": "boolean"},
+                "include_notes": {"type": "boolean"},
+                "include_documents": {"type": "boolean"},
+                "topic_keywords": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                },
+            },
+        },
+    },
+    "required": ["intent"],
+}
+
+
 class GeminiRAGAssistantEngine:
     """Production Assistant Engine utilizing gemini-2.5-flash and retrieval capabilities."""
 
-    def __init__(self, api_key: str | None = None, retrieval_port: RetrievalPort | None = None):
+    def __init__(
+        self,
+        api_key: str | None = None,
+        retrieval_port: RetrievalPort | None = None,
+        context_port: ContextPort | None = None,
+    ):
         self.api_key = api_key or os.environ.get("GEMINI_API_KEY")
         if not self.api_key:
             raise ValueError("GEMINI_API_KEY must be set for GeminiRAGAssistantEngine.")
         self.client = genai.Client(api_key=self.api_key)
         self.retrieval_port = retrieval_port
+        self.context_port = context_port
 
     async def run_turn(self, request: TurnRequest) -> AsyncIterator[EngineEvent]:
         try:
@@ -89,7 +151,7 @@ class GeminiRAGAssistantEngine:
             classify_instruction = (
                 "You are ORI, a personal productivity assistant.\n"
                 f"Authoritative current time: {now_utc}. User timezone: {user_tz}.\n"
-                "Analyze the user message and determine their intent:\n"
+                "Analyze the user message and determine their intent and context requirements:\n"
                 "1. 'command': The user wants to CREATE a goal, task, note, or reminder.\n"
                 "   - 'create_goal': title, description (optional), priority ('low', 'medium', "
                 "'high'), deadline (ISO 8601 string if mentioned).\n"
@@ -98,38 +160,60 @@ class GeminiRAGAssistantEngine:
                 "   - 'create_note': title, content.\n"
                 "   - 'create_reminder': title, description (optional), "
                 "remind_at (ISO 8601 string calculated relative to authoritative time/tz).\n"
+                "   For commands, set all context_requirements flags to false.\n"
                 "2. 'clarification_needed': The user clearly wants to create a goal, task, note, "
                 "or reminder, but mandatory information is missing (e.g. reminder without a time, "
-                "or task without a title). Provide a polite clarification_prompt.\n"
-                "3. 'rag_question': The user is asking about their uploaded files or documents.\n"
-                "4. 'conversation': General chat or questions not related to entity creation."
+                "or task without a title). Provide a polite clarification_prompt. "
+                "Set all context_requirements flags to false.\n"
+                "3. 'query': The user is asking about their personal state "
+                "(goals, tasks, reminders, notes).\n"
+                "   Set appropriate context_requirements flags:\n"
+                "   - include_goals: true if asking about goals/objectives.\n"
+                "   - include_tasks: true if asking about tasks, to-dos, what to work on.\n"
+                "   - include_reminders: true if asking about upcoming alerts, "
+                "reminders, schedule.\n"
+                "   - include_notes: true if asking about notes or ideas. "
+                "Provide specific topic_keywords if asking about a topic.\n"
+                "4. 'rag_question': The user is asking about uploaded files, documents, "
+                "or technical concepts and factual topics (e.g. database concepts).\n"
+                "   Set context_requirements.include_documents to true.\n"
+                "5. 'conversation': General greeting, chit-chat, or general questions "
+                "not about personal state or documents.\n"
+                "   Set all context_requirements flags to false."
             )
 
             classify_config = types.GenerateContentConfig(
                 system_instruction=classify_instruction,
                 response_mime_type="application/json",
-                response_schema=IntentClassificationResult,
+                response_schema=CLASSIFY_SCHEMA,
                 temperature=0.0,
             )
 
             intent_result: IntentClassificationResult | None = None
-            try:
-                classify_resp = await self.client.aio.models.generate_content(
-                    model="gemini-2.5-flash",
-                    contents=[
-                        types.Content(
-                            role="user", parts=[types.Part.from_text(text=request.message)]
-                        )
-                    ],
-                    config=classify_config,
-                )
-                if classify_resp.text:
-                    intent_result = IntentClassificationResult.model_validate_json(
-                        classify_resp.text
+            for attempt in range(4):
+                try:
+                    classify_resp = await self.client.aio.models.generate_content(
+                        model="gemini-2.5-flash",
+                        contents=[
+                            types.Content(
+                                role="user", parts=[types.Part.from_text(text=request.message)]
+                            )
+                        ],
+                        config=classify_config,
                     )
-            except Exception:
-                # If classification fails, proceed as normal conversation
-                intent_result = None
+                    if classify_resp.text:
+                        intent_result = IntentClassificationResult.model_validate_json(
+                            classify_resp.text
+                        )
+                    break
+                except Exception as exc:
+                    err_str = str(exc)
+                    if ("429" in err_str or "RESOURCE_EXHAUSTED" in err_str) and attempt < 3:
+                        delay = _parse_retry_delay(err_str)
+                        await asyncio.sleep(delay)
+                        continue
+                    intent_result = None
+                    break
 
             # Handle clarification_needed
             if intent_result and intent_result.intent == "clarification_needed":
@@ -152,7 +236,6 @@ class GeminiRAGAssistantEngine:
                 and intent_result.intent == "command"
                 and intent_result.command is not None
             ):
-                # We return the command in EngineResult
                 placeholder = f"Executing {intent_result.command.action}..."
                 yield EngineCompletedEvent(
                     result=EngineResult(
@@ -164,23 +247,50 @@ class GeminiRAGAssistantEngine:
                 )
                 return
 
-            # 2. If conversation or rag_question, fetch relevant chunks
-            # if retrieval_port is available
-            context_items = []
-            if self.retrieval_port is not None:
+            # 2. Context Assembly
+            context_bundle = ContextBundle()
+            reqs = intent_result.context_requirements if intent_result else None
+
+            # Check if any context source is requested
+            needs_context = reqs is not None and (
+                reqs.include_goals
+                or reqs.include_tasks
+                or reqs.include_reminders
+                or reqs.include_notes
+                or reqs.include_documents
+            )
+
+            if needs_context and reqs is not None:
+                if self.context_port is not None:
+                    try:
+                        context_bundle = self.context_port.assemble_context(
+                            query_text=request.message,
+                            requirements=reqs,
+                            user_timezone=request.user_timezone,
+                        )
+                    except Exception as exc:
+                        context_bundle.retrieval_errors["context_assembly"] = str(exc)
+                elif reqs.include_documents and self.retrieval_port is not None:
+                    try:
+                        query = RetrievalQuery(query_text=request.message, limit=5)
+                        doc_bundle = self.retrieval_port.search(query)
+                        context_bundle.documents = doc_bundle.items
+                        context_bundle.items = doc_bundle.items
+                    except Exception as exc:
+                        context_bundle.retrieval_errors["documents"] = str(exc)
+            elif (
+                intent_result is None or intent_result.intent == "rag_question"
+            ) and self.retrieval_port is not None:
+                # Fallback if intent_result is None and legacy retrieval_port provided
                 try:
                     query = RetrievalQuery(query_text=request.message, limit=5)
-                    bundle = self.retrieval_port.search(query)
-                    context_items = bundle.items
+                    doc_bundle = self.retrieval_port.search(query)
+                    context_bundle.documents = doc_bundle.items
+                    context_bundle.items = doc_bundle.items
                 except Exception as exc:
-                    yield EngineFailedEvent(
-                        error=EngineFailure(
-                            code="retrieval_failed",
-                            message=f"Retrieval search failed: {exc}",
-                            retryable=True,
-                        )
-                    )
-                    return
+                    context_bundle.retrieval_errors["documents"] = str(exc)
+
+            document_items = context_bundle.documents or context_bundle.items
 
             # 3. Build contents and system instruction
             contents = []
@@ -194,18 +304,64 @@ class GeminiRAGAssistantEngine:
                     )
                 )
 
-            # Build current user message with context chunks
-            current_user_text = ""
-            if context_items:
-                current_user_text += (
-                    "Here are the relevant document chunks retrieved for this query:\n"
-                )
-                for idx, item in enumerate(context_items, start=1):
-                    current_user_text += (
-                        f"\n--- CHUNK [DOC-{idx}] (Document: {item.title}) ---\n{item.text}\n"
+            # Build current user message with assembled context
+            context_blocks: list[str] = []
+
+            if context_bundle.goals:
+                goal_lines = ["ACTIVE GOALS:"]
+                for g in context_bundle.goals:
+                    deadline_str = f", deadline: {g.deadline}" if g.deadline else ""
+                    goal_lines.append(
+                        f"- {g.title} (priority: {g.priority}, status: {g.status}{deadline_str})"
                     )
+                context_blocks.append("\n".join(goal_lines))
+
+            if context_bundle.tasks:
+                task_lines = ["PENDING / IN-PROGRESS TASKS:"]
+                for t in context_bundle.tasks:
+                    due_str = f", due: {t.due_at}" if t.due_at else ""
+                    task_desc = f" - {t.description}" if t.description else ""
+                    task_lines.append(
+                        f"- {t.title} (priority: {t.priority}, status: {t.status}{due_str})"
+                        f"{task_desc}"
+                    )
+                context_blocks.append("\n".join(task_lines))
+
+            if context_bundle.reminders:
+                reminder_lines = ["UPCOMING / RECENT REMINDERS:"]
+                for r in context_bundle.reminders:
+                    desc_str = f" - {r.description}" if r.description else ""
+                    reminder_lines.append(
+                        f"- {r.title} (at: {r.remind_at}, status: {r.status}){desc_str}"
+                    )
+                context_blocks.append("\n".join(reminder_lines))
+
+            if context_bundle.notes:
+                note_lines = ["RELEVANT NOTES:"]
+                for n in context_bundle.notes:
+                    note_lines.append(f"- [{n.title}] (updated: {n.updated_at}):\n  {n.content}")
+                context_blocks.append("\n".join(note_lines))
+
+            if document_items:
+                doc_lines = ["RELEVANT DOCUMENT PASSAGES:"]
+                for idx, item in enumerate(document_items, start=1):
+                    doc_lines.append(
+                        f"--- PASSAGE [DOC-{idx}] (Document: {item.title}) ---\n{item.text}"
+                    )
+                context_blocks.append("\n".join(doc_lines))
+
+            if context_bundle.retrieval_errors:
+                err_lines = ["NOTICE - Could not retrieve the following context:"]
+                for src in context_bundle.retrieval_errors:
+                    err_lines.append(f"- {src}: data unavailable due to a retrieval issue")
+                context_blocks.append("\n".join(err_lines))
+
+            current_user_text = ""
+            if context_blocks:
+                current_user_text += "Here is the user's relevant context:\n\n"
+                current_user_text += "\n\n".join(context_blocks)
                 current_user_text += (
-                    "\nAnswer the following question based on the document chunks above:\n"
+                    "\n\nAnswer the user's message using the above context when relevant:\n"
                 )
 
             current_user_text += request.message
@@ -216,25 +372,45 @@ class GeminiRAGAssistantEngine:
                 )
             )
 
-            # Define System Instructions based on retrieval presence
-            if context_items:
+            # System Instructions
+            has_personal_context = bool(
+                context_bundle.goals
+                or context_bundle.tasks
+                or context_bundle.reminders
+                or context_bundle.notes
+            )
+            has_docs = bool(document_items)
+
+            if has_docs:
                 system_instruction = (
-                    "You are ORI, a helpful personal assistant. Answer the user's question based "
-                    "strictly on the provided document contexts.\n"
-                    "For every sentence or statement that is grounded in a document chunk, append "
-                    "`[DOC-i]` at the end of the sentence (where `i` is the chunk number 1, 2, ... "
-                    "matching the chunks presented below). Do not use any other citation format.\n"
-                    "If the provided context does not contain the answer, say that you cannot find "
-                    "the answer in the provided documents. Do not make up or assume anything. "
-                    "Do not fabricate citations."
+                    "You are ORI, a helpful personal productivity and knowledge assistant.\n"
+                    "Ground your answers strictly on the provided context.\n"
+                    "For every sentence or statement that is grounded in a document passage, "
+                    "append `[DOC-i]` at the end of the sentence (where `i` is the chunk number "
+                    "1, 2, ... matching the passages presented). Do not use any citation markers "
+                    "for personal goals, tasks, notes, or reminders; refer to those naturally "
+                    "in conversation.\n"
+                    "If document information was requested but not found in the passages, "
+                    "state that clearly. If any context source is marked as unavailable in the "
+                    "notices, mention that you could not retrieve that data. "
+                    "Do not fabricate citations or state."
                 )
                 temperature = 0.0
+            elif has_personal_context:
+                system_instruction = (
+                    "You are ORI, a helpful personal productivity and knowledge assistant.\n"
+                    "Answer the user's question accurately based on their personal state provided "
+                    "(goals, tasks, reminders, notes).\n"
+                    "Refer to entities naturally without fabricating citations. If any context "
+                    "source is noted as unavailable, inform the user rather than claiming "
+                    "they have no items."
+                )
+                temperature = 0.2
             else:
                 system_instruction = (
-                    "You are ORI, a helpful personal assistant. Answer the user's "
-                    "question directly.\n"
-                    "Note that the user has not uploaded any relevant documents for this query, "
-                    "so answer from your general knowledge."
+                    "You are ORI, a helpful personal productivity and knowledge assistant.\n"
+                    "Answer the user's question directly and conversationally from your general "
+                    "knowledge."
                 )
                 temperature = 0.7
 
@@ -243,27 +419,38 @@ class GeminiRAGAssistantEngine:
                 temperature=temperature,
             )
 
-            # 4. Stream from Gemini
-            response_stream = await self.client.aio.models.generate_content_stream(
-                model="gemini-2.5-flash",
-                contents=contents,
-                config=config,
-            )
-
             accumulated_text = ""
             input_tokens = 0
             output_tokens = 0
 
-            async for chunk in response_stream:
-                if chunk.text:
-                    accumulated_text += chunk.text
-                    yield EngineDeltaEvent(text=chunk.text)
-                if chunk.usage_metadata:
-                    input_tokens = chunk.usage_metadata.prompt_token_count
-                    output_tokens = chunk.usage_metadata.candidates_token_count
+            for attempt in range(4):
+                try:
+                    accumulated_text = ""
+                    response_stream = await self.client.aio.models.generate_content_stream(
+                        model="gemini-2.5-flash",
+                        contents=contents,
+                        config=config,
+                    )
+                    async for chunk in response_stream:
+                        if chunk.text:
+                            accumulated_text += chunk.text
+                            yield EngineDeltaEvent(text=chunk.text)
+                        if chunk.usage_metadata:
+                            input_tokens = chunk.usage_metadata.prompt_token_count
+                            output_tokens = chunk.usage_metadata.candidates_token_count
+                    break
+                except Exception as exc:
+                    err_str = str(exc)
+                    if ("429" in err_str or "RESOURCE_EXHAUSTED" in err_str) and attempt < 3:
+                        delay = _parse_retry_delay(err_str)
+                        await asyncio.sleep(delay)
+                        continue
+                    raise
 
-            # 5. Clean up text and parse citations
-            clean_answer, citations = parse_citations(accumulated_text, context_items)
+            # 5. Clean up text and parse citations (exclusively from document items)
+            clean_answer, citations = parse_citations(accumulated_text, document_items)
+
+            prompt_version = "context-v1" if (has_personal_context or has_docs) else "chat-v1"
 
             # 6. Complete turn
             yield EngineCompletedEvent(
@@ -271,7 +458,7 @@ class GeminiRAGAssistantEngine:
                     answer=clean_answer,
                     citations=citations,
                     model="gemini-2.5-flash",
-                    prompt_version="rag-v1" if context_items else "chat-v1",
+                    prompt_version=prompt_version,
                     usage={"input_tokens": input_tokens, "output_tokens": output_tokens},
                     latency_ms=0,
                     provider_request_id="gemini-req",
@@ -282,7 +469,7 @@ class GeminiRAGAssistantEngine:
             yield EngineFailedEvent(
                 error=EngineFailure(
                     code="gemini_generation_failed",
-                    message=f"Gemini streaming turn failed: {exc}",
+                    message=f"Gemini streaming turn failed: {exc}"[:500],
                     retryable=True,
                 )
             )

@@ -126,3 +126,42 @@ def test_intent_classification_result_validation() -> None:
                 },
             }
         )
+
+
+def test_context_requirements_validation() -> None:
+    from ori_intelligence.models import ContextRequirements
+
+    # Default should have all sources disabled
+    reqs = ContextRequirements()
+    assert reqs.include_goals is False
+    assert reqs.include_tasks is False
+    assert reqs.include_reminders is False
+    assert reqs.include_notes is False
+    assert reqs.include_documents is False
+    assert reqs.topic_keywords == []
+
+    # Validated within IntentClassificationResult
+    res = IntentClassificationResult.model_validate(
+        {
+            "intent": "query",
+            "context_requirements": {
+                "include_tasks": True,
+                "include_goals": True,
+                "topic_keywords": ["project"],
+            },
+        }
+    )
+    assert res.intent == "query"
+    assert res.context_requirements.include_tasks is True
+    assert res.context_requirements.include_goals is True
+    assert res.context_requirements.include_notes is False
+    assert res.context_requirements.topic_keywords == ["project"]
+
+
+def test_classify_schema_sdk_compatibility() -> None:
+    from google.genai._transformers import t_schema
+    from ori_intelligence.gemini import CLASSIFY_SCHEMA
+
+    # Must convert cleanly via google.genai._transformers without KeyError or ValidationError
+    converted = t_schema(None, CLASSIFY_SCHEMA)
+    assert converted is not None
