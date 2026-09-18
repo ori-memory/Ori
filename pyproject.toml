@@ -45,3 +45,7 @@ python_version = "3.12"
 strict = true
 packages = ["ori_intelligence", "ori_api"]
 mypy_path = ["packages/intelligence/src", "apps/api/src"]
+
+[[tool.mypy.overrides]]
+module = "google.*"
+ignore_missing_imports = true

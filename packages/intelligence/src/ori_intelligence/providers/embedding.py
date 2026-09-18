@@ -3,8 +3,8 @@ import random
 from typing import Any, Protocol, runtime_checkable
 
 try:
-    from google import genai  # type: ignore[import-untyped]
-    from google.genai import types  # type: ignore[import-untyped]
+    from google import genai
+    from google.genai import types
 
     HAS_GENAI = True
 except ImportError:

@@ -2,8 +2,8 @@ import io
 import os
 from typing import Protocol
 
-from google import genai  # type: ignore[import-untyped]
-from google.genai import types  # type: ignore[import-untyped]
+from google import genai
+from google.genai import types
 from pypdf import PdfReader
 
 
@@ -53,39 +53,58 @@ class GeminiDocumentExtractor:
     def extract(self, filename: str, content: bytes) -> str:
         mime_type = "application/pdf" if filename.lower().endswith(".pdf") else "text/plain"
 
-        response = self.client.models.generate_content(
-            model="gemini-2.5-flash",
-            contents=[
-                types.Part.from_bytes(
-                    data=content,
-                    mime_type=mime_type,
-                ),
-                (
-                    "You are a document transcription assistant. Extract all textual content from "
-                    "the attached document, including tables, diagrams, charts, schemas, and "
-                    "handwritten text. Convert all visual layouts and structural elements into "
-                    "clear Markdown/text. Do not summarize—provide a complete, "
-                    "faithful transcription."
-                ),
-            ],
-        )
-        return response.text or ""
+        primary_model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+        fallback_model = os.environ.get("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite")
+        models_to_try = [primary_model]
+        if fallback_model and fallback_model != primary_model:
+            models_to_try.append(fallback_model)
+
+        for model_name in models_to_try:
+            try:
+                response = self.client.models.generate_content(
+                    model=model_name,
+                    contents=[
+                        types.Part.from_bytes(
+                            data=content,
+                            mime_type=mime_type,
+                        ),
+                        (
+                            "You are a document transcription assistant. "
+                            "Extract all textual content from the attached document, "
+                            "including tables, diagrams, charts, schemas, and handwritten text. "
+                            "Convert all visual layouts and structural elements into clear "
+                            "Markdown/text. Do not summarize—provide a complete, "
+                            "faithful transcription."
+                        ),
+                    ],
+                )
+                if response.text:
+                    return str(response.text)
+            except Exception:
+                # Try fallback model or local extractor
+                continue
+
+        if filename.lower().endswith(".pdf"):
+            return PDFExtractor().extract(filename, content)
+        return TextExtractor().extract(filename, content)
 
 
 def get_extractor(filename: str, api_key: str | None = None) -> DocumentExtractor:
     """Factory to get the appropriate extractor based on environment and file type."""
     ext = os.path.splitext(filename.lower())[1]
 
-    # If Gemini API Key is available, use Gemini for high-fidelity extraction
+    # Plain text and markdown files do not need LLM calls
+    if ext in {".txt", ".md"}:
+        return TextExtractor()
+
+    # For PDFs, if Gemini API Key is available, use Gemini with fallback
     has_gemini = api_key or os.environ.get("GEMINI_API_KEY")
-    if has_gemini:
+    if has_gemini and ext == ".pdf":
         try:
             return GeminiDocumentExtractor(api_key=api_key)
         except Exception:
-            # Fallback to local extractors if Gemini client setup fails
             pass
 
-    # Fallback/Default local extractors
     if ext == ".pdf":
         return PDFExtractor()
     return TextExtractor()

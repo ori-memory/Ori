@@ -1,4 +1,5 @@
 import logging
+from pathlib import Path
 from uuid import UUID, uuid4
 
 from fastapi import BackgroundTasks
@@ -24,8 +25,9 @@ def initiate_document_upload(session: Session, subject: str, filename: str) -> t
     """Pre-registers the document and returns a secure upload URL."""
     user = _user_for_subject(session, subject)
 
-    # Generate a unique blob key for Azure/local storage
-    blob_key = f"{uuid4()}_{filename}"
+    ext = Path(filename).suffix[:10].lower()
+    # Generate a clean, unique blob key that safely fits within checksum VARCHAR(64)
+    blob_key = f"{uuid4()}{ext}"
 
     storage = get_storage_adapter()
     upload_url = storage.generate_upload_url(blob_key)

@@ -8,6 +8,7 @@ from ori_intelligence.models import (
     CreateNoteCommand,
     CreateReminderCommand,
     CreateTaskCommand,
+    CreateTasksCommand,
 )
 from sqlalchemy.orm import Session
 
@@ -91,6 +92,42 @@ def execute_command(
             task = create_task(session=session, subject=subject, request=task_req)
             due_suffix = f" due {task.due_at.strftime('%b %d, %Y')}" if task.due_at else ""
             return True, f"Done — I created the task '{task.title}'{due_suffix}."
+
+        elif isinstance(command, CreateTasksCommand):
+            from ori_api.repositories.goal import list_goals
+            from ori_api.services.conversation import _user_for_subject
+
+            user = _user_for_subject(session, subject)
+            matched_goal = None
+            if command.goal_title:
+                active_goals = list_goals(session=session, user_id=user.id, status="active")
+                normalized_target = command.goal_title.strip().lower()
+                for g in active_goals:
+                    if normalized_target in g.title.lower() or g.title.lower() in normalized_target:
+                        matched_goal = g
+                        break
+
+            created_tasks = []
+            for t in command.tasks:
+                due_at_dt = _parse_datetime(t.due_at, user_timezone)
+                task_req = TaskCreateRequest(
+                    title=t.title,
+                    description=t.description,
+                    priority=t.priority,
+                    due_at=due_at_dt,
+                    goal_id=matched_goal.id if matched_goal else None,
+                )
+                task = create_task(session=session, subject=subject, request=task_req)
+                created_tasks.append(task)
+
+            goal_suffix = f" for your goal '{matched_goal.title}'" if matched_goal else ""
+            task_list_str = "\n".join(
+                f"{idx}. {t.title}" for idx, t in enumerate(created_tasks, 1)
+            )
+            return (
+                True,
+                f"Done — I created {len(created_tasks)} tasks{goal_suffix}:\n{task_list_str}",
+            )
 
         elif isinstance(command, CreateNoteCommand):
             note_req = NoteCreateRequest(

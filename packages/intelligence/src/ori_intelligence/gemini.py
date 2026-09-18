@@ -5,8 +5,8 @@ from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from uuid import UUID
 
-from google import genai  # type: ignore[import-untyped]
-from google.genai import types  # type: ignore[import-untyped]
+from google import genai
+from google.genai import types
 
 from ori_intelligence.context import ContextPort
 from ori_intelligence.models import (
@@ -78,8 +78,8 @@ def _parse_retry_delay(err_str: str) -> float:
         r"(?:retryDelay['\"]?:\s*['\"]?|retry in\s+)(\d+(?:\.\d+)?)", err_str, re.IGNORECASE
     )
     if match:
-        return float(match.group(1)) + 2.0
-    return 20.0
+        return min(float(match.group(1)) + 1.0, 10.0)
+    return 3.0
 
 
 CLASSIFY_SCHEMA: dict[str, object] = {
@@ -95,7 +95,13 @@ CLASSIFY_SCHEMA: dict[str, object] = {
             "properties": {
                 "action": {
                     "type": "string",
-                    "enum": ["create_goal", "create_task", "create_note", "create_reminder"],
+                    "enum": [
+                        "create_goal",
+                        "create_task",
+                        "create_tasks",
+                        "create_note",
+                        "create_reminder",
+                    ],
                 },
                 "title": {"type": "string"},
                 "description": {"type": "string"},
@@ -104,8 +110,22 @@ CLASSIFY_SCHEMA: dict[str, object] = {
                 "due_at": {"type": "string"},
                 "content": {"type": "string"},
                 "remind_at": {"type": "string"},
+                "goal_title": {"type": "string"},
+                "tasks": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "title": {"type": "string"},
+                            "description": {"type": "string"},
+                            "priority": {"type": "string", "enum": ["low", "medium", "high"]},
+                            "due_at": {"type": "string"},
+                        },
+                        "required": ["title"],
+                    },
+                },
             },
-            "required": ["action", "title"],
+            "required": ["action"],
         },
         "context_requirements": {
             "type": "object",
@@ -134,10 +154,13 @@ class GeminiRAGAssistantEngine:
         api_key: str | None = None,
         retrieval_port: RetrievalPort | None = None,
         context_port: ContextPort | None = None,
+        model_name: str | None = None,
     ):
         self.api_key = api_key or os.environ.get("GEMINI_API_KEY")
         if not self.api_key:
             raise ValueError("GEMINI_API_KEY must be set for GeminiRAGAssistantEngine.")
+        self.model_name = model_name or os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+        self.fallback_model = os.environ.get("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite")
         self.client = genai.Client(api_key=self.api_key)
         self.retrieval_port = retrieval_port
         self.context_port = context_port
@@ -152,17 +175,22 @@ class GeminiRAGAssistantEngine:
                 "You are ORI, a personal productivity assistant.\n"
                 f"Authoritative current time: {now_utc}. User timezone: {user_tz}.\n"
                 "Analyze the user message and determine their intent and context requirements:\n"
-                "1. 'command': The user wants to CREATE a goal, task, note, or reminder.\n"
+                "1. 'command': The user wants to CREATE goal(s), task(s), note, or reminder.\n"
                 "   - 'create_goal': title, description (optional), priority ('low', 'medium', "
                 "'high'), deadline (ISO 8601 string if mentioned).\n"
-                "   - 'create_task': title, description (optional), priority ('low', 'medium', "
-                "'high'), due_at (ISO 8601 string if mentioned).\n"
+                "   - 'create_task': for a SINGLE task with title, description (optional), "
+                "priority ('low', 'medium', 'high'), due_at (ISO 8601 string if mentioned).\n"
+                "   - 'create_tasks': when the user wants to create or generate MULTIPLE tasks, "
+                "or break down a goal into tasks (e.g. 'create 10 tasks to learn ML', "
+                "'help me create tasks for this goal', or 'add tasks: ...').\n"
+                "     Populate 'tasks' (array of {title, description?, priority?, due_at?}).\n"
+                "     Populate 'goal_title' if associated with a goal (from message or context).\n"
                 "   - 'create_note': title, content.\n"
                 "   - 'create_reminder': title, description (optional), "
                 "remind_at (ISO 8601 string calculated relative to authoritative time/tz).\n"
                 "   For commands, set all context_requirements flags to false.\n"
-                "2. 'clarification_needed': The user clearly wants to create a goal, task, note, "
-                "or reminder, but mandatory information is missing (e.g. reminder without a time, "
+                "2. 'clarification_needed': The user clearly wants to create an entity, "
+                "but mandatory information is missing (e.g. reminder without a time, "
                 "or task without a title). Provide a polite clarification_prompt. "
                 "Set all context_requirements flags to false.\n"
                 "3. 'query': The user is asking about their personal state "
@@ -177,8 +205,8 @@ class GeminiRAGAssistantEngine:
                 "4. 'rag_question': The user is asking about uploaded files, documents, "
                 "or technical concepts and factual topics (e.g. database concepts).\n"
                 "   Set context_requirements.include_documents to true.\n"
-                "5. 'conversation': General greeting, chit-chat, or general questions "
-                "not about personal state or documents.\n"
+                "5. 'conversation': General greeting, chit-chat, or questions "
+                "not creating entities or asking for personal state.\n"
                 "   Set all context_requirements flags to false."
             )
 
@@ -189,30 +217,51 @@ class GeminiRAGAssistantEngine:
                 temperature=0.0,
             )
 
-            intent_result: IntentClassificationResult | None = None
-            for attempt in range(4):
-                try:
-                    classify_resp = await self.client.aio.models.generate_content(
-                        model="gemini-2.5-flash",
-                        contents=[
-                            types.Content(
-                                role="user", parts=[types.Part.from_text(text=request.message)]
-                            )
-                        ],
-                        config=classify_config,
-                    )
-                    if classify_resp.text:
-                        intent_result = IntentClassificationResult.model_validate_json(
-                            classify_resp.text
+            classify_contents: list[types.Content] = []
+            if request.recent_context:
+                for msg in request.recent_context[-6:]:
+                    classify_contents.append(
+                        types.Content(
+                            role="user" if msg.role == "user" else "model",
+                            parts=[types.Part.from_text(text=msg.content)],
                         )
-                    break
-                except Exception as exc:
-                    err_str = str(exc)
-                    if ("429" in err_str or "RESOURCE_EXHAUSTED" in err_str) and attempt < 3:
-                        delay = _parse_retry_delay(err_str)
-                        await asyncio.sleep(delay)
-                        continue
-                    intent_result = None
+                    )
+            classify_contents.append(
+                types.Content(
+                    role="user", parts=[types.Part.from_text(text=request.message)]
+                )
+            )
+
+            intent_result: IntentClassificationResult | None = None
+            models_to_try = [self.model_name]
+            if self.fallback_model and self.fallback_model != self.model_name:
+                models_to_try.append(self.fallback_model)
+
+            active_model = self.model_name
+            for model_cand in models_to_try:
+                for attempt in range(3):
+                    try:
+                        classify_resp = await self.client.aio.models.generate_content(
+                            model=model_cand,
+                            contents=classify_contents,
+                            config=classify_config,
+                        )
+                        if classify_resp.text:
+                            intent_result = IntentClassificationResult.model_validate_json(
+                                classify_resp.text
+                            )
+                        active_model = model_cand
+                        break
+                    except Exception as exc:
+                        err_str = str(exc)
+                        if ("503" in err_str or "UNAVAILABLE" in err_str) and attempt < 2:
+                            await asyncio.sleep(2.0)
+                            continue
+                        if "429" in err_str or "RESOURCE_EXHAUSTED" in err_str:
+                            break
+                        intent_result = None
+                        break
+                if intent_result is not None:
                     break
 
             # Handle clarification_needed
@@ -224,7 +273,7 @@ class GeminiRAGAssistantEngine:
                 yield EngineCompletedEvent(
                     result=EngineResult(
                         answer=clarification,
-                        model="gemini-2.5-flash",
+                        model=active_model,
                         prompt_version="clarify-v1",
                     )
                 )
@@ -241,7 +290,7 @@ class GeminiRAGAssistantEngine:
                     result=EngineResult(
                         answer=placeholder,
                         command=intent_result.command,
-                        model="gemini-2.5-flash",
+                        model=active_model,
                         prompt_version="command-v1",
                     )
                 )
@@ -381,6 +430,20 @@ class GeminiRAGAssistantEngine:
             )
             has_docs = bool(document_items)
 
+            action_boundary_guard = (
+                "\n\nCRITICAL ACTION & DATABASE RULES:\n"
+                "- You are generating a conversational response and CANNOT create, update, "
+                "or delete items in the database.\n"
+                "- NEVER claim, suggest, or hallucinate that you have created, added, "
+                "scheduled, or saved any tasks, goals, notes, or reminders (e.g. NEVER say "
+                "'I have created these 10 tasks' or 'I added them to your goal').\n"
+                "- NEVER ask 'Would you like me to add these?' or suggest that a conversational "
+                "reply like 'yes' will automatically create them.\n"
+                "- If you recommend or outline tasks/steps, present them strictly as "
+                "suggestions. Inform the user that they can create them individually via commands "
+                "(e.g. 'Add task: <title>') or in the Tasks tab."
+            )
+
             if has_docs:
                 system_instruction = (
                     "You are ORI, a helpful personal productivity and knowledge assistant.\n"
@@ -394,6 +457,7 @@ class GeminiRAGAssistantEngine:
                     "state that clearly. If any context source is marked as unavailable in the "
                     "notices, mention that you could not retrieve that data. "
                     "Do not fabricate citations or state."
+                    f"{action_boundary_guard}"
                 )
                 temperature = 0.0
             elif has_personal_context:
@@ -404,6 +468,7 @@ class GeminiRAGAssistantEngine:
                     "Refer to entities naturally without fabricating citations. If any context "
                     "source is noted as unavailable, inform the user rather than claiming "
                     "they have no items."
+                    f"{action_boundary_guard}"
                 )
                 temperature = 0.2
             else:
@@ -411,6 +476,7 @@ class GeminiRAGAssistantEngine:
                     "You are ORI, a helpful personal productivity and knowledge assistant.\n"
                     "Answer the user's question directly and conversationally from your general "
                     "knowledge."
+                    f"{action_boundary_guard}"
                 )
                 temperature = 0.7
 
@@ -423,29 +489,54 @@ class GeminiRAGAssistantEngine:
             input_tokens = 0
             output_tokens = 0
 
-            for attempt in range(4):
-                try:
-                    accumulated_text = ""
-                    response_stream = await self.client.aio.models.generate_content_stream(
-                        model="gemini-2.5-flash",
-                        contents=contents,
-                        config=config,
-                    )
-                    async for chunk in response_stream:
-                        if chunk.text:
-                            accumulated_text += chunk.text
-                            yield EngineDeltaEvent(text=chunk.text)
-                        if chunk.usage_metadata:
-                            input_tokens = chunk.usage_metadata.prompt_token_count
-                            output_tokens = chunk.usage_metadata.candidates_token_count
+            gen_models_to_try = [active_model]
+            if self.fallback_model and self.fallback_model not in gen_models_to_try:
+                gen_models_to_try.append(self.fallback_model)
+
+            generation_succeeded = False
+            for model_cand in gen_models_to_try:
+                for attempt in range(3):
+                    try:
+                        streamed_any = False
+                        accumulated_text = ""
+                        response_stream = await self.client.aio.models.generate_content_stream(
+                            model=model_cand,
+                            contents=contents,
+                            config=config,
+                        )
+                        async for chunk in response_stream:
+                            if chunk.text:
+                                streamed_any = True
+                                accumulated_text += chunk.text
+                                yield EngineDeltaEvent(text=chunk.text)
+                            if chunk.usage_metadata:
+                                input_tokens = chunk.usage_metadata.prompt_token_count
+                                output_tokens = chunk.usage_metadata.candidates_token_count
+                        generation_succeeded = True
+                        active_model = model_cand
+                        break
+                    except Exception as exc:
+                        err_str = str(exc)
+                        if streamed_any:
+                            raise
+                        if ("503" in err_str or "UNAVAILABLE" in err_str) and attempt < 2:
+                            await asyncio.sleep(2.0)
+                            continue
+                        if "429" in err_str or "RESOURCE_EXHAUSTED" in err_str:
+                            if "perday" not in err_str.lower() and attempt < 2:
+                                delay = _parse_retry_delay(err_str)
+                                await asyncio.sleep(delay)
+                                continue
+                            break
+                        if attempt < 2 and ("500" in err_str or "INTERNAL" in err_str):
+                            await asyncio.sleep(1.0)
+                            continue
+                        break
+                if generation_succeeded:
                     break
-                except Exception as exc:
-                    err_str = str(exc)
-                    if ("429" in err_str or "RESOURCE_EXHAUSTED" in err_str) and attempt < 3:
-                        delay = _parse_retry_delay(err_str)
-                        await asyncio.sleep(delay)
-                        continue
-                    raise
+
+            if not generation_succeeded:
+                raise RuntimeError(f"All model generation attempts failed ({gen_models_to_try})")
 
             # 5. Clean up text and parse citations (exclusively from document items)
             clean_answer, citations = parse_citations(accumulated_text, document_items)
@@ -457,7 +548,7 @@ class GeminiRAGAssistantEngine:
                 result=EngineResult(
                     answer=clean_answer,
                     citations=citations,
-                    model="gemini-2.5-flash",
+                    model=active_model,
                     prompt_version=prompt_version,
                     usage={"input_tokens": input_tokens, "output_tokens": output_tokens},
                     latency_ms=0,

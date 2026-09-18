@@ -1,5 +1,55 @@
 {
   "$defs": {
+    "BatchTaskItem": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "due_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Due At"
+        },
+        "priority": {
+          "default": "medium",
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "title": "Priority",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "title": "BatchTaskItem",
+      "type": "object"
+    },
     "Citation": {
       "additionalProperties": false,
       "properties": {
@@ -244,6 +294,43 @@
       "title": "CreateTaskCommand",
       "type": "object"
     },
+    "CreateTasksCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "const": "create_tasks",
+          "default": "create_tasks",
+          "title": "Action",
+          "type": "string"
+        },
+        "goal_title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Goal Title"
+        },
+        "tasks": {
+          "items": {
+            "$ref": "#/$defs/BatchTaskItem"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "title": "Tasks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "tasks"
+      ],
+      "title": "CreateTasksCommand",
+      "type": "object"
+    },
     "EngineCompletedEvent": {
       "additionalProperties": false,
       "properties": {
@@ -355,7 +442,8 @@
                   "create_goal": "#/$defs/CreateGoalCommand",
                   "create_note": "#/$defs/CreateNoteCommand",
                   "create_reminder": "#/$defs/CreateReminderCommand",
-                  "create_task": "#/$defs/CreateTaskCommand"
+                  "create_task": "#/$defs/CreateTaskCommand",
+                  "create_tasks": "#/$defs/CreateTasksCommand"
                 },
                 "propertyName": "action"
               },
@@ -365,6 +453,9 @@
                 },
                 {
                   "$ref": "#/$defs/CreateTaskCommand"
+                },
+                {
+                  "$ref": "#/$defs/CreateTasksCommand"
                 },
                 {
                   "$ref": "#/$defs/CreateNoteCommand"

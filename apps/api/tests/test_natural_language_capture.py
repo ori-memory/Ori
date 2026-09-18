@@ -224,3 +224,67 @@ def test_at_most_one_entity_created_on_duplicate_turn_retry(client: TestClient) 
             ).all()
         )
         assert len(matching_tasks) == 1
+
+
+def test_natural_language_create_tasks_without_goal(client: TestClient) -> None:
+    subject = f"user-{uuid4()}"
+    conv_id = create_conversation(client, subject)
+
+    turn_res = client.post(
+        f"/v1/conversations/{conv_id}/turns",
+        headers={**headers(subject), "Idempotency-Key": str(uuid4())},
+        json={"content": "__cmd_tasks:|Task Alpha,Task Beta,Task Gamma"},
+    )
+    assert turn_res.status_code == 202
+
+    with SessionLocal() as session:
+        user = _user_for_subject(session, subject)
+        tasks = list(
+            session.scalars(
+                select(Task).where(Task.user_id == user.id).order_by(Task.created_at.asc())
+            ).all()
+        )
+        assert len(tasks) == 3
+        assert [t.title for t in tasks] == ["Task Alpha", "Task Beta", "Task Gamma"]
+        assert all(t.goal_id is None for t in tasks)
+
+
+def test_natural_language_create_tasks_linked_to_goal(client: TestClient) -> None:
+    subject = f"user-{uuid4()}"
+    conv_id = create_conversation(client, subject)
+
+    # First, create a goal
+    goal_res = client.post(
+        f"/v1/conversations/{conv_id}/turns",
+        headers={**headers(subject), "Idempotency-Key": str(uuid4())},
+        json={"content": "__cmd_goal:Learn Machine Learning||high|"},
+    )
+    assert goal_res.status_code == 202
+
+    with SessionLocal() as session:
+        user = _user_for_subject(session, subject)
+        goal = session.scalar(
+            select(Goal).where(Goal.user_id == user.id, Goal.title == "Learn Machine Learning")
+        )
+        assert goal is not None
+
+    # Now create batch tasks referencing the goal
+    tasks_res = client.post(
+        f"/v1/conversations/{conv_id}/turns",
+        headers={**headers(subject), "Idempotency-Key": str(uuid4())},
+        json={"content": "__cmd_tasks:machine learning|Python basics,Math for ML,Model training"},
+    )
+    assert tasks_res.status_code == 202
+
+    with SessionLocal() as session:
+        user = _user_for_subject(session, subject)
+        tasks = list(
+            session.scalars(
+                select(Task)
+                .where(Task.user_id == user.id, Task.goal_id == goal.id)
+                .order_by(Task.created_at.asc())
+            ).all()
+        )
+        assert len(tasks) == 3
+        assert [t.title for t in tasks] == ["Python basics", "Math for ML", "Model training"]
+        assert all(t.goal_id == goal.id for t in tasks)

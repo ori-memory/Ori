@@ -60,6 +60,22 @@ async def test_fake_engine_handles_note_command() -> None:
 
 
 @pytest.mark.asyncio
+async def test_fake_engine_handles_tasks_batch_command() -> None:
+    engine = DeterministicAssistantEngine()
+    req = request_for("__cmd_tasks:learn machine learning|Task 1,Task 2,Task 3")
+    events = [event async for event in engine.run_turn(req)]
+    completed = events[-1]
+    assert isinstance(completed, EngineCompletedEvent)
+    assert completed.result.command is not None
+    assert completed.result.command.action == "create_tasks"
+    assert completed.result.command.goal_title == "learn machine learning"
+    assert len(completed.result.command.tasks) == 3
+    assert completed.result.command.tasks[0].title == "Task 1"
+    assert completed.result.command.tasks[1].title == "Task 2"
+    assert completed.result.command.tasks[2].title == "Task 3"
+
+
+@pytest.mark.asyncio
 async def test_fake_engine_handles_reminder_command() -> None:
     engine = DeterministicAssistantEngine()
     req = request_for("__cmd_reminder:Call dentist|2026-11-01T15:00:00Z")
@@ -126,6 +142,32 @@ def test_intent_classification_result_validation() -> None:
                 },
             }
         )
+
+
+def test_create_tasks_command_validation() -> None:
+    from ori_intelligence.models import CreateTasksCommand
+
+    cmd = IntentClassificationResult.model_validate(
+        {
+            "intent": "command",
+            "command": {
+                "action": "create_tasks",
+                "goal_title": "Learn ML",
+                "tasks": [
+                    {"title": "Task 1", "priority": "high"},
+                    {"title": "Task 2"},
+                ],
+            },
+        }
+    )
+    assert cmd.intent == "command"
+    assert isinstance(cmd.command, CreateTasksCommand)
+    assert cmd.command.goal_title == "Learn ML"
+    assert len(cmd.command.tasks) == 2
+    assert cmd.command.tasks[0].title == "Task 1"
+    assert cmd.command.tasks[0].priority == "high"
+    assert cmd.command.tasks[1].title == "Task 2"
+    assert cmd.command.tasks[1].priority == "medium"
 
 
 def test_context_requirements_validation() -> None:

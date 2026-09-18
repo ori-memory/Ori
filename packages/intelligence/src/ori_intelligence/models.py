@@ -33,6 +33,19 @@ class CreateTaskCommand(ContractModel):
     due_at: str | None = None
 
 
+class BatchTaskItem(ContractModel):
+    title: str = Field(min_length=1, max_length=200)
+    description: str | None = None
+    priority: Literal["low", "medium", "high"] = "medium"
+    due_at: str | None = None
+
+
+class CreateTasksCommand(ContractModel):
+    action: Literal["create_tasks"] = "create_tasks"
+    goal_title: str | None = None
+    tasks: list[BatchTaskItem] = Field(min_length=1, max_length=50)
+
+
 class CreateNoteCommand(ContractModel):
     action: Literal["create_note"] = "create_note"
     title: str = Field(min_length=1, max_length=200)
@@ -47,7 +60,11 @@ class CreateReminderCommand(ContractModel):
 
 
 CommandPayload = Annotated[
-    CreateGoalCommand | CreateTaskCommand | CreateNoteCommand | CreateReminderCommand,
+    CreateGoalCommand
+    | CreateTaskCommand
+    | CreateTasksCommand
+    | CreateNoteCommand
+    | CreateReminderCommand,
     Field(discriminator="action"),
 ]
 

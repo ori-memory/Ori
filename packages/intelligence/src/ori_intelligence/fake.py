@@ -3,11 +3,13 @@
 from collections.abc import AsyncIterator
 
 from ori_intelligence.models import (
+    BatchTaskItem,
     CommandPayload,
     CreateGoalCommand,
     CreateNoteCommand,
     CreateReminderCommand,
     CreateTaskCommand,
+    CreateTasksCommand,
     EngineCompletedEvent,
     EngineDeltaEvent,
     EngineEvent,
@@ -52,6 +54,15 @@ class DeterministicAssistantEngine:
                 description=desc,
                 priority=prio,  # type: ignore[arg-type]
                 due_at=due,
+            )
+        elif message.startswith("__cmd_tasks:"):
+            parts = message.removeprefix("__cmd_tasks:").split("|")
+            goal_title = parts[0] if parts[0] else None
+            task_titles = parts[1].split(",") if len(parts) > 1 else []
+            command = CreateTasksCommand(
+                action="create_tasks",
+                goal_title=goal_title,
+                tasks=[BatchTaskItem(title=t.strip()) for t in task_titles if t.strip()],
             )
         elif message.startswith("__cmd_goal:"):
             parts = message.removeprefix("__cmd_goal:").split("|")
