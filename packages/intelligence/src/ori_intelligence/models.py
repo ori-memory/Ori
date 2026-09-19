@@ -56,7 +56,7 @@ class CreateReminderCommand(ContractModel):
     action: Literal["create_reminder"] = "create_reminder"
     title: str = Field(min_length=1, max_length=200)
     description: str | None = None
-    remind_at: str
+    remind_at: str | None = None
 
 
 CommandPayload = Annotated[

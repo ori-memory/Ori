@@ -46,9 +46,20 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const body: unknown = await response.json();
   if (!response.ok) {
     const error = body as ErrorEnvelope;
+    let message = error?.error?.message ?? "An error occurred";
+    const details = error?.error?.details as
+      | { errors?: Array<{ msg?: string; message?: string }> }
+      | undefined;
+    if (details?.errors && Array.isArray(details.errors) && details.errors.length > 0) {
+      const firstError = details.errors[0];
+      const specificMsg = firstError.msg || firstError.message;
+      if (specificMsg) {
+        message = specificMsg.replace(/^Value error,\s*/i, "");
+      }
+    }
     throw new ApiFailure(
-      error.error.message,
-      error.error.code,
+      message,
+      error?.error?.code ?? "unknown_error",
       response.status,
     );
   }

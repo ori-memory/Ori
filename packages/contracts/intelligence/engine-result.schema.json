@@ -221,8 +221,16 @@
           "title": "Description"
         },
         "remind_at": {
-          "title": "Remind At",
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Remind At"
         },
         "title": {
           "maxLength": 200,
@@ -232,8 +240,7 @@
         }
       },
       "required": [
-        "title",
-        "remind_at"
+        "title"
       ],
       "title": "CreateReminderCommand",
       "type": "object"

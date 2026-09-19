@@ -103,13 +103,25 @@ CLASSIFY_SCHEMA: dict[str, object] = {
                         "create_reminder",
                     ],
                 },
-                "title": {"type": "string"},
+                "title": {
+                    "type": "string",
+                    "description": (
+                        "Clean, short title of the item. "
+                        "Do not include internal reasoning or time phrases."
+                    ),
+                },
                 "description": {"type": "string"},
                 "priority": {"type": "string", "enum": ["low", "medium", "high"]},
                 "deadline": {"type": "string"},
                 "due_at": {"type": "string"},
                 "content": {"type": "string"},
-                "remind_at": {"type": "string"},
+                "remind_at": {
+                    "type": "string",
+                    "description": (
+                        "ISO 8601 timestamp string (e.g. 2026-09-20T17:00:00+05:30) "
+                        "calculated relative to authoritative time and user timezone."
+                    ),
+                },
                 "goal_title": {"type": "string"},
                 "tasks": {
                     "type": "array",
@@ -125,7 +137,7 @@ CLASSIFY_SCHEMA: dict[str, object] = {
                     },
                 },
             },
-            "required": ["action"],
+            "required": ["action", "title"],
         },
         "context_requirements": {
             "type": "object",
@@ -186,12 +198,16 @@ class GeminiRAGAssistantEngine:
                 "     Populate 'tasks' (array of {title, description?, priority?, due_at?}).\n"
                 "     Populate 'goal_title' if associated with a goal (from message or context).\n"
                 "   - 'create_note': title, content.\n"
-                "   - 'create_reminder': title, description (optional), "
-                "remind_at (ISO 8601 string calculated relative to authoritative time/tz).\n"
+                "   - 'create_reminder': for reminders. Always extract:\n"
+                "       * 'title': short title of what to be reminded about (e.g. 'Call John' or "
+                "'Drink water'). Never put datetime phrases or reasoning in the title.\n"
+                "       * 'remind_at': exact future ISO 8601 string "
+                "(e.g. '2026-09-20T17:00:00+05:30' or '2026-09-19T12:00:00Z') computed "
+                "relative to authoritative current time and user timezone.\n"
                 "   For commands, set all context_requirements flags to false.\n"
-                "2. 'clarification_needed': The user clearly wants to create an entity, "
-                "but mandatory information is missing (e.g. reminder without a time, "
-                "or task without a title). Provide a polite clarification_prompt. "
+                "2. 'clarification_needed': The user wants to create a reminder or task, but NO "
+                "time/date is specified at all (e.g. 'remind me to call John' with no time).\n"
+                "   Set clarification_prompt='When would you like me to set this reminder for?'. "
                 "Set all context_requirements flags to false.\n"
                 "3. 'query': The user is asking about their personal state "
                 "(goals, tasks, reminders, notes).\n"

@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatWorkspace } from "@/components/chat-workspace";
 
@@ -10,13 +10,26 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 describe("ChatWorkspace", () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
 
   it("creates the first conversation and renders a usable empty state", async () => {
-    vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(jsonResponse([]))
-      .mockResolvedValueOnce(
-        jsonResponse(
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      if (url.endsWith("/v1/documents")) {
+        return jsonResponse([]);
+      }
+      if (url.includes("/v1/reminders")) {
+        return jsonResponse([]);
+      }
+      if (url.endsWith("/v1/conversations") && method === "GET") {
+        return jsonResponse([]);
+      }
+      if (url.endsWith("/v1/conversations") && method === "POST") {
+        return jsonResponse(
           {
             id: "00000000-0000-4000-8000-000000000001",
             title: "New conversation",
@@ -24,17 +37,19 @@ describe("ChatWorkspace", () => {
             updated_at: "2026-08-02T00:00:00Z",
           },
           201,
-        ),
-      )
-      .mockResolvedValueOnce(
-        jsonResponse({
+        );
+      }
+      if (url.includes("/v1/conversations/00000000-0000-4000-8000-000000000001")) {
+        return jsonResponse({
           id: "00000000-0000-4000-8000-000000000001",
           title: "New conversation",
           created_at: "2026-08-02T00:00:00Z",
           updated_at: "2026-08-02T00:00:00Z",
           messages: [],
-        }),
-      );
+        });
+      }
+      return jsonResponse({}, 404);
+    });
 
     render(<ChatWorkspace />);
 
@@ -45,6 +60,64 @@ describe("ChatWorkspace", () => {
     ).toBeVisible();
     expect(screen.getByLabelText("Message ORI")).toBeEnabled();
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  });
+
+  it("displays due reminder badge and alert banner when triggered reminders exist", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/v1/documents")) return jsonResponse([]);
+      if (url.includes("/v1/reminders")) {
+        return jsonResponse([
+          {
+            id: "00000000-0000-4000-8000-000000000099",
+            title: "Doctor appointment",
+            status: "triggered",
+            remind_at: "2026-09-19T10:00:00Z",
+            triggered_at: "2026-09-19T10:00:00Z",
+            dismissed_at: null,
+            created_at: "2026-09-19T09:00:00Z",
+            updated_at: "2026-09-19T10:00:00Z",
+          },
+        ]);
+      }
+      if (url.endsWith("/v1/conversations")) {
+        return jsonResponse([
+          {
+            id: "00000000-0000-4000-8000-000000000001",
+            title: "Test conversation",
+            created_at: "2026-08-02T00:00:00Z",
+            updated_at: "2026-08-02T00:00:00Z",
+          },
+        ]);
+      }
+      if (url.includes("/v1/conversations/00000000-0000-4000-8000-000000000001")) {
+        return jsonResponse({
+          id: "00000000-0000-4000-8000-000000000001",
+          title: "Test conversation",
+          created_at: "2026-08-02T00:00:00Z",
+          updated_at: "2026-08-02T00:00:00Z",
+          messages: [],
+        });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    render(<ChatWorkspace />);
+
+    // 1. Verify nav tab has badge
+    const badge = await screen.findByTestId("nav-reminders-due-badge");
+    expect(badge).toHaveTextContent("1");
+
+    // 2. Verify banner is rendered
+    const banner = await screen.findByTestId("reminder-due-banner");
+    expect(banner).toBeVisible();
+    expect(banner).toHaveTextContent("Doctor appointment");
+
+    // 3. Click View Reminders button and verify tab switches
+    const viewBtn = screen.getByTestId("view-due-reminder-btn");
+    fireEvent.click(viewBtn);
+
+    expect(screen.getByTestId("nav-tab-reminders")).toHaveAttribute("aria-selected", "true");
   });
 
   it("renders citation badge and fetches actual chunk text instead of slicing assistant content", async () => {

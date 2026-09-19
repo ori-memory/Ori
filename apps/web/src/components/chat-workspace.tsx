@@ -22,8 +22,11 @@ import {
   deleteDocument,
   uploadFileToStorage,
   getDocumentChunk,
+  listReminders,
+  updateReminder,
   type DocumentSummary,
   type CitationResponse,
+  type ReminderResponse,
 } from "@/lib/api";
 import { initialStreamState, streamReducer } from "@/lib/chat-state";
 import { GoalsWorkspace } from "./goals-workspace";
@@ -68,6 +71,59 @@ export function ChatWorkspace() {
   // Document management states
   const [documents, setDocuments] = useState<DocumentSummary[]>([]);
   const [uploading, setUploading] = useState(false);
+
+  // Due reminders notification state
+  const [dueReminders, setDueReminders] = useState<ReminderResponse[]>([]);
+  const notifiedReminderIds = useRef(new Set<string>());
+
+  const refreshDueReminders = useCallback(async () => {
+    try {
+      const data = await listReminders("triggered");
+      setDueReminders(data);
+      if (
+        typeof window !== "undefined" &&
+        "Notification" in window &&
+        Notification.permission === "granted"
+      ) {
+        for (const r of data) {
+          if (!notifiedReminderIds.current.has(r.id)) {
+            notifiedReminderIds.current.add(r.id);
+            try {
+              new Notification("ORI Reminder", { body: r.title });
+            } catch {
+              // Ignore notification errors
+            }
+          }
+        }
+      }
+    } catch {
+      // Ignore polling errors
+    }
+  }, []);
+
+  useEffect(() => {
+    if (
+      typeof window !== "undefined" &&
+      "Notification" in window &&
+      Notification.permission === "default"
+    ) {
+      void Notification.requestPermission();
+    }
+    void refreshDueReminders();
+    const interval = setInterval(() => {
+      void refreshDueReminders();
+    }, 15000);
+    return () => clearInterval(interval);
+  }, [refreshDueReminders]);
+
+  const handleDismissBannerReminder = async (reminderId: string) => {
+    try {
+      await updateReminder(reminderId, { status: "dismissed" });
+      setDueReminders((prev) => prev.filter((r) => r.id !== reminderId));
+    } catch {
+      setDueReminders((prev) => prev.filter((r) => r.id !== reminderId));
+    }
+  };
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   // Active citation details modal state
@@ -405,10 +461,90 @@ export function ChatWorkspace() {
             aria-selected={activeTab === "reminders"}
             className={`nav-tab ${activeTab === "reminders" ? "active" : ""}`}
             onClick={() => setActiveTab("reminders")}
+            data-testid="nav-tab-reminders"
           >
             🔔 Reminders
+            {dueReminders.length > 0 && (
+              <span
+                className="nav-badge"
+                style={{
+                  marginLeft: "0.5rem",
+                  padding: "0.1rem 0.45rem",
+                  borderRadius: "9999px",
+                  fontSize: "0.75rem",
+                  fontWeight: 700,
+                  backgroundColor: "#ef4444",
+                  color: "#ffffff",
+                }}
+                data-testid="nav-reminders-due-badge"
+              >
+                {dueReminders.length}
+              </span>
+            )}
           </button>
         </nav>
+
+        {dueReminders.length > 0 && activeTab !== "reminders" && (
+          <aside
+            className="reminder-due-banner"
+            role="alert"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              padding: "0.75rem 1.25rem",
+              margin: "0 0 1rem 0",
+              backgroundColor: "#fef2f2",
+              border: "1px solid #f87171",
+              borderRadius: "0.5rem",
+              color: "#991b1b",
+            }}
+            data-testid="reminder-due-banner"
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+              <span style={{ fontSize: "1.25rem" }}>⚠️</span>
+              <span>
+                <strong>Reminder Due:</strong> {dueReminders[0].title}
+                {dueReminders.length > 1 && ` (+${dueReminders.length - 1} more)`}
+              </span>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+              <button
+                type="button"
+                className="action-btn"
+                style={{
+                  padding: "0.25rem 0.75rem",
+                  fontSize: "0.85rem",
+                  backgroundColor: "#dc2626",
+                  color: "#ffffff",
+                  border: "none",
+                  borderRadius: "0.375rem",
+                  cursor: "pointer",
+                }}
+                onClick={() => setActiveTab("reminders")}
+                data-testid="view-due-reminder-btn"
+              >
+                View Reminders
+              </button>
+              <button
+                type="button"
+                aria-label="Dismiss banner"
+                style={{
+                  background: "transparent",
+                  border: "none",
+                  cursor: "pointer",
+                  fontSize: "0.9rem",
+                  color: "#991b1b",
+                  fontWeight: 600,
+                }}
+                onClick={() => handleDismissBannerReminder(dueReminders[0].id)}
+                data-testid="dismiss-due-banner-btn"
+              >
+                ✕ Dismiss
+              </button>
+            </div>
+          </aside>
+        )}
 
         {activeTab === "goals" ? (
           <GoalsWorkspace />

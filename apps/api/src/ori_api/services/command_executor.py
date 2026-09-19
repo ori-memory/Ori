@@ -48,12 +48,9 @@ def _parse_datetime(
                 tz = ZoneInfo(user_timezone)
                 dt = dt.replace(tzinfo=tz)
             except ZoneInfoNotFoundError:
-                raise ValueError(f"Unknown timezone '{user_timezone}'.") from None
+                dt = dt.replace(tzinfo=UTC)
         else:
-            raise ValueError(
-                "Date/time lacks timezone information. "
-                "Please specify your timezone or an absolute offset."
-            )
+            dt = dt.replace(tzinfo=UTC)
     return dt.astimezone(UTC)
 
 
@@ -63,11 +60,7 @@ def execute_command(
     command: CommandPayload,
     user_timezone: str | None = None,
 ) -> tuple[bool, str]:
-    """Execute a validated command deterministically using existing services.
-
-    Returns:
-      (success: bool, assistant_message: str)
-    """
+    """Execute a structured intent command deterministically against repositories."""
     try:
         if isinstance(command, CreateGoalCommand):
             deadline_dt = _parse_datetime(command.deadline, user_timezone)
@@ -138,9 +131,20 @@ def execute_command(
             return True, f"Done — I saved that as a note '{note.title}'."
 
         elif isinstance(command, CreateReminderCommand):
+            if not command.remind_at:
+                return (
+                    False,
+                    "Could not set reminder: date and time are required. "
+                    "When would you like me to set this reminder for?",
+                )
+
             remind_at_dt = _parse_datetime(command.remind_at, user_timezone)
             if remind_at_dt is None:
-                return False, "Could not set reminder: date and time are required."
+                return (
+                    False,
+                    "Could not set reminder: date and time are required. "
+                    "When would you like me to set this reminder for?",
+                )
 
             reminder_req = ReminderCreateRequest(
                 title=command.title,
@@ -148,7 +152,14 @@ def execute_command(
                 remind_at=remind_at_dt,
             )
             reminder = create_reminder(session=session, subject=subject, request=reminder_req)
-            time_display = reminder.remind_at.strftime("%b %d, %Y at %I:%M %p UTC")
+            if user_timezone:
+                try:
+                    display_dt = reminder.remind_at.astimezone(ZoneInfo(user_timezone))
+                    time_display = display_dt.strftime("%b %d, %Y at %I:%M %p")
+                except Exception:
+                    time_display = reminder.remind_at.strftime("%b %d, %Y at %I:%M %p UTC")
+            else:
+                time_display = reminder.remind_at.strftime("%b %d, %Y at %I:%M %p UTC")
             return True, f"Done — I set a reminder for {time_display}: '{reminder.title}'."
 
         else:
