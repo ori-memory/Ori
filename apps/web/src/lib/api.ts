@@ -6,7 +6,8 @@ export type TurnResponse = components["schemas"]["TurnResponse"];
 export type StreamEvent = components["schemas"]["StreamEventEnvelope"];
 export type DocumentSummary = components["schemas"]["DocumentSummary"];
 export type CitationResponse = components["schemas"]["CitationResponse"];
-export type DocumentChunkResponse = components["schemas"]["DocumentChunkResponse"];
+export type DocumentChunkResponse =
+  components["schemas"]["DocumentChunkResponse"];
 export type GoalResponse = components["schemas"]["GoalResponse"];
 export type GoalCreateRequest = components["schemas"]["GoalCreateRequest"];
 export type GoalUpdateRequest = components["schemas"]["GoalUpdateRequest"];
@@ -17,8 +18,10 @@ export type NoteResponse = components["schemas"]["NoteResponse"];
 export type NoteCreateRequest = components["schemas"]["NoteCreateRequest"];
 export type NoteUpdateRequest = components["schemas"]["NoteUpdateRequest"];
 export type ReminderResponse = components["schemas"]["ReminderResponse"];
-export type ReminderCreateRequest = components["schemas"]["ReminderCreateRequest"];
-export type ReminderUpdateRequest = components["schemas"]["ReminderUpdateRequest"];
+export type ReminderCreateRequest =
+  components["schemas"]["ReminderCreateRequest"];
+export type ReminderUpdateRequest =
+  components["schemas"]["ReminderUpdateRequest"];
 type ErrorEnvelope = components["schemas"]["ErrorEnvelope"];
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
@@ -43,14 +46,20 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   const response = await fetch(`${API_URL}${path}`, { ...init, headers });
+  if (response.status === 204) {
+    return undefined as T;
+  }
   const body: unknown = await response.json();
   if (!response.ok) {
     const error = body as ErrorEnvelope;
     let message = error?.error?.message ?? "An error occurred";
     const details = error?.error?.details as
-      | { errors?: Array<{ msg?: string; message?: string }> }
-      | undefined;
-    if (details?.errors && Array.isArray(details.errors) && details.errors.length > 0) {
+      { errors?: Array<{ msg?: string; message?: string }> } | undefined;
+    if (
+      details?.errors &&
+      Array.isArray(details.errors) &&
+      details.errors.length > 0
+    ) {
       const firstError = details.errors[0];
       const specificMsg = firstError.msg || firstError.message;
       if (specificMsg) {
@@ -81,6 +90,12 @@ export function getConversation(
   conversationId: string,
 ): Promise<ConversationDetail> {
   return requestJson(`/v1/conversations/${conversationId}`);
+}
+
+export function deleteConversation(conversationId: string): Promise<void> {
+  return requestJson(`/v1/conversations/${conversationId}`, {
+    method: "DELETE",
+  });
 }
 
 export function createTurn(
@@ -286,9 +301,7 @@ export function deleteNote(noteId: string): Promise<NoteResponse> {
   });
 }
 
-export function listReminders(
-  status?: string,
-): Promise<ReminderResponse[]> {
+export function listReminders(status?: string): Promise<ReminderResponse[]> {
   const params = new URLSearchParams();
   if (status) params.set("status", status);
   const query = params.toString() ? `?${params.toString()}` : "";
@@ -318,13 +331,8 @@ export function updateReminder(
   });
 }
 
-export function deleteReminder(
-  reminderId: string,
-): Promise<ReminderResponse> {
+export function deleteReminder(reminderId: string): Promise<ReminderResponse> {
   return requestJson(`/v1/reminders/${reminderId}`, {
     method: "DELETE",
   });
 }
-
-
-

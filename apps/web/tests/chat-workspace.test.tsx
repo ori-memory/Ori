@@ -1,4 +1,10 @@
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import {
+  render,
+  screen,
+  fireEvent,
+  cleanup,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatWorkspace } from "@/components/chat-workspace";
 
@@ -39,7 +45,9 @@ describe("ChatWorkspace", () => {
           201,
         );
       }
-      if (url.includes("/v1/conversations/00000000-0000-4000-8000-000000000001")) {
+      if (
+        url.includes("/v1/conversations/00000000-0000-4000-8000-000000000001")
+      ) {
         return jsonResponse({
           id: "00000000-0000-4000-8000-000000000001",
           title: "New conversation",
@@ -90,7 +98,9 @@ describe("ChatWorkspace", () => {
           },
         ]);
       }
-      if (url.includes("/v1/conversations/00000000-0000-4000-8000-000000000001")) {
+      if (
+        url.includes("/v1/conversations/00000000-0000-4000-8000-000000000001")
+      ) {
         return jsonResponse({
           id: "00000000-0000-4000-8000-000000000001",
           title: "Test conversation",
@@ -117,72 +127,77 @@ describe("ChatWorkspace", () => {
     const viewBtn = screen.getByTestId("view-due-reminder-btn");
     fireEvent.click(viewBtn);
 
-    expect(screen.getByTestId("nav-tab-reminders")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("nav-tab-reminders")).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   });
 
   it("renders citation badge and fetches actual chunk text instead of slicing assistant content", async () => {
     const docId = "00000000-0000-4000-8000-000000000010";
     const chunkId = "00000000-0000-4000-8000-000000000020";
 
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-      const url = String(input);
-      if (url.endsWith("/v1/documents")) {
-        return jsonResponse([
-          {
-            id: docId,
-            filename: "architecture_spec.txt",
-            status: "ready",
-            error_code: null,
-            error_message: null,
-            created_at: "2026-08-02T00:00:00Z",
-            updated_at: "2026-08-02T00:00:00Z",
-          },
-        ]);
-      }
-      if (url.endsWith("/v1/conversations")) {
-        return jsonResponse([
-          {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.endsWith("/v1/documents")) {
+          return jsonResponse([
+            {
+              id: docId,
+              filename: "architecture_spec.txt",
+              status: "ready",
+              error_code: null,
+              error_message: null,
+              created_at: "2026-08-02T00:00:00Z",
+              updated_at: "2026-08-02T00:00:00Z",
+            },
+          ]);
+        }
+        if (url.endsWith("/v1/conversations")) {
+          return jsonResponse([
+            {
+              id: "00000000-0000-4000-8000-000000000001",
+              title: "RAG Conversation",
+              created_at: "2026-08-02T00:00:00Z",
+              updated_at: "2026-08-02T00:00:00Z",
+            },
+          ]);
+        }
+        if (url.includes("/v1/conversations/")) {
+          return jsonResponse({
             id: "00000000-0000-4000-8000-000000000001",
             title: "RAG Conversation",
             created_at: "2026-08-02T00:00:00Z",
             updated_at: "2026-08-02T00:00:00Z",
-          },
-        ]);
-      }
-      if (url.includes("/v1/conversations/")) {
-        return jsonResponse({
-          id: "00000000-0000-4000-8000-000000000001",
-          title: "RAG Conversation",
-          created_at: "2026-08-02T00:00:00Z",
-          updated_at: "2026-08-02T00:00:00Z",
-          messages: [
-            {
-              id: "00000000-0000-4000-8000-000000000030",
-              role: "assistant",
-              content: "ORI answer sentence that should not be sliced.",
-              citations: [
-                {
-                  source_id: docId,
-                  document_id: docId,
-                  chunk_id: chunkId,
-                  start: 0,
-                  end: 10,
-                },
-              ],
-            },
-          ],
-        });
-      }
-      if (url.includes(`/v1/documents/${docId}/chunks/${chunkId}`)) {
-        return jsonResponse({
-          id: chunkId,
-          document_id: docId,
-          text: "Actual raw document chunk content from the stored passage.",
-          ordinal: 0,
-        });
-      }
-      return jsonResponse({}, 404);
-    });
+            messages: [
+              {
+                id: "00000000-0000-4000-8000-000000000030",
+                role: "assistant",
+                content: "ORI answer sentence that should not be sliced.",
+                citations: [
+                  {
+                    source_id: docId,
+                    document_id: docId,
+                    chunk_id: chunkId,
+                    start: 0,
+                    end: 10,
+                  },
+                ],
+              },
+            ],
+          });
+        }
+        if (url.includes(`/v1/documents/${docId}/chunks/${chunkId}`)) {
+          return jsonResponse({
+            id: chunkId,
+            document_id: docId,
+            text: "Actual raw document chunk content from the stored passage.",
+            ordinal: 0,
+          });
+        }
+        return jsonResponse({}, 404);
+      });
 
     render(<ChatWorkspace />);
 
@@ -207,9 +222,7 @@ describe("ChatWorkspace", () => {
         /"Actual raw document chunk content from the stored passage\."/i,
       ),
     ).toBeVisible();
-    expect(
-      screen.queryByText(/"ORI answer"/i),
-    ).toBeNull();
+    expect(screen.queryByText(/"ORI answer"/i)).toBeNull();
   });
 
   it("handles missing or deleted source gracefully with 'Source unavailable'", async () => {
@@ -254,7 +267,10 @@ describe("ChatWorkspace", () => {
         });
       }
       if (url.includes(`/v1/documents/${docId}/chunks/${chunkId}`)) {
-        return jsonResponse({ error: { code: "chunk_not_found", message: "Not found" } }, 404);
+        return jsonResponse(
+          { error: { code: "chunk_not_found", message: "Not found" } },
+          404,
+        );
       }
       return jsonResponse({}, 404);
     });
@@ -267,5 +283,189 @@ describe("ChatWorkspace", () => {
     fireEvent.click(citationBadge);
 
     expect(await screen.findByText(/"Source unavailable"/i)).toBeVisible();
+  });
+
+  it("renders multiple chat sessions and switches between them", async () => {
+    const conv1 = {
+      id: "00000000-0000-4000-8000-000000000001",
+      title: "First Conversation",
+      created_at: "2026-08-02T00:00:00Z",
+      updated_at: "2026-08-02T00:00:00Z",
+    };
+    const conv2 = {
+      id: "00000000-0000-4000-8000-000000000002",
+      title: "Second Conversation",
+      created_at: "2026-08-02T01:00:00Z",
+      updated_at: "2026-08-02T01:00:00Z",
+    };
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/v1/documents")) return jsonResponse([]);
+      if (url.includes("/v1/reminders")) return jsonResponse([]);
+      if (url.endsWith("/v1/conversations"))
+        return jsonResponse([conv1, conv2]);
+      if (url.includes(`/v1/conversations/${conv1.id}`)) {
+        return jsonResponse({
+          ...conv1,
+          messages: [
+            {
+              id: "msg-1",
+              role: "user",
+              content: "Hello in conversation 1",
+            },
+          ],
+        });
+      }
+      if (url.includes(`/v1/conversations/${conv2.id}`)) {
+        return jsonResponse({
+          ...conv2,
+          messages: [
+            {
+              id: "msg-2",
+              role: "user",
+              content: "Hello in conversation 2",
+            },
+          ],
+        });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    render(<ChatWorkspace />);
+
+    // Check that both sessions appear in the sidebar
+    expect(await screen.findByText("First Conversation")).toBeVisible();
+    expect(screen.getByText("Second Conversation")).toBeVisible();
+
+    // Currently showing conversation 1 message
+    expect(await screen.findByText("Hello in conversation 1")).toBeVisible();
+
+    // Click conversation 2
+    fireEvent.click(screen.getByText("Second Conversation"));
+
+    // Now conversation 2 message is displayed
+    expect(await screen.findByText("Hello in conversation 2")).toBeVisible();
+  });
+
+  it("creates a new chat session when + New chat is clicked", async () => {
+    const initialConv = {
+      id: "00000000-0000-4000-8000-000000000001",
+      title: "Initial Conversation",
+      created_at: "2026-08-02T00:00:00Z",
+      updated_at: "2026-08-02T00:00:00Z",
+    };
+    const newConv = {
+      id: "00000000-0000-4000-8000-000000000002",
+      title: "New conversation",
+      created_at: "2026-08-02T02:00:00Z",
+      updated_at: "2026-08-02T02:00:00Z",
+    };
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      if (url.endsWith("/v1/documents")) return jsonResponse([]);
+      if (url.includes("/v1/reminders")) return jsonResponse([]);
+      if (url.endsWith("/v1/conversations") && method === "GET") {
+        return jsonResponse([initialConv]);
+      }
+      if (url.endsWith("/v1/conversations") && method === "POST") {
+        return jsonResponse(newConv, 201);
+      }
+      if (url.includes(`/v1/conversations/${initialConv.id}`)) {
+        return jsonResponse({
+          ...initialConv,
+          messages: [{ id: "m1", role: "user", content: "Initial message" }],
+        });
+      }
+      if (url.includes(`/v1/conversations/${newConv.id}`)) {
+        return jsonResponse({
+          ...newConv,
+          messages: [],
+        });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    render(<ChatWorkspace />);
+
+    expect(await screen.findByText("Initial Conversation")).toBeVisible();
+
+    // Click "+ New chat" button
+    const newChatBtn = screen.getByTestId("new-chat-btn");
+    fireEvent.click(newChatBtn);
+
+    // Expect "New conversation" to appear in sidebar and empty state to show
+    expect(await screen.findByText("New conversation")).toBeVisible();
+    expect(
+      await screen.findByText(
+        "No messages yet. Start with what is on your mind.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("deletes a chat session when delete button is clicked", async () => {
+    const conv1 = {
+      id: "00000000-0000-4000-8000-000000000001",
+      title: "Keep Conversation",
+      created_at: "2026-08-02T00:00:00Z",
+      updated_at: "2026-08-02T00:00:00Z",
+    };
+    const conv2 = {
+      id: "00000000-0000-4000-8000-000000000002",
+      title: "Delete Conversation",
+      created_at: "2026-08-02T01:00:00Z",
+      updated_at: "2026-08-02T01:00:00Z",
+    };
+
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input, init) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (url.endsWith("/v1/documents")) return jsonResponse([]);
+        if (url.includes("/v1/reminders")) return jsonResponse([]);
+        if (url.endsWith("/v1/conversations") && method === "GET") {
+          return jsonResponse([conv1, conv2]);
+        }
+        if (
+          url.includes(`/v1/conversations/${conv2.id}`) &&
+          method === "DELETE"
+        ) {
+          return new Response(null, { status: 204 });
+        }
+        if (url.includes(`/v1/conversations/${conv1.id}`)) {
+          return jsonResponse({
+            ...conv1,
+            messages: [{ id: "m1", role: "user", content: "Keep this" }],
+          });
+        }
+        if (url.includes(`/v1/conversations/${conv2.id}`)) {
+          return jsonResponse({
+            ...conv2,
+            messages: [{ id: "m2", role: "user", content: "To be deleted" }],
+          });
+        }
+        return jsonResponse({}, 404);
+      });
+
+    render(<ChatWorkspace />);
+
+    expect(await screen.findByText("Delete Conversation")).toBeVisible();
+
+    // Click delete on conv2
+    const delBtn = screen.getByTestId(`delete-chat-${conv2.id}`);
+    fireEvent.click(delBtn);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining(`/v1/conversations/${conv2.id}`),
+      expect.objectContaining({ method: "DELETE" }),
+    );
+
+    // After deletion, conv2 is removed from the DOM
+    await waitFor(() => {
+      expect(screen.queryByText("Delete Conversation")).toBeNull();
+    });
   });
 });

@@ -243,9 +243,7 @@ class GeminiRAGAssistantEngine:
                         )
                     )
             classify_contents.append(
-                types.Content(
-                    role="user", parts=[types.Part.from_text(text=request.message)]
-                )
+                types.Content(role="user", parts=[types.Part.from_text(text=request.message)])
             )
 
             intent_result: IntentClassificationResult | None = None

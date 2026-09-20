@@ -114,9 +114,7 @@ def execute_command(
                 created_tasks.append(task)
 
             goal_suffix = f" for your goal '{matched_goal.title}'" if matched_goal else ""
-            task_list_str = "\n".join(
-                f"{idx}. {t.title}" for idx, t in enumerate(created_tasks, 1)
-            )
+            task_list_str = "\n".join(f"{idx}. {t.title}" for idx, t in enumerate(created_tasks, 1))
             return (
                 True,
                 f"Done — I created {len(created_tasks)} tasks{goal_suffix}:\n{task_list_str}",

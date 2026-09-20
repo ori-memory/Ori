@@ -1,6 +1,7 @@
 from ori_api.services.conversation import (
     create_conversation,
     create_turn,
+    delete_conversation,
     event_cursor,
     events_after,
     get_conversation,
@@ -45,6 +46,7 @@ from ori_api.services.task import (
 
 __all__ = [
     "create_conversation",
+    "delete_conversation",
     "create_turn",
     "event_cursor",
     "events_after",

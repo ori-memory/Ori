@@ -11,7 +11,7 @@ from ori_intelligence import (
     EngineFailedEvent,
     TurnRequest,
 )
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, selectinload
 
 from ori_api.database import SessionLocal
@@ -71,6 +71,20 @@ def get_conversation(session: Session, subject: str, conversation_id: UUID) -> C
     return conversation
 
 
+def delete_conversation(session: Session, subject: str, conversation_id: UUID) -> None:
+    user = _user_for_subject(session, subject)
+    conversation = session.scalar(
+        select(Conversation).where(
+            Conversation.id == conversation_id, Conversation.user_id == user.id
+        )
+    )
+    if conversation is None:
+        raise ApiError(404, "conversation_not_found", "The conversation was not found.")
+    session.execute(delete(Turn).where(Turn.conversation_id == conversation.id))
+    session.delete(conversation)
+    session.commit()
+
+
 def create_turn(
     session: Session,
     subject: str,
@@ -97,6 +111,11 @@ def create_turn(
     if conversation is None:
         session.rollback()
         raise ApiError(404, "conversation_not_found", "The conversation was not found.")
+
+    if conversation.title in ("New conversation", "New Conversation"):
+        first_line = content.strip().split("\n")[0].strip()
+        if first_line:
+            conversation.title = first_line[:40].strip()
 
     user_message = Message(
         id=uuid4(),

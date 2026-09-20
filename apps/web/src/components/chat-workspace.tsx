@@ -20,10 +20,12 @@ import {
   initiateDocumentUpload,
   completeDocumentUpload,
   deleteDocument,
+  deleteConversation,
   uploadFileToStorage,
   getDocumentChunk,
   listReminders,
   updateReminder,
+  type ConversationSummary,
   type DocumentSummary,
   type CitationResponse,
   type ReminderResponse,
@@ -58,6 +60,8 @@ export function ChatWorkspace() {
   const [activeTab, setActiveTab] = useState<
     "chat" | "goals" | "tasks" | "notes" | "reminders"
   >("chat");
+  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
+  const [sidebarTab, setSidebarTab] = useState<"chats" | "documents">("chats");
   const [conversation, setConversation] = useState<ConversationView | null>(
     null,
   );
@@ -177,6 +181,17 @@ export function ChatWorkspace() {
     }
   }, []);
 
+  const fetchConversations = useCallback(async () => {
+    try {
+      const list = await listConversations();
+      setConversations(list);
+      return list;
+    } catch (err) {
+      console.error("Failed to load conversations", err);
+      return [];
+    }
+  }, []);
+
   const loadConversation = useCallback(async (conversationId: string) => {
     const detail = await getConversation(conversationId);
     setConversation({
@@ -195,12 +210,15 @@ export function ChatWorkspace() {
     let active = true;
     async function initialize() {
       try {
-        const conversations = await listConversations();
-        const selected = conversations[0] ?? (await createConversation());
-        if (active) {
-          await loadConversation(selected.id);
-          await fetchDocuments();
+        const convList = await listConversations();
+        if (!active) return;
+        setConversations(convList);
+        const selected = convList[0] ?? (await createConversation());
+        if (convList.length === 0) {
+          setConversations([selected]);
         }
+        await loadConversation(selected.id);
+        await fetchDocuments();
       } catch (error) {
         if (active) setLoadError(errorMessage(error));
       } finally {
@@ -213,6 +231,53 @@ export function ChatWorkspace() {
       sourceRef.current?.close();
     };
   }, [loadConversation, fetchDocuments]);
+
+  const handleNewChat = async () => {
+    try {
+      sourceRef.current?.close();
+      dispatch({ type: "reset" });
+      setDraft("");
+      const newConv = await createConversation();
+      setConversations((prev) => [
+        newConv,
+        ...prev.filter((c) => c.id !== newConv.id),
+      ]);
+      await loadConversation(newConv.id);
+      setSidebarTab("chats");
+    } catch (err) {
+      console.error("Failed to create new conversation", err);
+    }
+  };
+
+  const handleSelectChat = async (convId: string) => {
+    if (conversation?.id === convId) return;
+    sourceRef.current?.close();
+    dispatch({ type: "reset" });
+    setDraft("");
+    await loadConversation(convId);
+  };
+
+  const handleDeleteChat = async (e: React.MouseEvent, convId: string) => {
+    e.stopPropagation();
+    try {
+      await deleteConversation(convId);
+      const remaining = conversations.filter((c) => c.id !== convId);
+      setConversations(remaining);
+      if (conversation?.id === convId) {
+        sourceRef.current?.close();
+        dispatch({ type: "reset" });
+        if (remaining.length > 0) {
+          await loadConversation(remaining[0].id);
+        } else {
+          const fresh = await createConversation();
+          setConversations([fresh]);
+          await loadConversation(fresh.id);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to delete conversation", err);
+    }
+  };
 
   // Polling hook to monitor pending document statuses
   useEffect(() => {
@@ -278,6 +343,19 @@ export function ChatWorkspace() {
     setDraft("");
     try {
       const turn = await createTurn(conversation.id, content);
+      if (conversation.title === "New conversation") {
+        const firstLine = content.split("\n")[0].trim().slice(0, 40);
+        if (firstLine) {
+          setConversations((prev) =>
+            prev.map((c) =>
+              c.id === conversation.id ? { ...c, title: firstLine } : c,
+            ),
+          );
+          setConversation((curr) =>
+            curr ? { ...curr, title: firstLine } : curr,
+          );
+        }
+      }
       setConversation((current) =>
         current
           ? {
@@ -317,6 +395,7 @@ export function ChatWorkspace() {
         source.close();
         dispatch({ type: "complete" });
         void loadConversation(conversation.id);
+        void fetchConversations();
       });
 
       source.addEventListener("turn.failed", (rawEvent) => {
@@ -351,67 +430,146 @@ export function ChatWorkspace() {
 
   return (
     <div className="app-container">
-      {/* Document Sidebar Workspace */}
-      <aside className="sidebar" aria-label="Documents workspace">
-        <h2 className="sidebar-title">
-          <span>📄</span> Documents
-        </h2>
+      {/* Sidebar Workspace: Chats & Documents */}
+      <aside className="sidebar" aria-label="Sidebar workspace">
+        {/* New Chat Primary Action */}
+        <button
+          type="button"
+          className="new-chat-btn"
+          onClick={() => void handleNewChat()}
+          data-testid="new-chat-btn"
+        >
+          <span>➕</span> New chat
+        </button>
 
-        {/* Upload Zone */}
-        <div className="upload-section">
-          <label htmlFor="file-uploader" className="file-input-label">
-            <span>➕</span> Upload document
-          </label>
-          <input
-            id="file-uploader"
-            type="file"
-            accept=".pdf,.txt,.md"
-            onChange={handleFileUpload}
-            disabled={uploading}
-            className="sr-only"
-          />
-          {uploading && <div className="uploading-state">Uploading file…</div>}
-          {uploadError && <p className="error">{uploadError}</p>}
+        {/* Sidebar Subtabs */}
+        <div
+          className="sidebar-subtabs"
+          role="tablist"
+          aria-label="Sidebar sections"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={sidebarTab === "chats"}
+            className={`sidebar-subtab ${sidebarTab === "chats" ? "active" : ""}`}
+            onClick={() => setSidebarTab("chats")}
+            data-testid="sidebar-tab-chats"
+          >
+            💬 Chats{" "}
+            {conversations.length > 0 ? `(${conversations.length})` : ""}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={sidebarTab === "documents"}
+            className={`sidebar-subtab ${sidebarTab === "documents" ? "active" : ""}`}
+            onClick={() => setSidebarTab("documents")}
+            data-testid="sidebar-tab-docs"
+          >
+            📄 Docs {documents.length > 0 ? `(${documents.length})` : ""}
+          </button>
         </div>
 
-        {/* Documents List */}
-        <ul className="document-list">
-          {documents.map((doc) => (
-            <li key={doc.id} className="document-item">
-              <div className="document-info">
-                <span className="document-name" title={doc.filename}>
-                  {doc.filename}
-                </span>
-                <span className="document-status" data-status={doc.status}>
-                  {doc.status === "queued" && "⏳ Queued"}
-                  {doc.status === "processing" && "⚙️ Processing"}
-                  {doc.status === "ready" && "✅ Ready"}
-                  {doc.status === "failed" && "❌ Failed"}
-                </span>
+        {sidebarTab === "chats" ? (
+          <ul className="chat-session-list" aria-label="Chat history">
+            {conversations.map((conv) => {
+              const isActive = conversation?.id === conv.id;
+              return (
+                <li
+                  key={conv.id}
+                  className={`chat-session-item ${isActive ? "active" : ""}`}
+                  onClick={() => void handleSelectChat(conv.id)}
+                  data-testid={`chat-session-${conv.id}`}
+                >
+                  <span className="chat-session-icon">💬</span>
+                  <span className="chat-session-title" title={conv.title}>
+                    {conv.title}
+                  </span>
+                  <button
+                    type="button"
+                    className="delete-chat-btn"
+                    onClick={(e) => void handleDeleteChat(e, conv.id)}
+                    title="Delete chat"
+                    aria-label={`Delete ${conv.title}`}
+                    data-testid={`delete-chat-${conv.id}`}
+                  >
+                    🗑️
+                  </button>
+                </li>
+              );
+            })}
+            {conversations.length === 0 && (
+              <div className="empty-state" style={{ minHeight: "120px" }}>
+                No chat history.
               </div>
-              <button
-                className="delete-doc-btn"
-                onClick={() => void handleDeleteDocument(doc.id)}
-                title="Delete document"
-                aria-label={`Delete ${doc.filename}`}
-              >
-                🗑️
-              </button>
-            </li>
-          ))}
-          {documents.length === 0 && !uploading && (
-            <div className="empty-state" style={{ minHeight: "120px" }}>
-              No documents yet.
+            )}
+          </ul>
+        ) : (
+          <div className="documents-section">
+            {/* Upload Zone */}
+            <div className="upload-section">
+              <label htmlFor="file-uploader" className="file-input-label">
+                <span>➕</span> Upload document
+              </label>
+              <input
+                id="file-uploader"
+                type="file"
+                accept=".pdf,.txt,.md"
+                onChange={handleFileUpload}
+                disabled={uploading}
+                className="sr-only"
+              />
+              {uploading && (
+                <div className="uploading-state">Uploading file…</div>
+              )}
+              {uploadError && <p className="error">{uploadError}</p>}
             </div>
-          )}
-        </ul>
+
+            {/* Documents List */}
+            <ul className="document-list">
+              {documents.map((doc) => (
+                <li key={doc.id} className="document-item">
+                  <div className="document-info">
+                    <span className="document-name" title={doc.filename}>
+                      {doc.filename}
+                    </span>
+                    <span className="document-status" data-status={doc.status}>
+                      {doc.status === "queued" && "⏳ Queued"}
+                      {doc.status === "processing" && "⚙️ Processing"}
+                      {doc.status === "ready" && "✅ Ready"}
+                      {doc.status === "failed" && "❌ Failed"}
+                    </span>
+                  </div>
+                  <button
+                    className="delete-doc-btn"
+                    onClick={() => void handleDeleteDocument(doc.id)}
+                    title="Delete document"
+                    aria-label={`Delete ${doc.filename}`}
+                  >
+                    🗑️
+                  </button>
+                </li>
+              ))}
+              {documents.length === 0 && !uploading && (
+                <div className="empty-state" style={{ minHeight: "120px" }}>
+                  No documents yet.
+                </div>
+              )}
+            </ul>
+          </div>
+        )}
       </aside>
 
       {/* Main Workspace chat component */}
       <main className="workspace">
         <header className="product-header">
           <div>
-            <p className="eyebrow">Private personal workspace</p>
+            <p className="eyebrow">
+              {conversation?.title
+                ? `Chat / ${conversation.title}`
+                : "Private personal workspace"}
+            </p>
             <h1>ORI</h1>
           </div>
           <span className="connection-state" aria-live="polite">
@@ -423,7 +581,11 @@ export function ChatWorkspace() {
           </span>
         </header>
 
-        <nav className="workspace-nav" aria-label="Main navigation" role="tablist">
+        <nav
+          className="workspace-nav"
+          aria-label="Main navigation"
+          role="tablist"
+        >
           <button
             role="tab"
             aria-selected={activeTab === "chat"}
@@ -501,14 +663,19 @@ export function ChatWorkspace() {
             }}
             data-testid="reminder-due-banner"
           >
-            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+            <div
+              style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}
+            >
               <span style={{ fontSize: "1.25rem" }}>⚠️</span>
               <span>
                 <strong>Reminder Due:</strong> {dueReminders[0].title}
-                {dueReminders.length > 1 && ` (+${dueReminders.length - 1} more)`}
+                {dueReminders.length > 1 &&
+                  ` (+${dueReminders.length - 1} more)`}
               </span>
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+            <div
+              style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}
+            >
               <button
                 type="button"
                 className="action-btn"
@@ -585,11 +752,15 @@ export function ChatWorkspace() {
                         message.citations &&
                         message.citations.length > 0 && (
                           <div className="citations-container">
-                            <span className="citations-label">Sources used:</span>
+                            <span className="citations-label">
+                              Sources used:
+                            </span>
                             {message.citations.map((cit, idx) => {
                               const docId = cit.document_id || cit.source_id;
                               const doc = documents.find((d) => d.id === docId);
-                              const filename = doc ? doc.filename : "Source Document";
+                              const filename = doc
+                                ? doc.filename
+                                : "Source Document";
                               return (
                                 <button
                                   key={idx}

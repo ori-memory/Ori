@@ -57,6 +57,7 @@ from ori_api.services import (
     create_reminder,
     create_task,
     create_turn,
+    delete_conversation,
     delete_goal,
     delete_note,
     delete_reminder,
@@ -208,6 +209,20 @@ def create_app() -> FastAPI:
         return ConversationDetail.model_validate(
             get_conversation(session, identity.subject, conversation_id)
         )
+
+    @application.delete(
+        "/v1/conversations/{conversation_id}",
+        status_code=status.HTTP_204_NO_CONTENT,
+        responses={404: {"model": ErrorEnvelope}},
+        tags=["conversations"],
+    )
+    def delete_conversation_by_id(
+        conversation_id: UUID,
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
+    ) -> Response:
+        delete_conversation(session, identity.subject, conversation_id)
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     @application.post(
         "/v1/conversations/{conversation_id}/turns",
