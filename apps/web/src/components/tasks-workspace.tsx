@@ -13,6 +13,9 @@ import {
   type TaskResponse,
   type TaskUpdateRequest,
 } from "@/lib/api";
+import { Dialog } from "./ui/dialog";
+import { Icon } from "./ui/icon";
+import collectionStyles from "./collection-workspace.module.css";
 
 function errorMessage(error: unknown): string {
   if (error instanceof ApiFailure || error instanceof Error) {
@@ -192,10 +195,11 @@ export function TasksWorkspace() {
   const goalMap = new Map(goals.map((g) => [g.id, g.title]));
 
   return (
-    <div className="goals-view">
+    <div className={collectionStyles.view}>
       {/* Workspace Header */}
       <div className="goals-header">
         <div>
+          <p className="section-kicker">One thing at a time</p>
           <h2 className="goals-title">Tasks</h2>
           <p className="goals-subtitle">
             Track actionable items, daily to-dos, and goal-linked executions.
@@ -206,47 +210,37 @@ export function TasksWorkspace() {
           onClick={openCreateModal}
           aria-label="Create new task"
         >
-          <span>➕</span> New Task
+          <Icon name="plus" size={16} /> New Task
         </button>
       </div>
 
       {/* Filter Toolbar */}
-      <div className="status-filter-bar" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div role="tablist" aria-label="Task status filter" style={{ display: "flex", gap: "0.5rem" }}>
-          {(["all", "pending", "in_progress", "completed", "cancelled"] as const).map(
-            (s) => (
-              <button
-                key={s}
-                role="tab"
-                aria-selected={statusFilter === s}
-                className={`filter-pill ${statusFilter === s ? "active" : ""}`}
-                onClick={() => setStatusFilter(s)}
-              >
-                {s === "in_progress"
-                  ? "In Progress"
-                  : s.charAt(0).toUpperCase() + s.slice(1)}
-              </button>
-            ),
-          )}
+      <div className="status-filter-bar">
+        <div role="tablist" aria-label="Task status filter">
+          {(
+            ["all", "pending", "in_progress", "completed", "cancelled"] as const
+          ).map((s) => (
+            <button
+              key={s}
+              role="tab"
+              aria-selected={statusFilter === s}
+              className={`filter-pill ${statusFilter === s ? "active" : ""}`}
+              onClick={() => setStatusFilter(s)}
+            >
+              {s === "in_progress"
+                ? "In Progress"
+                : s.charAt(0).toUpperCase() + s.slice(1)}
+            </button>
+          ))}
         </div>
 
         {goals.length > 0 && (
-          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-            <label htmlFor="goal-filter-select" style={{ fontSize: "0.85rem", color: "var(--color-muted)" }}>
-              Goal:
-            </label>
+          <div className="goal-filter">
+            <label htmlFor="goal-filter-select">Goal:</label>
             <select
               id="goal-filter-select"
               value={goalFilter}
               onChange={(e) => setGoalFilter(e.target.value)}
-              style={{
-                background: "var(--color-surface-2)",
-                color: "var(--color-text)",
-                border: "1px solid var(--color-border)",
-                borderRadius: "6px",
-                padding: "0.25rem 0.5rem",
-                fontSize: "0.85rem",
-              }}
             >
               <option value="all">All Goals</option>
               {goals.map((g) => (
@@ -262,7 +256,7 @@ export function TasksWorkspace() {
       {/* Global Error Banner */}
       {error && (
         <div className="error-banner" role="alert">
-          <span>⚠️ {error}</span>
+          <span>{error}</span>
           <button onClick={() => void fetchData()}>Retry</button>
         </div>
       )}
@@ -273,10 +267,7 @@ export function TasksWorkspace() {
       ) : tasks.length === 0 ? (
         <div className="empty-state">
           <p>No tasks found.</p>
-          <button
-            className="create-goal-inline-btn"
-            onClick={openCreateModal}
-          >
+          <button className="create-goal-inline-btn" onClick={openCreateModal}>
             Create your first task
           </button>
         </div>
@@ -291,14 +282,10 @@ export function TasksWorkspace() {
                     {task.goal_id && (
                       <span
                         className="status-badge"
-                        style={{
-                          background: "rgba(99, 102, 241, 0.15)",
-                          color: "#818cf8",
-                          border: "1px solid rgba(99, 102, 241, 0.3)",
-                        }}
                         title={`Linked Goal: ${goalMap.get(task.goal_id) ?? task.goal_id}`}
                       >
-                        🎯 {goalMap.get(task.goal_id) ?? "Linked Goal"}
+                        <Icon name="goals" size={13} />{" "}
+                        {goalMap.get(task.goal_id) ?? "Linked Goal"}
                       </span>
                     )}
                     <span
@@ -319,7 +306,8 @@ export function TasksWorkspace() {
                 <div className="goal-meta">
                   {task.due_at && (
                     <span className="goal-deadline" title={task.due_at}>
-                      📅 Due {formatDueDate(task.due_at)}
+                      <Icon name="calendar" size={13} /> Due{" "}
+                      {formatDueDate(task.due_at)}
                     </span>
                   )}
                   <span className="goal-date">
@@ -343,21 +331,21 @@ export function TasksWorkspace() {
                       : `Complete ${task.title}`
                   }
                 >
-                  {task.status === "completed" ? "↩️ Reopen" : "✅ Complete"}
+                  {task.status === "completed" ? "Reopen" : "Complete"}
                 </button>
                 <button
                   className="action-btn edit-btn"
                   onClick={() => openEditModal(task)}
                   aria-label={`Edit ${task.title}`}
                 >
-                  ✏️ Edit
+                  <Icon name="edit" size={14} /> Edit
                 </button>
                 <button
                   className="action-btn delete-btn"
                   onClick={() => void handleDelete(task.id, task.title)}
                   aria-label={`Delete ${task.title}`}
                 >
-                  🗑️ Delete
+                  <Icon name="trash" size={14} /> Delete
                 </button>
               </div>
             </li>
@@ -367,147 +355,131 @@ export function TasksWorkspace() {
 
       {/* Create / Edit Task Modal */}
       {(isCreateOpen || editingTask) && (
-        <div className="modal-overlay" onClick={closeModals}>
-          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3 className="modal-title">
-                {isCreateOpen ? "Create Task" : "Edit Task"}
-              </h3>
-              <button
-                className="modal-close-btn"
-                onClick={closeModals}
-                aria-label="Close modal"
-              >
-                &times;
-              </button>
+        <Dialog
+          title={isCreateOpen ? "Create Task" : "Edit Task"}
+          onClose={closeModals}
+        >
+          <form
+            onSubmit={isCreateOpen ? handleCreateSubmit : handleEditSubmit}
+            className="goal-form"
+          >
+            <div className="form-group">
+              <label htmlFor="task-title">Title *</label>
+              <input
+                id="task-title"
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g. Complete Arithmetic revision, Solve 50 VARC questions"
+                maxLength={200}
+                required
+                autoFocus
+              />
             </div>
 
-            <form
-              onSubmit={isCreateOpen ? handleCreateSubmit : handleEditSubmit}
-              className="goal-form"
-            >
+            <div className="form-group">
+              <label htmlFor="task-description">Description</label>
+              <textarea
+                id="task-description"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Optional details or context…"
+                rows={3}
+              />
+            </div>
+
+            <div className="form-row">
               <div className="form-group">
-                <label htmlFor="task-title">Title *</label>
-                <input
-                  id="task-title"
-                  type="text"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g. Complete Arithmetic revision, Solve 50 VARC questions"
-                  maxLength={200}
-                  required
-                  autoFocus
-                />
+                <label htmlFor="task-priority">Priority</label>
+                <select
+                  id="task-priority"
+                  value={priority}
+                  onChange={(e) =>
+                    setPriority(e.target.value as "low" | "medium" | "high")
+                  }
+                >
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                </select>
               </div>
 
-              <div className="form-group">
-                <label htmlFor="task-description">Description</label>
-                <textarea
-                  id="task-description"
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Optional details or context…"
-                  rows={3}
-                />
-              </div>
-
-              <div className="form-row">
+              {editingTask && (
                 <div className="form-group">
-                  <label htmlFor="task-priority">Priority</label>
+                  <label htmlFor="task-status">Status</label>
                   <select
-                    id="task-priority"
-                    value={priority}
+                    id="task-status"
+                    value={status}
                     onChange={(e) =>
-                      setPriority(
-                        e.target.value as "low" | "medium" | "high",
-                      )
+                      setStatus(e.target.value as TaskResponse["status"])
                     }
                   >
-                    <option value="low">Low</option>
-                    <option value="medium">Medium</option>
-                    <option value="high">High</option>
+                    <option value="pending">Pending</option>
+                    <option value="in_progress">In Progress</option>
+                    <option value="completed">Completed</option>
+                    <option value="cancelled">Cancelled</option>
                   </select>
                 </div>
-
-                {editingTask && (
-                  <div className="form-group">
-                    <label htmlFor="task-status">Status</label>
-                    <select
-                      id="task-status"
-                      value={status}
-                      onChange={(e) =>
-                        setStatus(
-                          e.target.value as TaskResponse["status"],
-                        )
-                      }
-                    >
-                      <option value="pending">Pending</option>
-                      <option value="in_progress">In Progress</option>
-                      <option value="completed">Completed</option>
-                      <option value="cancelled">Cancelled</option>
-                    </select>
-                  </div>
-                )}
-              </div>
-
-              <div className="form-row">
-                <div className="form-group">
-                  <label htmlFor="task-goal">Linked Goal</label>
-                  <select
-                    id="task-goal"
-                    value={goalId}
-                    onChange={(e) => setGoalId(e.target.value)}
-                  >
-                    <option value="">None (Standalone)</option>
-                    {goals.map((g) => (
-                      <option key={g.id} value={g.id}>
-                        {g.title}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="form-group">
-                  <label htmlFor="task-due">Due Date</label>
-                  <input
-                    id="task-due"
-                    type="datetime-local"
-                    value={dueAt}
-                    onChange={(e) => setDueAt(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              {formError && (
-                <p className="error" role="alert">
-                  {formError}
-                </p>
               )}
+            </div>
 
-              <div className="modal-footer">
-                <button
-                  type="button"
-                  className="cancel-btn"
-                  onClick={closeModals}
-                  disabled={submitting}
+            <div className="form-row">
+              <div className="form-group">
+                <label htmlFor="task-goal">Linked Goal</label>
+                <select
+                  id="task-goal"
+                  value={goalId}
+                  onChange={(e) => setGoalId(e.target.value)}
                 >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="submit-btn"
-                  disabled={submitting || !title.trim()}
-                >
-                  {submitting
-                    ? "Saving…"
-                    : isCreateOpen
-                      ? "Create Task"
-                      : "Save Changes"}
-                </button>
+                  <option value="">None (Standalone)</option>
+                  {goals.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.title}
+                    </option>
+                  ))}
+                </select>
               </div>
-            </form>
-          </div>
-        </div>
+
+              <div className="form-group">
+                <label htmlFor="task-due">Due Date</label>
+                <input
+                  id="task-due"
+                  type="datetime-local"
+                  value={dueAt}
+                  onChange={(e) => setDueAt(e.target.value)}
+                />
+              </div>
+            </div>
+
+            {formError && (
+              <p className="error" role="alert">
+                {formError}
+              </p>
+            )}
+
+            <div className="modal-footer">
+              <button
+                type="button"
+                className="cancel-btn"
+                onClick={closeModals}
+                disabled={submitting}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="submit-btn"
+                disabled={submitting || !title.trim()}
+              >
+                {submitting
+                  ? "Saving…"
+                  : isCreateOpen
+                    ? "Create Task"
+                    : "Save Changes"}
+              </button>
+            </div>
+          </form>
+        </Dialog>
       )}
     </div>
   );

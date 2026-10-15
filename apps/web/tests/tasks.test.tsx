@@ -1,4 +1,10 @@
-import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  cleanup,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TasksWorkspace } from "@/components/tasks-workspace";
 import { ChatWorkspace } from "@/components/chat-workspace";
@@ -65,7 +71,9 @@ describe("TasksWorkspace", () => {
     render(<TasksWorkspace />);
 
     expect(await screen.findByText("No tasks found.")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Create your first task" })).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Create your first task" }),
+    ).toBeVisible();
   });
 
   it("renders list of tasks with title, description, priority, status and linked goal badge", async () => {
@@ -78,11 +86,13 @@ describe("TasksWorkspace", () => {
 
     render(<TasksWorkspace />);
 
-    expect(await screen.findByText("Complete Arithmetic revision")).toBeVisible();
+    expect(
+      await screen.findByText("Complete Arithmetic revision"),
+    ).toBeVisible();
     expect(screen.getByText("Percentages, ratios, and averages")).toBeVisible();
     expect(screen.getByText("HIGH")).toBeVisible();
     expect(screen.getByText("pending")).toBeVisible();
-    expect(screen.getByText("🎯 Crack CAT")).toBeVisible();
+    expect(screen.getByTitle("Linked Goal: Crack CAT")).toBeVisible();
 
     expect(screen.getByText("Solve 50 VARC questions")).toBeVisible();
     expect(screen.getByText("MEDIUM")).toBeVisible();
@@ -90,18 +100,22 @@ describe("TasksWorkspace", () => {
   });
 
   it("filters tasks when clicking status tabs", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-      const url = String(input);
-      if (url.includes("/v1/goals")) return jsonResponse(mockGoals);
-      if (url.includes("status=pending")) {
-        return jsonResponse([mockTasks[0]]);
-      }
-      return jsonResponse(mockTasks);
-    });
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.includes("/v1/goals")) return jsonResponse(mockGoals);
+        if (url.includes("status=pending")) {
+          return jsonResponse([mockTasks[0]]);
+        }
+        return jsonResponse(mockTasks);
+      });
 
     render(<TasksWorkspace />);
 
-    expect(await screen.findByText("Complete Arithmetic revision")).toBeVisible();
+    expect(
+      await screen.findByText("Complete Arithmetic revision"),
+    ).toBeVisible();
 
     const pendingTab = screen.getByRole("tab", { name: "Pending" });
     fireEvent.click(pendingTab);
@@ -116,31 +130,35 @@ describe("TasksWorkspace", () => {
 
   it("opens create task modal, rejects whitespace-only title, and creates task", async () => {
     let tasksState = [...mockTasks];
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-      const url = String(input);
-      if (url.includes("/v1/goals")) return jsonResponse(mockGoals);
-      if (url.endsWith("/v1/tasks") && init?.method === "POST") {
-        const body = JSON.parse(String(init.body));
-        const newTask = {
-          id: "10000000-0000-4000-8000-000000000003",
-          title: body.title,
-          description: body.description,
-          priority: body.priority,
-          status: "pending",
-          goal_id: body.goal_id,
-          due_at: body.due_at,
-          created_at: "2026-08-06T00:00:00Z",
-          updated_at: "2026-08-06T00:00:00Z",
-        };
-        tasksState.push(newTask as any);
-        return jsonResponse(newTask, 201);
-      }
-      if (url.includes("/v1/tasks")) return jsonResponse(tasksState);
-      return jsonResponse({});
-    });
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input, init) => {
+        const url = String(input);
+        if (url.includes("/v1/goals")) return jsonResponse(mockGoals);
+        if (url.endsWith("/v1/tasks") && init?.method === "POST") {
+          const body = JSON.parse(String(init.body));
+          const newTask = {
+            id: "10000000-0000-4000-8000-000000000003",
+            title: body.title,
+            description: body.description,
+            priority: body.priority,
+            status: "pending",
+            goal_id: body.goal_id,
+            due_at: body.due_at,
+            created_at: "2026-08-06T00:00:00Z",
+            updated_at: "2026-08-06T00:00:00Z",
+          };
+          tasksState.push(newTask as any);
+          return jsonResponse(newTask, 201);
+        }
+        if (url.includes("/v1/tasks")) return jsonResponse(tasksState);
+        return jsonResponse({});
+      });
 
     render(<TasksWorkspace />);
-    expect(await screen.findByText("Complete Arithmetic revision")).toBeVisible();
+    expect(
+      await screen.findByText("Complete Arithmetic revision"),
+    ).toBeVisible();
 
     // Open create modal
     fireEvent.click(screen.getByRole("button", { name: "Create new task" }));
@@ -180,21 +198,28 @@ describe("TasksWorkspace", () => {
   });
 
   it("toggles task completion status", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-      const url = String(input);
-      if (url.includes("/v1/goals")) return jsonResponse(mockGoals);
-      if (url.includes(`/v1/tasks/${mockTasks[0].id}`) && init?.method === "PATCH") {
-        return jsonResponse({
-          ...mockTasks[0],
-          status: "completed",
-        });
-      }
-      if (url.includes("/v1/tasks")) return jsonResponse([mockTasks[0]]);
-      return jsonResponse({});
-    });
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input, init) => {
+        const url = String(input);
+        if (url.includes("/v1/goals")) return jsonResponse(mockGoals);
+        if (
+          url.includes(`/v1/tasks/${mockTasks[0].id}`) &&
+          init?.method === "PATCH"
+        ) {
+          return jsonResponse({
+            ...mockTasks[0],
+            status: "completed",
+          });
+        }
+        if (url.includes("/v1/tasks")) return jsonResponse([mockTasks[0]]);
+        return jsonResponse({});
+      });
 
     render(<TasksWorkspace />);
-    expect(await screen.findByText("Complete Arithmetic revision")).toBeVisible();
+    expect(
+      await screen.findByText("Complete Arithmetic revision"),
+    ).toBeVisible();
 
     const completeBtn = screen.getByRole("button", {
       name: "Complete Complete Arithmetic revision",
@@ -215,18 +240,25 @@ describe("TasksWorkspace", () => {
   it("deletes task on confirm", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
 
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-      const url = String(input);
-      if (url.includes("/v1/goals")) return jsonResponse(mockGoals);
-      if (url.includes(`/v1/tasks/${mockTasks[0].id}`) && init?.method === "DELETE") {
-        return jsonResponse(mockTasks[0]);
-      }
-      if (url.includes("/v1/tasks")) return jsonResponse([mockTasks[0]]);
-      return jsonResponse({});
-    });
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input, init) => {
+        const url = String(input);
+        if (url.includes("/v1/goals")) return jsonResponse(mockGoals);
+        if (
+          url.includes(`/v1/tasks/${mockTasks[0].id}`) &&
+          init?.method === "DELETE"
+        ) {
+          return jsonResponse(mockTasks[0]);
+        }
+        if (url.includes("/v1/tasks")) return jsonResponse([mockTasks[0]]);
+        return jsonResponse({});
+      });
 
     render(<TasksWorkspace />);
-    expect(await screen.findByText("Complete Arithmetic revision")).toBeVisible();
+    expect(
+      await screen.findByText("Complete Arithmetic revision"),
+    ).toBeVisible();
 
     const deleteBtn = screen.getByRole("button", {
       name: "Delete Complete Arithmetic revision",
@@ -278,18 +310,26 @@ describe("TasksWorkspace", () => {
     render(<ChatWorkspace />);
 
     // Initially in Chat view
-    expect(await screen.findByText("No messages yet. Start with what is on your mind.")).toBeVisible();
+    expect(
+      await screen.findByRole("heading", { name: "Room to think." }),
+    ).toBeVisible();
 
     // Click Tasks navigation tab
-    const tasksTab = screen.getByRole("tab", { name: "✅ Tasks" });
+    const tasksTab = screen.getByRole("tab", { name: "Tasks" });
     fireEvent.click(tasksTab);
 
     // Tasks view is shown
-    expect(await screen.findByText("Complete Arithmetic revision")).toBeVisible();
-    expect(screen.getByText("Track actionable items, daily to-dos, and goal-linked executions.")).toBeVisible();
+    expect(
+      await screen.findByText("Complete Arithmetic revision"),
+    ).toBeVisible();
+    expect(
+      screen.getByText(
+        "Track actionable items, daily to-dos, and goal-linked executions.",
+      ),
+    ).toBeVisible();
 
     // Click Goals navigation tab
-    const goalsTab = screen.getByRole("tab", { name: "🎯 Goals" });
+    const goalsTab = screen.getByRole("tab", { name: "Goals" });
     fireEvent.click(goalsTab);
 
     // Goals view is shown
@@ -297,6 +337,8 @@ describe("TasksWorkspace", () => {
 
     // Switch back to Tasks
     fireEvent.click(tasksTab);
-    expect(await screen.findByText("Complete Arithmetic revision")).toBeVisible();
+    expect(
+      await screen.findByText("Complete Arithmetic revision"),
+    ).toBeVisible();
   });
 });

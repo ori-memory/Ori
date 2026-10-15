@@ -11,6 +11,9 @@ import {
   type NoteResponse,
   type NoteUpdateRequest,
 } from "@/lib/api";
+import { Dialog } from "./ui/dialog";
+import { Icon } from "./ui/icon";
+import collectionStyles from "./collection-workspace.module.css";
 
 function errorMessage(error: unknown): string {
   if (error instanceof ApiFailure || error instanceof Error) {
@@ -141,10 +144,11 @@ export function NotesWorkspace() {
   };
 
   return (
-    <div className="goals-view">
+    <div className={collectionStyles.view}>
       {/* Workspace Header */}
       <div className="goals-header">
         <div>
+          <p className="section-kicker">Worth keeping</p>
           <h2 className="goals-title">Notes</h2>
           <p className="goals-subtitle">
             Capture personal thoughts, study summaries, and reference ideas.
@@ -155,14 +159,14 @@ export function NotesWorkspace() {
           onClick={openCreateModal}
           aria-label="Create new note"
         >
-          <span>➕</span> New Note
+          <Icon name="plus" size={16} /> New Note
         </button>
       </div>
 
       {/* Global Error Banner */}
       {error && (
         <div className="error-banner" role="alert">
-          <span>⚠️ {error}</span>
+          <span>{error}</span>
           <button onClick={() => void fetchNotes()}>Retry</button>
         </div>
       )}
@@ -173,10 +177,7 @@ export function NotesWorkspace() {
       ) : notes.length === 0 ? (
         <div className="empty-state">
           <p>No notes found.</p>
-          <button
-            className="create-goal-inline-btn"
-            onClick={openCreateModal}
-          >
+          <button className="create-goal-inline-btn" onClick={openCreateModal}>
             Create your first note
           </button>
         </div>
@@ -189,17 +190,7 @@ export function NotesWorkspace() {
                   <h3 className="goal-title">{note.title}</h3>
                 </div>
 
-                <div
-                  style={{
-                    whiteSpace: "pre-wrap",
-                    margin: "8px 0",
-                    color: "var(--color-muted, #94a3b8)",
-                    fontSize: "0.92rem",
-                    lineHeight: "1.5",
-                  }}
-                >
-                  {note.content}
-                </div>
+                <div className="note-content">{note.content}</div>
 
                 <div className="goal-meta">
                   <span className="goal-date">
@@ -217,14 +208,14 @@ export function NotesWorkspace() {
                   onClick={() => openEditModal(note)}
                   aria-label={`Edit ${note.title}`}
                 >
-                  ✏️ Edit
+                  <Icon name="edit" size={14} /> Edit
                 </button>
                 <button
                   className="action-btn delete-btn"
                   onClick={() => void handleDelete(note.id, note.title)}
                   aria-label={`Delete ${note.title}`}
                 >
-                  🗑️ Delete
+                  <Icon name="trash" size={14} /> Delete
                 </button>
               </div>
             </li>
@@ -234,81 +225,69 @@ export function NotesWorkspace() {
 
       {/* Create / Edit Note Modal */}
       {(isCreateOpen || editingNote) && (
-        <div className="modal-overlay" onClick={closeModals}>
-          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3 className="modal-title">
-                {isCreateOpen ? "Create Note" : "Edit Note"}
-              </h3>
-              <button
-                className="modal-close-btn"
-                onClick={closeModals}
-                aria-label="Close modal"
-              >
-                &times;
-              </button>
+        <Dialog
+          title={isCreateOpen ? "Create Note" : "Edit Note"}
+          onClose={closeModals}
+        >
+          <form
+            onSubmit={isCreateOpen ? handleCreateSubmit : handleEditSubmit}
+            className="goal-form"
+          >
+            <div className="form-group">
+              <label htmlFor="note-title">Title *</label>
+              <input
+                id="note-title"
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g. DBMS Normalization summary, CAT QA formulas"
+                maxLength={200}
+                required
+                autoFocus
+              />
             </div>
 
-            <form
-              onSubmit={isCreateOpen ? handleCreateSubmit : handleEditSubmit}
-              className="goal-form"
-            >
-              <div className="form-group">
-                <label htmlFor="note-title">Title *</label>
-                <input
-                  id="note-title"
-                  type="text"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g. DBMS Normalization summary, CAT QA formulas"
-                  maxLength={200}
-                  required
-                  autoFocus
-                />
-              </div>
+            <div className="form-group">
+              <label htmlFor="note-content">Content *</label>
+              <textarea
+                id="note-content"
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+                placeholder="Write your thoughts, summary, or reference notes here…"
+                rows={6}
+                required
+              />
+            </div>
 
-              <div className="form-group">
-                <label htmlFor="note-content">Content *</label>
-                <textarea
-                  id="note-content"
-                  value={content}
-                  onChange={(e) => setContent(e.target.value)}
-                  placeholder="Write your thoughts, summary, or reference notes here…"
-                  rows={6}
-                  required
-                />
-              </div>
+            {formError && (
+              <p className="error" role="alert">
+                {formError}
+              </p>
+            )}
 
-              {formError && (
-                <p className="error" role="alert">
-                  {formError}
-                </p>
-              )}
-
-              <div className="modal-footer">
-                <button
-                  type="button"
-                  className="cancel-btn"
-                  onClick={closeModals}
-                  disabled={submitting}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="submit-btn"
-                  disabled={submitting || !title.trim() || !content.trim()}
-                >
-                  {submitting
-                    ? "Saving…"
-                    : isCreateOpen
-                      ? "Create Note"
-                      : "Save Changes"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+            <div className="modal-footer">
+              <button
+                type="button"
+                className="cancel-btn"
+                onClick={closeModals}
+                disabled={submitting}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="submit-btn"
+                disabled={submitting || !title.trim() || !content.trim()}
+              >
+                {submitting
+                  ? "Saving…"
+                  : isCreateOpen
+                    ? "Create Note"
+                    : "Save Changes"}
+              </button>
+            </div>
+          </form>
+        </Dialog>
       )}
     </div>
   );

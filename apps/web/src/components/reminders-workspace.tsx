@@ -11,6 +11,9 @@ import {
   type ReminderResponse,
   type ReminderUpdateRequest,
 } from "@/lib/api";
+import { Dialog } from "./ui/dialog";
+import { Icon } from "./ui/icon";
+import collectionStyles from "./collection-workspace.module.css";
 
 function errorMessage(error: unknown): string {
   if (error instanceof ApiFailure || error instanceof Error) {
@@ -41,7 +44,8 @@ export function RemindersWorkspace() {
 
   // Modal states
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [editingReminder, setEditingReminder] = useState<ReminderResponse | null>(null);
+  const [editingReminder, setEditingReminder] =
+    useState<ReminderResponse | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -200,23 +204,18 @@ export function RemindersWorkspace() {
   const dueNowCount = reminders.filter((r) => r.status === "triggered").length;
 
   return (
-    <div className="structured-workspace" data-testid="reminders-workspace">
+    <div className={collectionStyles.view} data-testid="reminders-workspace">
       <div className="workspace-subnav">
         <div className="subnav-left">
-          <h2>🔔 Reminders</h2>
+          <p className="section-kicker">When the time is right</p>
+          <h2>Reminders</h2>
+          <p className="goals-subtitle">
+            A place for the things you don’t want to miss.
+          </p>
           <span className="count-badge">{reminders.length} total</span>
           {dueNowCount > 0 && (
-            <span
-              className="badge"
-              style={{
-                background: "var(--danger-bg, #fee2e2)",
-                color: "var(--danger-text, #991b1b)",
-                fontWeight: 600,
-                border: "1px solid var(--danger-border, #f87171)",
-              }}
-              data-testid="due-now-badge"
-            >
-              ⚠️ {dueNowCount} Due Now
+            <span className="badge" data-testid="due-now-badge">
+              {dueNowCount} due now
             </span>
           )}
         </div>
@@ -226,7 +225,7 @@ export function RemindersWorkspace() {
             onClick={openCreateModal}
             data-testid="new-reminder-btn"
           >
-            + New Reminder
+            <Icon name="plus" size={16} /> New reminder
           </button>
         </div>
       </div>
@@ -237,10 +236,10 @@ export function RemindersWorkspace() {
           <div className="pill-filters" id="status-filter" role="group">
             {[
               { label: "All", value: "all" },
-              { label: "Due Now ⚠️", value: "triggered" },
-              { label: "Upcoming ⏳", value: "pending" },
-              { label: "Dismissed ✅", value: "dismissed" },
-              { label: "Cancelled 🛑", value: "cancelled" },
+              { label: "Due now", value: "triggered" },
+              { label: "Upcoming", value: "pending" },
+              { label: "Dismissed", value: "dismissed" },
+              { label: "Cancelled", value: "cancelled" },
             ].map((f) => (
               <button
                 key={f.value}
@@ -277,33 +276,16 @@ export function RemindersWorkspace() {
                 key={reminder.id}
                 className={`structured-card reminder-card ${isDueNow ? "due-now-card" : ""}`}
                 data-testid={`reminder-card-${reminder.id}`}
-                style={
-                  isDueNow
-                    ? {
-                        borderColor: "var(--danger-border, #f87171)",
-                        backgroundColor: "var(--danger-card-bg, #fff5f5)",
-                      }
-                    : undefined
-                }
               >
                 <div className="card-header">
                   <div className="badges-row">
                     <span
                       className={`badge status-badge status-${reminder.status}`}
-                      style={
-                        isDueNow
-                          ? {
-                              background: "#fee2e2",
-                              color: "#991b1b",
-                              fontWeight: 700,
-                            }
-                          : undefined
-                      }
                     >
-                      {reminder.status === "triggered" && "⚠️ DUE NOW"}
-                      {reminder.status === "pending" && "⏳ Pending"}
-                      {reminder.status === "dismissed" && "✅ Dismissed"}
-                      {reminder.status === "cancelled" && "🛑 Cancelled"}
+                      {reminder.status === "triggered" && "Due now"}
+                      {reminder.status === "pending" && "Pending"}
+                      {reminder.status === "dismissed" && "Dismissed"}
+                      {reminder.status === "cancelled" && "Cancelled"}
                     </span>
                   </div>
                   <div className="card-actions">
@@ -312,12 +294,6 @@ export function RemindersWorkspace() {
                         className="action-btn primary-btn"
                         onClick={() => void handleDismiss(reminder.id)}
                         data-testid={`dismiss-reminder-${reminder.id}`}
-                        style={{
-                          padding: "0.2rem 0.5rem",
-                          fontSize: "0.8rem",
-                          background: "#dc2626",
-                          borderColor: "#b91c1c",
-                        }}
                       >
                         Dismiss
                       </button>
@@ -342,7 +318,8 @@ export function RemindersWorkspace() {
                         </button>
                       </>
                     )}
-                    {(reminder.status === "dismissed" || reminder.status === "cancelled") && (
+                    {(reminder.status === "dismissed" ||
+                      reminder.status === "cancelled") && (
                       <button
                         className="action-btn text-btn"
                         onClick={() => openEditModal(reminder)}
@@ -369,7 +346,7 @@ export function RemindersWorkspace() {
                   <p className="card-description">{reminder.description}</p>
                 )}
 
-                <div className="card-footer" style={{ marginTop: "0.75rem", fontSize: "0.85rem", opacity: 0.85 }}>
+                <div className="card-footer">
                   <div>
                     <strong>Remind at: </strong>
                     <span>{new Date(reminder.remind_at).toLocaleString()}</span>
@@ -377,13 +354,17 @@ export function RemindersWorkspace() {
                   {reminder.triggered_at && (
                     <div>
                       <strong>Triggered at: </strong>
-                      <span>{new Date(reminder.triggered_at).toLocaleString()}</span>
+                      <span>
+                        {new Date(reminder.triggered_at).toLocaleString()}
+                      </span>
                     </div>
                   )}
                   {reminder.dismissed_at && (
                     <div>
                       <strong>Dismissed at: </strong>
-                      <span>{new Date(reminder.dismissed_at).toLocaleString()}</span>
+                      <span>
+                        {new Date(reminder.dismissed_at).toLocaleString()}
+                      </span>
                     </div>
                   )}
                 </div>
@@ -395,176 +376,156 @@ export function RemindersWorkspace() {
 
       {/* Create Reminder Modal */}
       {isCreateOpen && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true">
-          <div className="modal-dialog">
-            <header className="modal-header">
-              <h3>Create New Reminder</h3>
-              <button
-                className="close-btn"
-                onClick={closeModals}
-                aria-label="Close"
-              >
-                ✕
-              </button>
-            </header>
-            <form onSubmit={handleCreateSubmit}>
-              <div className="modal-body">
-                {formError && (
-                  <div className="error-banner" role="alert">
-                    {formError}
-                  </div>
-                )}
-                <div className="form-group">
-                  <label htmlFor="create-reminder-title">
-                    Title <span className="required">*</span>
-                  </label>
-                  <input
-                    id="create-reminder-title"
-                    type="text"
-                    maxLength={200}
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    placeholder="e.g. Call accountant regarding taxes"
-                    required
-                    data-testid="create-reminder-title-input"
-                  />
+        <Dialog title="Create New Reminder" onClose={closeModals}>
+          <form onSubmit={handleCreateSubmit}>
+            <div className="modal-body">
+              {formError && (
+                <div className="error-banner" role="alert">
+                  {formError}
                 </div>
-                <div className="form-group">
-                  <label htmlFor="create-reminder-time">
-                    Remind Date & Time <span className="required">*</span>
-                  </label>
-                  <input
-                    id="create-reminder-time"
-                    type="datetime-local"
-                    value={remindAt}
-                    onChange={(e) => setRemindAt(e.target.value)}
-                    required
-                    data-testid="create-reminder-time-input"
-                  />
-                </div>
-                <div className="form-group">
-                  <label htmlFor="create-reminder-desc">
-                    Description (optional)
-                  </label>
-                  <textarea
-                    id="create-reminder-desc"
-                    rows={3}
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Add details, links, or notes..."
-                    data-testid="create-reminder-desc-input"
-                  />
-                </div>
+              )}
+              <div className="form-group">
+                <label htmlFor="create-reminder-title">
+                  Title <span className="required">*</span>
+                </label>
+                <input
+                  id="create-reminder-title"
+                  type="text"
+                  maxLength={200}
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="e.g. Call accountant regarding taxes"
+                  required
+                  data-testid="create-reminder-title-input"
+                />
               </div>
-              <footer className="modal-footer">
-                <button
-                  type="button"
-                  className="action-btn text-btn"
-                  onClick={closeModals}
-                  disabled={submitting}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="action-btn primary-btn"
-                  disabled={submitting}
-                  data-testid="submit-create-reminder"
-                >
-                  {submitting ? "Creating…" : "Create Reminder"}
-                </button>
-              </footer>
-            </form>
-          </div>
-        </div>
+              <div className="form-group">
+                <label htmlFor="create-reminder-time">
+                  Remind Date & Time <span className="required">*</span>
+                </label>
+                <input
+                  id="create-reminder-time"
+                  type="datetime-local"
+                  value={remindAt}
+                  onChange={(e) => setRemindAt(e.target.value)}
+                  required
+                  data-testid="create-reminder-time-input"
+                />
+              </div>
+              <div className="form-group">
+                <label htmlFor="create-reminder-desc">
+                  Description (optional)
+                </label>
+                <textarea
+                  id="create-reminder-desc"
+                  rows={3}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Add details, links, or notes..."
+                  data-testid="create-reminder-desc-input"
+                />
+              </div>
+            </div>
+            <footer className="modal-footer">
+              <button
+                type="button"
+                className="action-btn text-btn"
+                onClick={closeModals}
+                disabled={submitting}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="action-btn primary-btn"
+                disabled={submitting}
+                data-testid="submit-create-reminder"
+              >
+                {submitting ? "Creating…" : "Create Reminder"}
+              </button>
+            </footer>
+          </form>
+        </Dialog>
       )}
 
       {/* Edit / Reschedule Reminder Modal */}
       {editingReminder && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true">
-          <div className="modal-dialog">
-            <header className="modal-header">
-              <h3>
-                {editingReminder.status === "dismissed" || editingReminder.status === "cancelled"
-                  ? "Reschedule Reminder"
-                  : "Edit Reminder"}
-              </h3>
-              <button
-                className="close-btn"
-                onClick={closeModals}
-                aria-label="Close"
-              >
-                ✕
-              </button>
-            </header>
-            <form onSubmit={handleEditSubmit}>
-              <div className="modal-body">
-                {formError && (
-                  <div className="error-banner" role="alert">
-                    {formError}
-                  </div>
-                )}
-                <div className="form-group">
-                  <label htmlFor="edit-reminder-title">
-                    Title <span className="required">*</span>
-                  </label>
-                  <input
-                    id="edit-reminder-title"
-                    type="text"
-                    maxLength={200}
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    required
-                    data-testid="edit-reminder-title-input"
-                  />
+        <Dialog
+          title={
+            editingReminder.status === "dismissed" ||
+            editingReminder.status === "cancelled"
+              ? "Reschedule Reminder"
+              : "Edit Reminder"
+          }
+          onClose={closeModals}
+        >
+          <form onSubmit={handleEditSubmit}>
+            <div className="modal-body">
+              {formError && (
+                <div className="error-banner" role="alert">
+                  {formError}
                 </div>
-                <div className="form-group">
-                  <label htmlFor="edit-reminder-time">
-                    Remind Date & Time <span className="required">*</span>
-                  </label>
-                  <input
-                    id="edit-reminder-time"
-                    type="datetime-local"
-                    value={remindAt}
-                    onChange={(e) => setRemindAt(e.target.value)}
-                    required
-                    data-testid="edit-reminder-time-input"
-                  />
-                </div>
-                <div className="form-group">
-                  <label htmlFor="edit-reminder-desc">
-                    Description (optional)
-                  </label>
-                  <textarea
-                    id="edit-reminder-desc"
-                    rows={3}
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    data-testid="edit-reminder-desc-input"
-                  />
-                </div>
+              )}
+              <div className="form-group">
+                <label htmlFor="edit-reminder-title">
+                  Title <span className="required">*</span>
+                </label>
+                <input
+                  id="edit-reminder-title"
+                  type="text"
+                  maxLength={200}
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  required
+                  data-testid="edit-reminder-title-input"
+                />
               </div>
-              <footer className="modal-footer">
-                <button
-                  type="button"
-                  className="action-btn text-btn"
-                  onClick={closeModals}
-                  disabled={submitting}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="action-btn primary-btn"
-                  disabled={submitting}
-                  data-testid="submit-edit-reminder"
-                >
-                  {submitting ? "Saving…" : "Save Changes"}
-                </button>
-              </footer>
-            </form>
-          </div>
-        </div>
+              <div className="form-group">
+                <label htmlFor="edit-reminder-time">
+                  Remind Date & Time <span className="required">*</span>
+                </label>
+                <input
+                  id="edit-reminder-time"
+                  type="datetime-local"
+                  value={remindAt}
+                  onChange={(e) => setRemindAt(e.target.value)}
+                  required
+                  data-testid="edit-reminder-time-input"
+                />
+              </div>
+              <div className="form-group">
+                <label htmlFor="edit-reminder-desc">
+                  Description (optional)
+                </label>
+                <textarea
+                  id="edit-reminder-desc"
+                  rows={3}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  data-testid="edit-reminder-desc-input"
+                />
+              </div>
+            </div>
+            <footer className="modal-footer">
+              <button
+                type="button"
+                className="action-btn text-btn"
+                onClick={closeModals}
+                disabled={submitting}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="action-btn primary-btn"
+                disabled={submitting}
+                data-testid="submit-edit-reminder"
+              >
+                {submitting ? "Saving…" : "Save Changes"}
+              </button>
+            </footer>
+          </form>
+        </Dialog>
       )}
     </div>
   );

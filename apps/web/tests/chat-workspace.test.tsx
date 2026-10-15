@@ -62,9 +62,7 @@ describe("ChatWorkspace", () => {
     render(<ChatWorkspace />);
 
     expect(
-      await screen.findByText(
-        "No messages yet. Start with what is on your mind.",
-      ),
+      await screen.findByRole("heading", { name: "Room to think." }),
     ).toBeVisible();
     expect(screen.getByLabelText("Message ORI")).toBeEnabled();
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
@@ -203,7 +201,7 @@ describe("ChatWorkspace", () => {
 
     // 1. Verify citation badge renders with document name
     const citationBadge = await screen.findByRole("button", {
-      name: /📄 architecture_spec\.txt/i,
+      name: /architecture_spec\.txt/i,
     });
     expect(citationBadge).toBeVisible();
 
@@ -278,7 +276,7 @@ describe("ChatWorkspace", () => {
     render(<ChatWorkspace />);
 
     const citationBadge = await screen.findByRole("button", {
-      name: /📄 Source Document/i,
+      name: /Source document/i,
     });
     fireEvent.click(citationBadge);
 
@@ -399,9 +397,7 @@ describe("ChatWorkspace", () => {
     // Expect "New conversation" to appear in sidebar and empty state to show
     expect(await screen.findByText("New conversation")).toBeVisible();
     expect(
-      await screen.findByText(
-        "No messages yet. Start with what is on your mind.",
-      ),
+      await screen.findByRole("heading", { name: "Room to think." }),
     ).toBeVisible();
   });
 

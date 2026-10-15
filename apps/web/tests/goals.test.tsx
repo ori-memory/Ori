@@ -1,4 +1,10 @@
-import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  cleanup,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GoalsWorkspace } from "@/components/goals-workspace";
 import { ChatWorkspace } from "@/components/chat-workspace";
@@ -45,11 +51,15 @@ describe("GoalsWorkspace", () => {
     render(<GoalsWorkspace />);
 
     expect(await screen.findByText("No goals found.")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Create your first goal" })).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Create your first goal" }),
+    ).toBeVisible();
   });
 
   it("renders list of goals with title, description, priority and status", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(jsonResponse(mockGoals));
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      jsonResponse(mockGoals),
+    );
 
     render(<GoalsWorkspace />);
 
@@ -64,13 +74,15 @@ describe("GoalsWorkspace", () => {
   });
 
   it("filters goals when clicking status pills", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-      const url = String(input);
-      if (url.includes("status=active")) {
-        return jsonResponse([mockGoals[0]]);
-      }
-      return jsonResponse(mockGoals);
-    });
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.includes("status=active")) {
+          return jsonResponse([mockGoals[0]]);
+        }
+        return jsonResponse(mockGoals);
+      });
 
     render(<GoalsWorkspace />);
 
@@ -89,7 +101,8 @@ describe("GoalsWorkspace", () => {
   });
 
   it("opens create goal modal, rejects whitespace-only title, and creates goal", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch")
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(jsonResponse([])) // initial fetch
       .mockResolvedValueOnce(
         jsonResponse(
@@ -161,7 +174,8 @@ describe("GoalsWorkspace", () => {
   });
 
   it("toggles goal completion status", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch")
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(jsonResponse([mockGoals[0]])) // initial
       .mockResolvedValueOnce(
         jsonResponse({
@@ -181,7 +195,9 @@ describe("GoalsWorkspace", () => {
     render(<GoalsWorkspace />);
     expect(await screen.findByText("Crack CAT")).toBeVisible();
 
-    const completeBtn = screen.getByRole("button", { name: "Complete Crack CAT" });
+    const completeBtn = screen.getByRole("button", {
+      name: "Complete Crack CAT",
+    });
     fireEvent.click(completeBtn);
 
     await waitFor(() => {
@@ -198,7 +214,8 @@ describe("GoalsWorkspace", () => {
   it("deletes goal on confirm", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
 
-    const fetchMock = vi.spyOn(globalThis, "fetch")
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(jsonResponse([mockGoals[0]])) // initial
       .mockResolvedValueOnce(jsonResponse(mockGoals[0])) // delete
       .mockResolvedValueOnce(jsonResponse([])); // refresh
@@ -251,20 +268,28 @@ describe("GoalsWorkspace", () => {
     render(<ChatWorkspace />);
 
     // Initially in Chat view
-    expect(await screen.findByText("No messages yet. Start with what is on your mind.")).toBeVisible();
+    expect(
+      await screen.findByRole("heading", { name: "Room to think." }),
+    ).toBeVisible();
 
     // Click Goals navigation tab
-    const goalsTab = screen.getByRole("tab", { name: "🎯 Goals" });
+    const goalsTab = screen.getByRole("tab", { name: "Goals" });
     fireEvent.click(goalsTab);
 
     // Now Goals view is shown
     expect(await screen.findByText("Crack CAT")).toBeVisible();
-    expect(screen.getByText("Track key outcomes, target milestones, and personal objectives.")).toBeVisible();
+    expect(
+      screen.getByText(
+        "Track key outcomes, target milestones, and personal objectives.",
+      ),
+    ).toBeVisible();
 
     // Switch back to Chat
-    const chatTab = screen.getByRole("tab", { name: "💬 Chat & Docs" });
+    const chatTab = screen.getByRole("tab", { name: "Conversations" });
     fireEvent.click(chatTab);
 
-    expect(await screen.findByText("No messages yet. Start with what is on your mind.")).toBeVisible();
+    expect(
+      await screen.findByRole("heading", { name: "Room to think." }),
+    ).toBeVisible();
   });
 });

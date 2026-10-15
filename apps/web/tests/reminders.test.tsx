@@ -1,4 +1,10 @@
-import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  cleanup,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RemindersWorkspace } from "@/components/reminders-workspace";
 import { ChatWorkspace } from "@/components/chat-workspace";
@@ -53,7 +59,7 @@ describe("RemindersWorkspace", () => {
     expect(
       await screen.findByText("No reminders found in this category."),
     ).toBeVisible();
-    expect(screen.getByRole("button", { name: "+ New Reminder" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "New reminder" })).toBeVisible();
   });
 
   it("renders list of reminders and highlights due now items", async () => {
@@ -69,10 +75,16 @@ describe("RemindersWorkspace", () => {
       await screen.findByText("Call accountant regarding taxes"),
     ).toBeVisible();
     expect(screen.getByText("Submit research project report")).toBeVisible();
-    expect(screen.getByText("⚠️ 1 Due Now")).toBeVisible();
-    expect(screen.getByText("⚠️ DUE NOW")).toBeVisible();
-    expect(screen.getByText("⏳ Pending")).toBeVisible();
-    expect(screen.getByTestId("dismiss-reminder-30000000-0000-4000-8000-000000000001")).toBeVisible();
+    expect(screen.getByTestId("due-now-badge")).toHaveTextContent("1 due now");
+    expect(
+      screen.getByTestId("reminder-card-30000000-0000-4000-8000-000000000001"),
+    ).toHaveTextContent("Due now");
+    expect(screen.getByText("Pending")).toBeVisible();
+    expect(
+      screen.getByTestId(
+        "dismiss-reminder-30000000-0000-4000-8000-000000000001",
+      ),
+    ).toBeVisible();
   });
 
   it("filters reminders when clicking status pill filter buttons", async () => {
@@ -144,7 +156,10 @@ describe("RemindersWorkspace", () => {
     let patchCalledWith: unknown = null;
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
-      if (url.includes("/v1/reminders/30000000-0000-4000-8000-000000000001") && init?.method === "PATCH") {
+      if (
+        url.includes("/v1/reminders/30000000-0000-4000-8000-000000000001") &&
+        init?.method === "PATCH"
+      ) {
         patchCalledWith = JSON.parse(String(init.body));
         return jsonResponse({
           ...mockReminders[0],
@@ -157,7 +172,9 @@ describe("RemindersWorkspace", () => {
     });
 
     render(<RemindersWorkspace />);
-    const dismissBtn = await screen.findByTestId("dismiss-reminder-30000000-0000-4000-8000-000000000001");
+    const dismissBtn = await screen.findByTestId(
+      "dismiss-reminder-30000000-0000-4000-8000-000000000001",
+    );
     fireEvent.click(dismissBtn);
 
     await waitFor(() => {
@@ -196,7 +213,7 @@ describe("ChatWorkspace Navigation Integration", () => {
 
     render(<ChatWorkspace />);
 
-    const remindersTab = await screen.findByRole("tab", { name: "🔔 Reminders" });
+    const remindersTab = await screen.findByRole("tab", { name: "Reminders" });
     expect(remindersTab).toBeVisible();
 
     // Click Reminders tab

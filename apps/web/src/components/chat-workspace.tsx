@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import {
   FormEvent,
+  KeyboardEvent,
   useCallback,
   useEffect,
   useReducer,
@@ -35,6 +37,33 @@ import { GoalsWorkspace } from "./goals-workspace";
 import { TasksWorkspace } from "./tasks-workspace";
 import { NotesWorkspace } from "./notes-workspace";
 import { RemindersWorkspace } from "./reminders-workspace";
+import { Dialog } from "./ui/dialog";
+import { Icon, type IconName } from "./ui/icon";
+import styles from "./chat-workspace.module.css";
+
+const navigation = [
+  { id: "chat", label: "Conversations", icon: "chat" },
+  { id: "documents", label: "Documents", icon: "document" },
+  { id: "notes", label: "Notes", icon: "notes" },
+  { id: "tasks", label: "Tasks", icon: "tasks" },
+  { id: "goals", label: "Goals", icon: "goals" },
+  { id: "reminders", label: "Reminders", icon: "reminders" },
+] as const satisfies ReadonlyArray<{
+  id: string;
+  label: string;
+  icon: IconName;
+}>;
+
+type WorkspaceTab = (typeof navigation)[number]["id"];
+
+const documentStatuses: Record<string, string> = {
+  uploaded: "Uploaded",
+  queued: "Queued",
+  processing: "Processing",
+  ready: "Ready to reference",
+  failed: "Processing failed",
+  deleting: "Deleting",
+};
 
 type UiMessage = {
   id: string;
@@ -57,11 +86,8 @@ function errorMessage(error: unknown): string {
 }
 
 export function ChatWorkspace() {
-  const [activeTab, setActiveTab] = useState<
-    "chat" | "goals" | "tasks" | "notes" | "reminders"
-  >("chat");
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>("chat");
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
-  const [sidebarTab, setSidebarTab] = useState<"chats" | "documents">("chats");
   const [conversation, setConversation] = useState<ConversationView | null>(
     null,
   );
@@ -71,6 +97,14 @@ export function ChatWorkspace() {
   const [stream, dispatch] = useReducer(streamReducer, initialStreamState);
   const sourceRef = useRef<EventSource | null>(null);
   const eventIds = useRef(new Set<string>());
+  const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
+  const [workspaceError, setWorkspaceError] = useState<string | null>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const conversationRef = useRef<HTMLElement>(null);
+  const followMessagesRef = useRef(true);
 
   // Document management states
   const [documents, setDocuments] = useState<DocumentSummary[]>([]);
@@ -129,6 +163,7 @@ export function ChatWorkspace() {
     }
   };
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [documentError, setDocumentError] = useState<string | null>(null);
 
   // Active citation details modal state
   const [activeCitation, setActiveCitation] = useState<{
@@ -176,8 +211,9 @@ export function ChatWorkspace() {
     try {
       const docList = await listDocuments();
       setDocuments(docList);
+      setDocumentError(null);
     } catch (err) {
-      console.error("Failed to load documents", err);
+      setDocumentError(errorMessage(err));
     }
   }, []);
 
@@ -243,18 +279,29 @@ export function ChatWorkspace() {
         ...prev.filter((c) => c.id !== newConv.id),
       ]);
       await loadConversation(newConv.id);
-      setSidebarTab("chats");
+      setActiveTab("chat");
+      setMobileNavigationOpen(false);
+      setWorkspaceError(null);
+      followMessagesRef.current = true;
     } catch (err) {
-      console.error("Failed to create new conversation", err);
+      setWorkspaceError(errorMessage(err));
     }
   };
 
   const handleSelectChat = async (convId: string) => {
+    setActiveTab("chat");
+    setMobileNavigationOpen(false);
     if (conversation?.id === convId) return;
-    sourceRef.current?.close();
-    dispatch({ type: "reset" });
-    setDraft("");
-    await loadConversation(convId);
+    try {
+      sourceRef.current?.close();
+      dispatch({ type: "reset" });
+      setDraft("");
+      followMessagesRef.current = true;
+      await loadConversation(convId);
+      setWorkspaceError(null);
+    } catch (error) {
+      setWorkspaceError(errorMessage(error));
+    }
   };
 
   const handleDeleteChat = async (e: React.MouseEvent, convId: string) => {
@@ -275,7 +322,7 @@ export function ChatWorkspace() {
         }
       }
     } catch (err) {
-      console.error("Failed to delete conversation", err);
+      setWorkspaceError(errorMessage(err));
     }
   };
 
@@ -323,7 +370,7 @@ export function ChatWorkspace() {
       await deleteDocument(docId);
       await fetchDocuments();
     } catch (err) {
-      console.error("Failed to delete document", err);
+      setDocumentError(errorMessage(err));
     }
   }
 
@@ -340,6 +387,7 @@ export function ChatWorkspace() {
     }
 
     dispatch({ type: "send" });
+    followMessagesRef.current = true;
     setDraft("");
     try {
       const turn = await createTurn(conversation.id, content);
@@ -428,422 +476,682 @@ export function ChatWorkspace() {
 
   const busy = stream.phase === "sending" || stream.phase === "streaming";
 
+  useEffect(() => {
+    const textarea = composerRef.current;
+    if (!textarea) return;
+    textarea.style.height = "auto";
+    textarea.style.height = `${Math.min(textarea.scrollHeight, 180)}px`;
+  }, [draft, activeTab]);
+
+  useEffect(() => {
+    const container = conversationRef.current;
+    if (container && followMessagesRef.current) {
+      container.scrollTop = container.scrollHeight;
+    }
+  }, [conversation?.id, conversation?.messages.length, stream.text, activeTab]);
+
+  useEffect(() => {
+    if (!mobileNavigationOpen) return;
+    const sidebar = sidebarRef.current;
+    const menuButton = menuButtonRef.current;
+    sidebar?.querySelector<HTMLButtonElement>("button")?.focus();
+
+    function handleKey(event: globalThis.KeyboardEvent) {
+      if (event.key === "Escape") {
+        setMobileNavigationOpen(false);
+      }
+      if (event.key !== "Tab" || !sidebar) return;
+      const controls = sidebar.querySelectorAll<HTMLElement>(
+        'button:not(:disabled):not([tabindex="-1"]), a[href]',
+      );
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
+    }
+
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("keydown", handleKey);
+      menuButton?.focus();
+    };
+  }, [mobileNavigationOpen]);
+
+  function selectTab(tab: WorkspaceTab) {
+    setActiveTab(tab);
+    setMobileNavigationOpen(false);
+  }
+
+  function handleNavigationKey(event: KeyboardEvent<HTMLDivElement>) {
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    const tabs = Array.from(
+      event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'),
+    );
+    const current = tabs.indexOf(document.activeElement as HTMLButtonElement);
+    const next =
+      event.key === "Home"
+        ? 0
+        : event.key === "End"
+          ? tabs.length - 1
+          : (current + (event.key === "ArrowDown" ? 1 : -1) + tabs.length) %
+            tabs.length;
+    event.preventDefault();
+    tabs[next]?.focus();
+    tabs[next]?.click();
+  }
+
+  const readyDocuments = documents.filter(
+    (document) => document.status === "ready",
+  ).length;
+  const currentSection = navigation.find(
+    (item) => item.id === activeTab,
+  )?.label;
+  const isEmpty =
+    !loading &&
+    !loadError &&
+    conversation?.messages.length === 0 &&
+    !stream.text;
+
   return (
-    <div className="app-container">
-      {/* Sidebar Workspace: Chats & Documents */}
-      <aside className="sidebar" aria-label="Sidebar workspace">
-        {/* New Chat Primary Action */}
+    <div className={styles.app}>
+      <a className={styles.skipLink} href="#main-content">
+        Skip to content
+      </a>
+      {mobileNavigationOpen && (
         <button
           type="button"
-          className="new-chat-btn"
+          className={styles.backdrop}
+          aria-label="Close navigation"
+          tabIndex={-1}
+          onClick={() => setMobileNavigationOpen(false)}
+        />
+      )}
+      <aside
+        ref={sidebarRef}
+        id="workspace-navigation"
+        className={styles.sidebar}
+        data-open={mobileNavigationOpen}
+        aria-label="Workspace navigation"
+        role={mobileNavigationOpen ? "dialog" : undefined}
+        aria-modal={mobileNavigationOpen || undefined}
+      >
+        <div className={styles.brandRow}>
+          <Link className={styles.wordmark} href="/" aria-label="ORI home">
+            ori<span>.</span>
+          </Link>
+          <span className={styles.brandNote}>A personal workspace</span>
+          <button
+            type="button"
+            className={styles.closeNavigation}
+            aria-label="Close menu"
+            onClick={() => setMobileNavigationOpen(false)}
+          >
+            <Icon name="close" />
+          </button>
+        </div>
+        <button
+          type="button"
+          className={styles.newChat}
           onClick={() => void handleNewChat()}
+          disabled={loading}
           data-testid="new-chat-btn"
         >
-          <span>➕</span> New chat
+          <Icon name="plus" size={17} />
+          New conversation
         </button>
-
-        {/* Sidebar Subtabs */}
-        <div
-          className="sidebar-subtabs"
-          role="tablist"
-          aria-label="Sidebar sections"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={sidebarTab === "chats"}
-            className={`sidebar-subtab ${sidebarTab === "chats" ? "active" : ""}`}
-            onClick={() => setSidebarTab("chats")}
-            data-testid="sidebar-tab-chats"
+        <nav aria-label="Main navigation" className={styles.navigation}>
+          <div
+            role="tablist"
+            aria-label="Workspace sections"
+            aria-orientation="vertical"
+            onKeyDown={handleNavigationKey}
           >
-            💬 Chats{" "}
-            {conversations.length > 0 ? `(${conversations.length})` : ""}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={sidebarTab === "documents"}
-            className={`sidebar-subtab ${sidebarTab === "documents" ? "active" : ""}`}
-            onClick={() => setSidebarTab("documents")}
-            data-testid="sidebar-tab-docs"
-          >
-            📄 Docs {documents.length > 0 ? `(${documents.length})` : ""}
-          </button>
-        </div>
-
-        {sidebarTab === "chats" ? (
-          <ul className="chat-session-list" aria-label="Chat history">
-            {conversations.map((conv) => {
-              const isActive = conversation?.id === conv.id;
-              return (
-                <li
-                  key={conv.id}
-                  className={`chat-session-item ${isActive ? "active" : ""}`}
-                  onClick={() => void handleSelectChat(conv.id)}
-                  data-testid={`chat-session-${conv.id}`}
-                >
-                  <span className="chat-session-icon">💬</span>
-                  <span className="chat-session-title" title={conv.title}>
-                    {conv.title}
-                  </span>
-                  <button
-                    type="button"
-                    className="delete-chat-btn"
-                    onClick={(e) => void handleDeleteChat(e, conv.id)}
-                    title="Delete chat"
-                    aria-label={`Delete ${conv.title}`}
-                    data-testid={`delete-chat-${conv.id}`}
+            {navigation.map((item) => (
+              <button
+                key={item.id}
+                id={`tab-${item.id}`}
+                type="button"
+                role="tab"
+                tabIndex={activeTab === item.id ? 0 : -1}
+                aria-selected={activeTab === item.id}
+                aria-controls="workspace-panel"
+                className={styles.navItem}
+                onClick={() => selectTab(item.id)}
+                data-testid={
+                  item.id === "chat"
+                    ? "sidebar-tab-chats"
+                    : item.id === "documents"
+                      ? "sidebar-tab-docs"
+                      : `nav-tab-${item.id}`
+                }
+              >
+                <Icon name={item.icon} />
+                <span>{item.label}</span>
+                {item.id === "documents" && documents.length > 0 && (
+                  <span className={styles.navCount}>{documents.length}</span>
+                )}
+                {item.id === "reminders" && dueReminders.length > 0 && (
+                  <span
+                    className={styles.dueCount}
+                    data-testid="nav-reminders-due-badge"
                   >
-                    🗑️
-                  </button>
-                </li>
-              );
-            })}
-            {conversations.length === 0 && (
-              <div className="empty-state" style={{ minHeight: "120px" }}>
-                No chat history.
-              </div>
+                    {dueReminders.length}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        </nav>
+        <div className={styles.history}>
+          <div className={styles.sectionLabel}>
+            <span>Recent conversations</span>
+            <span>{conversations.length || ""}</span>
+          </div>
+          <ul className={styles.historyList} aria-label="Chat history">
+            {conversations.map((summary) => (
+              <li
+                key={summary.id}
+                className={styles.historyItem}
+                data-active={
+                  activeTab === "chat" && conversation?.id === summary.id
+                }
+                data-testid={`chat-session-${summary.id}`}
+              >
+                <button
+                  type="button"
+                  className={styles.historyLink}
+                  onClick={() => void handleSelectChat(summary.id)}
+                  aria-current={
+                    activeTab === "chat" && conversation?.id === summary.id
+                      ? "page"
+                      : undefined
+                  }
+                  title={summary.title}
+                >
+                  <span className={styles.historyDot} />
+                  <span>{summary.title}</span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.deleteChat}
+                  onClick={(event) => void handleDeleteChat(event, summary.id)}
+                  aria-label={`Delete ${summary.title}`}
+                  data-testid={`delete-chat-${summary.id}`}
+                >
+                  <Icon name="trash" size={15} />
+                </button>
+              </li>
+            ))}
+            {!conversations.length && (
+              <li className={styles.historyEmpty}>
+                {loading
+                  ? "Loading your conversations…"
+                  : "Your conversations will live here."}
+              </li>
             )}
           </ul>
-        ) : (
-          <div className="documents-section">
-            {/* Upload Zone */}
-            <div className="upload-section">
-              <label htmlFor="file-uploader" className="file-input-label">
-                <span>➕</span> Upload document
-              </label>
-              <input
-                id="file-uploader"
-                type="file"
-                accept=".pdf,.txt,.md"
-                onChange={handleFileUpload}
-                disabled={uploading}
-                className="sr-only"
-              />
-              {uploading && (
-                <div className="uploading-state">Uploading file…</div>
-              )}
-              {uploadError && <p className="error">{uploadError}</p>}
-            </div>
-
-            {/* Documents List */}
-            <ul className="document-list">
-              {documents.map((doc) => (
-                <li key={doc.id} className="document-item">
-                  <div className="document-info">
-                    <span className="document-name" title={doc.filename}>
-                      {doc.filename}
-                    </span>
-                    <span className="document-status" data-status={doc.status}>
-                      {doc.status === "queued" && "⏳ Queued"}
-                      {doc.status === "processing" && "⚙️ Processing"}
-                      {doc.status === "ready" && "✅ Ready"}
-                      {doc.status === "failed" && "❌ Failed"}
-                    </span>
-                  </div>
-                  <button
-                    className="delete-doc-btn"
-                    onClick={() => void handleDeleteDocument(doc.id)}
-                    title="Delete document"
-                    aria-label={`Delete ${doc.filename}`}
-                  >
-                    🗑️
-                  </button>
-                </li>
-              ))}
-              {documents.length === 0 && !uploading && (
-                <div className="empty-state" style={{ minHeight: "120px" }}>
-                  No documents yet.
-                </div>
-              )}
-            </ul>
-          </div>
-        )}
-      </aside>
-
-      {/* Main Workspace chat component */}
-      <main className="workspace">
-        <header className="product-header">
-          <div>
-            <p className="eyebrow">
-              {conversation?.title
-                ? `Chat / ${conversation.title}`
-                : "Private personal workspace"}
-            </p>
-            <h1>ORI</h1>
-          </div>
-          <span className="connection-state" aria-live="polite">
-            {loading
-              ? "Connecting…"
-              : busy
-                ? "Responding…"
-                : "Foundation connected"}
+        </div>
+        <div className={styles.sidebarFooter}>
+          <span className={styles.footerMark} aria-hidden="true">
+            o
           </span>
-        </header>
-
-        <nav
-          className="workspace-nav"
-          aria-label="Main navigation"
-          role="tablist"
-        >
-          <button
-            role="tab"
-            aria-selected={activeTab === "chat"}
-            className={`nav-tab ${activeTab === "chat" ? "active" : ""}`}
-            onClick={() => setActiveTab("chat")}
-          >
-            💬 Chat & Docs
-          </button>
-          <button
-            role="tab"
-            aria-selected={activeTab === "goals"}
-            className={`nav-tab ${activeTab === "goals" ? "active" : ""}`}
-            onClick={() => setActiveTab("goals")}
-          >
-            🎯 Goals
-          </button>
-          <button
-            role="tab"
-            aria-selected={activeTab === "tasks"}
-            className={`nav-tab ${activeTab === "tasks" ? "active" : ""}`}
-            onClick={() => setActiveTab("tasks")}
-          >
-            ✅ Tasks
-          </button>
-          <button
-            role="tab"
-            aria-selected={activeTab === "notes"}
-            className={`nav-tab ${activeTab === "notes" ? "active" : ""}`}
-            onClick={() => setActiveTab("notes")}
-          >
-            📝 Notes
-          </button>
-          <button
-            role="tab"
-            aria-selected={activeTab === "reminders"}
-            className={`nav-tab ${activeTab === "reminders" ? "active" : ""}`}
-            onClick={() => setActiveTab("reminders")}
-            data-testid="nav-tab-reminders"
-          >
-            🔔 Reminders
-            {dueReminders.length > 0 && (
-              <span
-                className="nav-badge"
-                style={{
-                  marginLeft: "0.5rem",
-                  padding: "0.1rem 0.45rem",
-                  borderRadius: "9999px",
-                  fontSize: "0.75rem",
-                  fontWeight: 700,
-                  backgroundColor: "#ef4444",
-                  color: "#ffffff",
-                }}
-                data-testid="nav-reminders-due-badge"
-              >
-                {dueReminders.length}
-              </span>
-            )}
-          </button>
-        </nav>
-
-        {dueReminders.length > 0 && activeTab !== "reminders" && (
-          <aside
-            className="reminder-due-banner"
-            role="alert"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              padding: "0.75rem 1.25rem",
-              margin: "0 0 1rem 0",
-              backgroundColor: "#fef2f2",
-              border: "1px solid #f87171",
-              borderRadius: "0.5rem",
-              color: "#991b1b",
-            }}
-            data-testid="reminder-due-banner"
-          >
-            <div
-              style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}
-            >
-              <span style={{ fontSize: "1.25rem" }}>⚠️</span>
-              <span>
-                <strong>Reminder Due:</strong> {dueReminders[0].title}
-                {dueReminders.length > 1 &&
-                  ` (+${dueReminders.length - 1} more)`}
-              </span>
-            </div>
-            <div
-              style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}
-            >
-              <button
-                type="button"
-                className="action-btn"
-                style={{
-                  padding: "0.25rem 0.75rem",
-                  fontSize: "0.85rem",
-                  backgroundColor: "#dc2626",
-                  color: "#ffffff",
-                  border: "none",
-                  borderRadius: "0.375rem",
-                  cursor: "pointer",
-                }}
-                onClick={() => setActiveTab("reminders")}
-                data-testid="view-due-reminder-btn"
-              >
-                View Reminders
-              </button>
-              <button
-                type="button"
-                aria-label="Dismiss banner"
-                style={{
-                  background: "transparent",
-                  border: "none",
-                  cursor: "pointer",
-                  fontSize: "0.9rem",
-                  color: "#991b1b",
-                  fontWeight: 600,
-                }}
-                onClick={() => handleDismissBannerReminder(dueReminders[0].id)}
-                data-testid="dismiss-due-banner-btn"
-              >
-                ✕ Dismiss
-              </button>
-            </div>
-          </aside>
-        )}
-
-        {activeTab === "goals" ? (
-          <GoalsWorkspace />
-        ) : activeTab === "tasks" ? (
-          <TasksWorkspace />
-        ) : activeTab === "notes" ? (
-          <NotesWorkspace />
-        ) : activeTab === "reminders" ? (
-          <RemindersWorkspace />
-        ) : (
-          <>
-            <section className="conversation" aria-label="Conversation">
-              {loading ? (
-                <div className="empty-state">Loading conversation…</div>
-              ) : loadError ? (
-                <div className="empty-state" role="alert">
-                  {loadError}
-                </div>
-              ) : conversation?.messages.length === 0 && !stream.text ? (
-                <div className="empty-state">
-                  No messages yet. Start with what is on your mind.
-                </div>
-              ) : (
-                <ol className="message-list" aria-live="polite">
-                  {conversation?.messages.map((message) => (
-                    <li
-                      className="message"
-                      data-role={message.role}
-                      key={message.id}
-                    >
-                      <span className="sr-only">
-                        {message.role === "user" ? "You" : "ORI"}:{" "}
-                      </span>
-                      <div>{message.content}</div>
-
-                      {/* Message Grounding Citations */}
-                      {message.role === "assistant" &&
-                        message.citations &&
-                        message.citations.length > 0 && (
-                          <div className="citations-container">
-                            <span className="citations-label">
-                              Sources used:
-                            </span>
-                            {message.citations.map((cit, idx) => {
-                              const docId = cit.document_id || cit.source_id;
-                              const doc = documents.find((d) => d.id === docId);
-                              const filename = doc
-                                ? doc.filename
-                                : "Source Document";
-                              return (
-                                <button
-                                  key={idx}
-                                  className="citation-badge"
-                                  onClick={() => void handleCitationClick(cit)}
-                                >
-                                  📄 {filename}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
-                    </li>
-                  ))}
-                  {stream.text ? (
-                    <li
-                      className="message"
-                      data-role="assistant"
-                      data-streaming="true"
-                    >
-                      <span className="sr-only">ORI: </span>
-                      {stream.text}
-                    </li>
-                  ) : null}
-                </ol>
-              )}
-            </section>
-
-            <form className="composer" onSubmit={send}>
-              <label htmlFor="message" className="sr-only">
-                Message ORI
-              </label>
-              <div className="composer-row">
-                <textarea
-                  id="message"
-                  value={draft}
-                  onChange={(event) => setDraft(event.target.value)}
-                  placeholder="Tell ORI what is happening…"
-                  disabled={loading || !conversation || busy}
-                />
-                <button
-                  type="submit"
-                  disabled={loading || !conversation || busy || !draft.trim()}
-                >
-                  {busy ? "Working" : "Send"}
-                </button>
-              </div>
-              {stream.error ? (
-                <p className="error" role="alert">
-                  {stream.error}
-                </p>
-              ) : null}
-            </form>
-          </>
-        )}
-      </main>
-
-      {/* Citation Passage Modal Overlay */}
-      {activeCitation && (
-        <div className="modal-overlay" onClick={() => setActiveCitation(null)}>
-          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3 className="modal-title">
-                Source: {activeCitation.documentName}
-              </h3>
-              <button
-                className="modal-close-btn"
-                onClick={() => setActiveCitation(null)}
-                aria-label="Close modal"
-              >
-                &times;
-              </button>
-            </div>
-            <div className="modal-body">
-              <p style={{ margin: "0 0 10px", color: "var(--text-muted)" }}>
-                Cited passage:
-              </p>
-              <blockquote className="citation-text-block">
-                "{activeCitation.passage}"
-              </blockquote>
-            </div>
+          <div>
+            <strong>Your workspace</strong>
+            <span>Conversations, with context.</span>
           </div>
         </div>
+      </aside>
+
+      <main
+        id="main-content"
+        className={styles.main}
+        inert={mobileNavigationOpen}
+      >
+        <header className={styles.header}>
+          <div className={styles.breadcrumb}>
+            <button
+              ref={menuButtonRef}
+              type="button"
+              className={styles.menuButton}
+              aria-label="Open navigation"
+              aria-controls="workspace-navigation"
+              aria-expanded={mobileNavigationOpen}
+              onClick={() => setMobileNavigationOpen(true)}
+            >
+              <Icon name="menu" />
+            </button>
+            <span className={styles.breadcrumbRoot}>Workspace</span>
+            <span className={styles.breadcrumbSlash} aria-hidden="true">
+              /
+            </span>
+            <h1>{currentSection}</h1>
+          </div>
+          <span
+            className={styles.connection}
+            data-state={
+              loadError ? "error" : loading || busy ? "busy" : "connected"
+            }
+            role="status"
+          >
+            <span aria-hidden="true" />
+            {loadError
+              ? "Connection unavailable"
+              : loading
+                ? "Connecting"
+                : busy
+                  ? "Responding"
+                  : "Connected"}
+          </span>
+        </header>
+        {workspaceError && (
+          <div className={styles.notice} role="alert">
+            <span>{workspaceError}</span>
+            <button
+              type="button"
+              onClick={() => setWorkspaceError(null)}
+              aria-label="Dismiss error"
+            >
+              <Icon name="close" size={16} />
+            </button>
+          </div>
+        )}
+        {dueReminders.length > 0 && activeTab !== "reminders" && (
+          <aside
+            className={styles.reminderNotice}
+            role="alert"
+            data-testid="reminder-due-banner"
+          >
+            <Icon name="reminders" size={17} />
+            <span>
+              <strong>Due now</strong> · {dueReminders[0].title}
+              {dueReminders.length > 1 && ` (+${dueReminders.length - 1} more)`}
+            </span>
+            <button
+              type="button"
+              onClick={() => selectTab("reminders")}
+              data-testid="view-due-reminder-btn"
+            >
+              View reminders <Icon name="right" size={14} />
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                void handleDismissBannerReminder(dueReminders[0].id)
+              }
+              aria-label="Dismiss due reminder"
+              data-testid="dismiss-due-reminder-btn"
+            >
+              <Icon name="close" size={16} />
+            </button>
+          </aside>
+        )}
+        <input
+          ref={fileInputRef}
+          id="file-uploader"
+          type="file"
+          accept=".pdf,.txt,.md"
+          onChange={handleFileUpload}
+          disabled={uploading}
+          hidden
+          aria-label="Choose a document"
+        />
+        <div
+          id="workspace-panel"
+          className={styles.panel}
+          role="tabpanel"
+          aria-labelledby={`tab-${activeTab}`}
+          tabIndex={0}
+          data-chat={activeTab === "chat"}
+        >
+          {activeTab === "goals" ? (
+            <GoalsWorkspace />
+          ) : activeTab === "tasks" ? (
+            <TasksWorkspace />
+          ) : activeTab === "notes" ? (
+            <NotesWorkspace />
+          ) : activeTab === "reminders" ? (
+            <RemindersWorkspace />
+          ) : activeTab === "documents" ? (
+            <section className={styles.library} aria-label="Document library">
+              <div className={styles.libraryHeader}>
+                <div>
+                  <p className={styles.overline}>Your reference shelf</p>
+                  <h2>Documents</h2>
+                  <p>Keep the source material close to the conversation.</p>
+                </div>
+                <button
+                  type="button"
+                  className={styles.primaryButton}
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploading}
+                >
+                  <Icon name="plus" size={17} />
+                  {uploading ? "Uploading…" : "Upload document"}
+                </button>
+              </div>
+              <div className={styles.librarySummary}>
+                <span>
+                  {documents.length}{" "}
+                  {documents.length === 1 ? "document" : "documents"}
+                  {documents.length > 0 && ` · ${readyDocuments} ready`}
+                </span>
+                <span>PDF, TXT & Markdown</span>
+              </div>
+              {(documentError || uploadError) && (
+                <div className={styles.notice} role="alert">
+                  <span>{documentError || uploadError}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      documentError
+                        ? void fetchDocuments()
+                        : fileInputRef.current?.click()
+                    }
+                  >
+                    Try again
+                  </button>
+                </div>
+              )}
+              {uploading && (
+                <p className={styles.uploadStatus} role="status">
+                  Uploading your document… It will be available after
+                  processing.
+                </p>
+              )}
+              {documents.length === 0 ? (
+                <div className={styles.libraryEmpty}>
+                  <Icon name="document" size={38} />
+                  <h3>A little context goes a long way.</h3>
+                  <p>
+                    Add a document to reference in your conversations.
+                    <br />
+                    You’ll see its processing status and any cited passages
+                    here.
+                  </p>
+                  <button
+                    type="button"
+                    className={styles.textButton}
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={uploading}
+                  >
+                    Choose your first document <Icon name="right" size={16} />
+                  </button>
+                </div>
+              ) : (
+                <ul className={styles.documentList} aria-label="Documents">
+                  {documents.map((document) => (
+                    <li key={document.id} className={styles.documentItem}>
+                      <div className={styles.documentIcon}>
+                        <Icon name="document" size={22} />
+                      </div>
+                      <div className={styles.documentInfo}>
+                        <h3>{document.filename}</h3>
+                        <span
+                          className={styles.documentStatus}
+                          data-status={document.status}
+                        >
+                          {documentStatuses[document.status] ?? document.status}
+                        </span>
+                        {document.status === "failed" &&
+                          document.error_message && (
+                            <p>{document.error_message}</p>
+                          )}
+                      </div>
+                      <button
+                        type="button"
+                        className={styles.iconButton}
+                        onClick={() => void handleDeleteDocument(document.id)}
+                        aria-label={`Delete ${document.filename}`}
+                      >
+                        <Icon name="trash" size={17} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          ) : (
+            <div className={styles.chatPanel}>
+              <section
+                ref={conversationRef}
+                className={styles.conversation}
+                aria-label="Conversation"
+                data-empty={isEmpty}
+                onScroll={(event) => {
+                  const container = event.currentTarget;
+                  followMessagesRef.current =
+                    container.scrollHeight -
+                      container.scrollTop -
+                      container.clientHeight <
+                    100;
+                }}
+              >
+                {loading ? (
+                  <div className={styles.loadingState} role="status">
+                    Opening your workspace…
+                  </div>
+                ) : loadError ? (
+                  <div className={styles.welcome} role="alert">
+                    <p className={styles.overline}>Let’s try that again</p>
+                    <h2>We couldn’t connect.</h2>
+                    <p>{loadError}</p>
+                    <button
+                      type="button"
+                      className={styles.textButton}
+                      onClick={() => window.location.reload()}
+                    >
+                      Retry connection <Icon name="right" size={16} />
+                    </button>
+                  </div>
+                ) : isEmpty ? (
+                  <div className={styles.welcome}>
+                    <div className={styles.orbit} aria-hidden="true">
+                      <span />
+                      <span />
+                    </div>
+                    <p className={styles.overline}>A new conversation</p>
+                    <h2>Room to think.</h2>
+                    <p>
+                      A question, a half-formed idea, a plan.
+                      <br />
+                      Start with whatever’s on your mind.
+                    </p>
+                    <button
+                      type="button"
+                      className={styles.contextLink}
+                      onClick={() => selectTab("documents")}
+                    >
+                      <Icon name="document" size={16} />
+                      Or bring a document into the conversation
+                      <Icon name="right" size={14} />
+                    </button>
+                  </div>
+                ) : (
+                  <ol
+                    className={styles.messageList}
+                    aria-live="polite"
+                    aria-label="Messages"
+                  >
+                    {conversation?.messages.map((message) => (
+                      <li
+                        className={styles.message}
+                        data-role={message.role}
+                        key={message.id}
+                      >
+                        <div className={styles.messageAuthor}>
+                          {message.role === "user" ? (
+                            "You"
+                          ) : (
+                            <>
+                              <span
+                                className={styles.assistantMark}
+                                aria-hidden="true"
+                              >
+                                o
+                              </span>
+                              ORI
+                            </>
+                          )}
+                        </div>
+                        <div className={styles.messageBody}>
+                          {message.content}
+                        </div>
+                        {message.role === "assistant" &&
+                          !!message.citations?.length && (
+                            <div className={styles.citations}>
+                              <span>Sources</span>
+                              {message.citations.map((citation, index) => {
+                                const sourceId =
+                                  citation.document_id || citation.source_id;
+                                const source = documents.find(
+                                  (document) => document.id === sourceId,
+                                );
+                                return (
+                                  <button
+                                    key={`${sourceId}-${index}`}
+                                    type="button"
+                                    onClick={() =>
+                                      void handleCitationClick(citation)
+                                    }
+                                  >
+                                    <Icon name="document" size={14} />
+                                    {source?.filename ?? "Source document"}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                      </li>
+                    ))}
+                    {busy && (
+                      <li
+                        className={styles.message}
+                        data-role="assistant"
+                        data-streaming="true"
+                      >
+                        <div className={styles.messageAuthor}>
+                          <span
+                            className={styles.assistantMark}
+                            aria-hidden="true"
+                          >
+                            o
+                          </span>
+                          ORI
+                        </div>
+                        <div className={styles.messageBody}>
+                          {stream.text || (
+                            <span className={styles.thinking}>
+                              Thinking<span aria-hidden="true">…</span>
+                            </span>
+                          )}
+                        </div>
+                      </li>
+                    )}
+                  </ol>
+                )}
+              </section>
+              <div className={styles.composerDock}>
+                <form className={styles.composer} onSubmit={send}>
+                  <label htmlFor="message" className="sr-only">
+                    Message ORI
+                  </label>
+                  <textarea
+                    ref={composerRef}
+                    id="message"
+                    value={draft}
+                    rows={2}
+                    onChange={(event) => setDraft(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (
+                        event.key === "Enter" &&
+                        !event.shiftKey &&
+                        !event.nativeEvent.isComposing
+                      ) {
+                        event.preventDefault();
+                        if (draft.trim() && !busy && !loading && conversation)
+                          event.currentTarget.form?.requestSubmit();
+                      }
+                    }}
+                    placeholder="Write what’s on your mind…"
+                    disabled={loading || !conversation || busy}
+                  />
+                  <div className={styles.composerToolbar}>
+                    <div className={styles.composerTools}>
+                      <button
+                        type="button"
+                        className={styles.attachButton}
+                        onClick={() => fileInputRef.current?.click()}
+                        aria-label="Upload a document"
+                        title="Upload a document"
+                        disabled={uploading}
+                      >
+                        <Icon name="attach" size={18} />
+                      </button>
+                      <span className={styles.toolbarDivider} />
+                      <button
+                        type="button"
+                        className={styles.contextCount}
+                        onClick={() => selectTab("documents")}
+                      >
+                        {readyDocuments
+                          ? `${readyDocuments} ${readyDocuments === 1 ? "document" : "documents"} available`
+                          : "Add context"}
+                      </button>
+                    </div>
+                    <button
+                      className={styles.sendButton}
+                      type="submit"
+                      disabled={
+                        loading || !conversation || busy || !draft.trim()
+                      }
+                      aria-label={busy ? "Working" : "Send"}
+                    >
+                      <Icon name="arrow" size={19} />
+                    </button>
+                  </div>
+                </form>
+                <div className={styles.composerFootnote}>
+                  <span>
+                    Enter to send <span aria-hidden="true">·</span> Shift +
+                    Enter for a new line
+                  </span>
+                  <span>Make room for a clearer thought.</span>
+                </div>
+                {uploading && (
+                  <p className={styles.uploadStatus} role="status">
+                    Uploading document…
+                  </p>
+                )}
+                {uploadError && (
+                  <p className={styles.error} role="alert">
+                    {uploadError}
+                  </p>
+                )}
+                {stream.error && (
+                  <p className={styles.error} role="alert">
+                    {stream.error}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </main>
+      {activeCitation && (
+        <Dialog
+          title={`Source: ${activeCitation.documentName}`}
+          onClose={() => setActiveCitation(null)}
+        >
+          <p className={styles.sourceLabel}>Cited passage</p>
+          <blockquote className={styles.sourcePassage}>
+            &quot;{activeCitation.passage}&quot;
+          </blockquote>
+        </Dialog>
       )}
     </div>
   );

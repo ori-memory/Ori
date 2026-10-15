@@ -11,6 +11,9 @@ import {
   type GoalResponse,
   type GoalUpdateRequest,
 } from "@/lib/api";
+import { Dialog } from "./ui/dialog";
+import { Icon } from "./ui/icon";
+import collectionStyles from "./collection-workspace.module.css";
 
 function errorMessage(error: unknown): string {
   if (error instanceof ApiFailure || error instanceof Error) {
@@ -176,10 +179,11 @@ export function GoalsWorkspace() {
   };
 
   return (
-    <div className="goals-view">
+    <div className={collectionStyles.view}>
       {/* Workspace Header */}
       <div className="goals-header">
         <div>
+          <p className="section-kicker">Looking ahead</p>
           <h2 className="goals-title">Goals</h2>
           <p className="goals-subtitle">
             Track key outcomes, target milestones, and personal objectives.
@@ -190,12 +194,16 @@ export function GoalsWorkspace() {
           onClick={openCreateModal}
           aria-label="Create new goal"
         >
-          <span>➕</span> New Goal
+          <Icon name="plus" size={16} /> New Goal
         </button>
       </div>
 
       {/* Status Filter Tabs */}
-      <div className="status-filter-bar" role="tablist" aria-label="Goal status filter">
+      <div
+        className="status-filter-bar"
+        role="tablist"
+        aria-label="Goal status filter"
+      >
         {(["all", "active", "completed", "paused", "cancelled"] as const).map(
           (s) => (
             <button
@@ -214,7 +222,7 @@ export function GoalsWorkspace() {
       {/* Global Error Banner */}
       {error && (
         <div className="error-banner" role="alert">
-          <span>⚠️ {error}</span>
+          <span>{error}</span>
           <button onClick={() => void fetchGoals()}>Retry</button>
         </div>
       )}
@@ -225,10 +233,7 @@ export function GoalsWorkspace() {
       ) : goals.length === 0 ? (
         <div className="empty-state">
           <p>No goals found.</p>
-          <button
-            className="create-goal-inline-btn"
-            onClick={openCreateModal}
-          >
+          <button className="create-goal-inline-btn" onClick={openCreateModal}>
             Create your first goal
           </button>
         </div>
@@ -258,7 +263,8 @@ export function GoalsWorkspace() {
                 <div className="goal-meta">
                   {goal.deadline && (
                     <span className="goal-deadline" title={goal.deadline}>
-                      📅 Due {formatDeadline(goal.deadline)}
+                      <Icon name="calendar" size={13} /> Due{" "}
+                      {formatDeadline(goal.deadline)}
                     </span>
                   )}
                   <span className="goal-date">
@@ -282,21 +288,21 @@ export function GoalsWorkspace() {
                       : `Complete ${goal.title}`
                   }
                 >
-                  {goal.status === "completed" ? "↩️ Reopen" : "✅ Complete"}
+                  {goal.status === "completed" ? "Reopen" : "Complete"}
                 </button>
                 <button
                   className="action-btn edit-btn"
                   onClick={() => openEditModal(goal)}
                   aria-label={`Edit ${goal.title}`}
                 >
-                  ✏️ Edit
+                  <Icon name="edit" size={14} /> Edit
                 </button>
                 <button
                   className="action-btn delete-btn"
                   onClick={() => void handleDelete(goal.id, goal.title)}
                   aria-label={`Delete ${goal.title}`}
                 >
-                  🗑️ Delete
+                  <Icon name="trash" size={14} /> Delete
                 </button>
               </div>
             </li>
@@ -306,129 +312,113 @@ export function GoalsWorkspace() {
 
       {/* Create / Edit Goal Modal */}
       {(isCreateOpen || editingGoal) && (
-        <div className="modal-overlay" onClick={closeModals}>
-          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3 className="modal-title">
-                {isCreateOpen ? "Create Goal" : "Edit Goal"}
-              </h3>
-              <button
-                className="modal-close-btn"
-                onClick={closeModals}
-                aria-label="Close modal"
-              >
-                &times;
-              </button>
+        <Dialog
+          title={isCreateOpen ? "Create Goal" : "Edit Goal"}
+          onClose={closeModals}
+        >
+          <form
+            onSubmit={isCreateOpen ? handleCreateSubmit : handleEditSubmit}
+            className="goal-form"
+          >
+            <div className="form-group">
+              <label htmlFor="goal-title">Title *</label>
+              <input
+                id="goal-title"
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g. Crack CAT, Learn LangChain"
+                maxLength={200}
+                required
+                autoFocus
+              />
             </div>
 
-            <form
-              onSubmit={isCreateOpen ? handleCreateSubmit : handleEditSubmit}
-              className="goal-form"
-            >
+            <div className="form-group">
+              <label htmlFor="goal-description">Description</label>
+              <textarea
+                id="goal-description"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Optional details or context…"
+                rows={3}
+              />
+            </div>
+
+            <div className="form-row">
               <div className="form-group">
-                <label htmlFor="goal-title">Title *</label>
-                <input
-                  id="goal-title"
-                  type="text"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g. Crack CAT, Learn LangChain"
-                  maxLength={200}
-                  required
-                  autoFocus
-                />
+                <label htmlFor="goal-priority">Priority</label>
+                <select
+                  id="goal-priority"
+                  value={priority}
+                  onChange={(e) =>
+                    setPriority(e.target.value as "low" | "medium" | "high")
+                  }
+                >
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                </select>
               </div>
 
-              <div className="form-group">
-                <label htmlFor="goal-description">Description</label>
-                <textarea
-                  id="goal-description"
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Optional details or context…"
-                  rows={3}
-                />
-              </div>
-
-              <div className="form-row">
+              {editingGoal && (
                 <div className="form-group">
-                  <label htmlFor="goal-priority">Priority</label>
+                  <label htmlFor="goal-status">Status</label>
                   <select
-                    id="goal-priority"
-                    value={priority}
+                    id="goal-status"
+                    value={status}
                     onChange={(e) =>
-                      setPriority(
-                        e.target.value as "low" | "medium" | "high",
-                      )
+                      setStatus(e.target.value as GoalResponse["status"])
                     }
                   >
-                    <option value="low">Low</option>
-                    <option value="medium">Medium</option>
-                    <option value="high">High</option>
+                    <option value="active">Active</option>
+                    <option value="completed">Completed</option>
+                    <option value="paused">Paused</option>
+                    <option value="cancelled">Cancelled</option>
                   </select>
                 </div>
-
-                {editingGoal && (
-                  <div className="form-group">
-                    <label htmlFor="goal-status">Status</label>
-                    <select
-                      id="goal-status"
-                      value={status}
-                      onChange={(e) =>
-                        setStatus(
-                          e.target.value as GoalResponse["status"],
-                        )
-                      }
-                    >
-                      <option value="active">Active</option>
-                      <option value="completed">Completed</option>
-                      <option value="paused">Paused</option>
-                      <option value="cancelled">Cancelled</option>
-                    </select>
-                  </div>
-                )}
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="goal-deadline">Target Deadline</label>
-                <input
-                  id="goal-deadline"
-                  type="datetime-local"
-                  value={deadline}
-                  onChange={(e) => setDeadline(e.target.value)}
-                />
-              </div>
-
-              {formError && (
-                <p className="error" role="alert">
-                  {formError}
-                </p>
               )}
+            </div>
 
-              <div className="modal-footer">
-                <button
-                  type="button"
-                  className="cancel-btn"
-                  onClick={closeModals}
-                  disabled={submitting}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="submit-btn"
-                  disabled={submitting || !title.trim()}
-                >
-                  {submitting
-                    ? "Saving…"
-                    : isCreateOpen
-                      ? "Create Goal"
-                      : "Save Changes"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+            <div className="form-group">
+              <label htmlFor="goal-deadline">Target Deadline</label>
+              <input
+                id="goal-deadline"
+                type="datetime-local"
+                value={deadline}
+                onChange={(e) => setDeadline(e.target.value)}
+              />
+            </div>
+
+            {formError && (
+              <p className="error" role="alert">
+                {formError}
+              </p>
+            )}
+
+            <div className="modal-footer">
+              <button
+                type="button"
+                className="cancel-btn"
+                onClick={closeModals}
+                disabled={submitting}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="submit-btn"
+                disabled={submitting || !title.trim()}
+              >
+                {submitting
+                  ? "Saving…"
+                  : isCreateOpen
+                    ? "Create Goal"
+                    : "Save Changes"}
+              </button>
+            </div>
+          </form>
+        </Dialog>
       )}
     </div>
   );
