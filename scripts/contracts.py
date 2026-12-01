@@ -141,6 +141,7 @@ def generate(destination: Path) -> list[Path]:
     generated_types.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(
         [
+            "npx",
             "pnpm",
             "--filter",
             "@ori/web",
@@ -152,6 +153,7 @@ def generate(destination: Path) -> list[Path]:
         ],
         cwd=ROOT,
         check=True,
+        shell=True,
     )
     written.append(generated_types)
     return written

@@ -126,3 +126,72 @@ def test_deterministic_failure_is_persisted_and_streamed(client: TestClient) -> 
     turn = client.get(f"/v1/turns/{turn_id}", headers=headers(subject))
     assert turn.json()["state"] == "failed"
     assert turn.json()["error_code"] == "mock_failure"
+
+
+def test_delete_conversation_and_cascades(client: TestClient) -> None:
+    subject = f"del-{uuid4()}"
+    # Create conversation with default title
+    res = client.post(
+        "/v1/conversations",
+        headers=headers(subject),
+        json={"title": "To be deleted"},
+    )
+    assert res.status_code == 201
+    conversation_id = res.json()["id"]
+
+    # Add a turn
+    turn_res = client.post(
+        f"/v1/conversations/{conversation_id}/turns",
+        headers={**headers(subject), "Idempotency-Key": str(uuid4())},
+        json={"content": "hello world"},
+    )
+    assert turn_res.status_code == 202
+
+    # Delete conversation
+    del_res = client.delete(
+        f"/v1/conversations/{conversation_id}",
+        headers=headers(subject),
+    )
+    assert del_res.status_code == 204
+
+    # Getting the conversation now should be 404
+    get_res = client.get(
+        f"/v1/conversations/{conversation_id}",
+        headers=headers(subject),
+    )
+    assert get_res.status_code == 404
+    assert get_res.json()["error"]["code"] == "conversation_not_found"
+
+    # Deleting again should be 404
+    del_again = client.delete(
+        f"/v1/conversations/{conversation_id}",
+        headers=headers(subject),
+    )
+    assert del_again.status_code == 404
+
+
+def test_conversation_auto_titling_on_first_turn(client: TestClient) -> None:
+    subject = f"autotitle-{uuid4()}"
+    # Create conversation with default "New conversation"
+    res = client.post(
+        "/v1/conversations",
+        headers=headers(subject),
+        json={"title": "New conversation"},
+    )
+    assert res.status_code == 201
+    conversation_id = res.json()["id"]
+
+    # First turn
+    turn_res = client.post(
+        f"/v1/conversations/{conversation_id}/turns",
+        headers={**headers(subject), "Idempotency-Key": str(uuid4())},
+        json={"content": "Learn machine learning fundamentals\nand deep neural networks"},
+    )
+    assert turn_res.status_code == 202
+
+    # Check conversation title
+    conv = client.get(
+        f"/v1/conversations/{conversation_id}",
+        headers=headers(subject),
+    ).json()
+    assert conv["title"] == "Learn machine learning fundamentals"

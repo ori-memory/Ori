@@ -22,3 +22,6 @@ test-results/
 
 *.db
 *.sqlite3
+data/
+scratch/
+

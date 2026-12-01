@@ -1,0 +1,23 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "limit": {
+      "default": 5,
+      "maximum": 50,
+      "minimum": 1,
+      "title": "Limit",
+      "type": "integer"
+    },
+    "query_text": {
+      "maxLength": 4000,
+      "minLength": 1,
+      "title": "Query Text",
+      "type": "string"
+    }
+  },
+  "required": [
+    "query_text"
+  ],
+  "title": "RetrievalQuery",
+  "type": "object"
+}

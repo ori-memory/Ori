@@ -1,5 +1,119 @@
 {
   "$defs": {
+    "AssistantCitationEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "event_id": {
+          "format": "uuid",
+          "title": "Event Id",
+          "type": "string"
+        },
+        "event_type": {
+          "const": "assistant.citation",
+          "default": "assistant.citation",
+          "title": "Event Type",
+          "type": "string"
+        },
+        "occurred_at": {
+          "format": "date-time",
+          "title": "Occurred At",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/AssistantCitationPayload"
+        },
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "sequence": {
+          "minimum": 1,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "turn_id": {
+          "format": "uuid",
+          "title": "Turn Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_id",
+        "sequence",
+        "occurred_at",
+        "turn_id",
+        "payload"
+      ],
+      "title": "AssistantCitationEvent",
+      "type": "object"
+    },
+    "AssistantCitationPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "chunk_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Chunk Id"
+        },
+        "document_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Document Id"
+        },
+        "end": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End"
+        },
+        "source_id": {
+          "format": "uuid",
+          "title": "Source Id",
+          "type": "string"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Start"
+        }
+      },
+      "required": [
+        "source_id"
+      ],
+      "title": "AssistantCitationPayload",
+      "type": "object"
+    },
     "AssistantDeltaEvent": {
       "additionalProperties": false,
       "properties": {
@@ -269,6 +383,7 @@
   },
   "discriminator": {
     "mapping": {
+      "assistant.citation": "#/$defs/AssistantCitationEvent",
       "assistant.delta": "#/$defs/AssistantDeltaEvent",
       "turn.completed": "#/$defs/TurnCompletedEvent",
       "turn.failed": "#/$defs/TurnFailedEvent",
@@ -282,6 +397,9 @@
     },
     {
       "$ref": "#/$defs/AssistantDeltaEvent"
+    },
+    {
+      "$ref": "#/$defs/AssistantCitationEvent"
     },
     {
       "$ref": "#/$defs/TurnCompletedEvent"

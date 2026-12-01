@@ -62,6 +62,18 @@
       "format": "uuid",
       "title": "User Message Id",
       "type": "string"
+    },
+    "user_timezone": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "User Timezone"
     }
   },
   "required": [

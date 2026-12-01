@@ -8,6 +8,8 @@ def test_m0_schemas_are_versioned_and_closed() -> None:
         "engine-event.schema.json",
         "engine-result.schema.json",
         "turn-request.schema.json",
+        "retrieval-query.schema.json",
+        "context-bundle.schema.json",
     }
     turn_request = schemas["turn-request.schema.json"]
     assert turn_request["additionalProperties"] is False
