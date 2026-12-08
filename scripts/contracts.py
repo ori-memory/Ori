@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -39,7 +40,9 @@ TIMESTAMP = datetime(2026, 8, 2, 0, 0, tzinfo=UTC)
 
 def write_json(path: Path, value: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    path.write_text(
+        json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
+    )
 
 
 async def engine_fixture(message: str) -> tuple[TurnRequest, list[dict[str, Any]]]:
@@ -139,10 +142,14 @@ def generate(destination: Path) -> list[Path]:
 
     generated_types = destination / "apps" / "web" / "src" / "generated" / "api.ts"
     generated_types.parent.mkdir(parents=True, exist_ok=True)
+    pnpm = shutil.which("pnpm")
+    if pnpm is None:
+        raise RuntimeError(
+            "Install the pnpm version declared in package.json before generating contracts."
+        )
     subprocess.run(
         [
-            "npx",
-            "pnpm",
+            pnpm,
             "--filter",
             "@ori/web",
             "exec",
@@ -153,7 +160,6 @@ def generate(destination: Path) -> list[Path]:
         ],
         cwd=ROOT,
         check=True,
-        shell=True,
     )
     written.append(generated_types)
     return written
@@ -167,7 +173,9 @@ def check() -> int:
         for temporary_path in generated:
             relative = temporary_path.relative_to(destination)
             committed = ROOT / relative
-            if not committed.exists() or committed.read_bytes() != temporary_path.read_bytes():
+            if not committed.exists() or committed.read_text(
+                encoding="utf-8"
+            ) != temporary_path.read_text(encoding="utf-8"):
                 stale.append(str(relative))
         if stale:
             print("Generated contracts are missing or stale:", file=sys.stderr)
