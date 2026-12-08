@@ -22,7 +22,6 @@ export type ReminderCreateRequest =
   components["schemas"]["ReminderCreateRequest"];
 export type ReminderUpdateRequest =
   components["schemas"]["ReminderUpdateRequest"];
-type ErrorEnvelope = components["schemas"]["ErrorEnvelope"];
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
 const DEV_SUBJECT = "local-user";
@@ -37,6 +36,17 @@ export class ApiFailure extends Error {
   }
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function fallbackMessage(status: number): string {
+  if (status === 401) return "Sign in to continue.";
+  if (status === 403) return "You do not have access to this resource.";
+  if (status === 429) return "Too many requests. Try again shortly.";
+  return `ORI could not complete the request (HTTP ${status}).`;
+}
+
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
   headers.set("Accept", "application/json");
@@ -45,34 +55,67 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
     headers.set("Content-Type", "application/json");
   }
 
-  const response = await fetch(`${API_URL}${path}`, { ...init, headers });
-  if (response.status === 204) {
-    return undefined as T;
-  }
-  const body: unknown = await response.json();
-  if (!response.ok) {
-    const error = body as ErrorEnvelope;
-    let message = error?.error?.message ?? "An error occurred";
-    const details = error?.error?.details as
-      { errors?: Array<{ msg?: string; message?: string }> } | undefined;
+  const timeout = AbortSignal.timeout(30_000);
+  const signal = init?.signal
+    ? AbortSignal.any([timeout, init.signal])
+    : timeout;
+  let response: Response;
+  let text: string;
+  try {
+    response = await fetch(`${API_URL}${path}`, { ...init, headers, signal });
+    if (response.status === 204) return undefined as T;
+    text = await response.text();
+  } catch (error) {
     if (
-      details?.errors &&
-      Array.isArray(details.errors) &&
-      details.errors.length > 0
+      timeout.aborted ||
+      (error instanceof DOMException && error.name === "TimeoutError")
     ) {
-      const firstError = details.errors[0];
-      const specificMsg = firstError.msg || firstError.message;
-      if (specificMsg) {
-        message = specificMsg.replace(/^Value error,\s*/i, "");
-      }
+      throw new ApiFailure("The request timed out.", "request_timeout", 0);
+    }
+    if (init?.signal?.aborted) {
+      throw new ApiFailure(
+        "The request was cancelled.",
+        "request_cancelled",
+        0,
+      );
     }
     throw new ApiFailure(
-      message,
-      error?.error?.code ?? "unknown_error",
-      response.status,
+      "Could not reach ORI. Check your connection.",
+      "network_error",
+      0,
     );
   }
-  return body as T;
+
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    if (response.ok) {
+      throw new ApiFailure(
+        "ORI returned an unreadable response.",
+        "invalid_response",
+        response.status,
+      );
+    }
+  }
+  if (response.ok) return body as T;
+
+  const error = isRecord(body) && isRecord(body.error) ? body.error : {};
+  const code =
+    typeof error.code === "string" ? error.code : `http_${response.status}`;
+  const details = isRecord(error.details) ? error.details.errors : null;
+  const first =
+    Array.isArray(details) && isRecord(details[0]) ? details[0] : {};
+  const detail = first.msg ?? first.message;
+  const message =
+    typeof detail === "string"
+      ? detail.replace(/^Value error,\s*/i, "")
+      : error.message;
+  throw new ApiFailure(
+    typeof message === "string" ? message : fallbackMessage(response.status),
+    code,
+    response.status,
+  );
 }
 
 export function listConversations(): Promise<ConversationSummary[]> {
