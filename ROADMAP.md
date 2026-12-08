@@ -26,6 +26,8 @@ Release 0.1
 
 Milestone 3 adds long-term memory after retrieval and deletion are trustworthy. Milestones 4–6 are later product work.
 
+The production-readiness branch starts at the merged M2 ingestion and productivity implementation. Its acceptance checks cover M1 conversation reliability, M2 document grounding, and the inherited productivity workflows listed in PLAN.md. Merging those implementations did not verify the milestone gates. Record branch evidence in `docs/development/IMPLEMENTATION_TRACKER.md`.
+
 Ownership and collaboration rules are defined in [AGENTS.md](AGENTS.md). This roadmap assigns outcomes, dependencies, and integration gates. Work may proceed in parallel only after the contracts named for that milestone are published. Three isolated implementations do not complete a milestone; its integration gate must pass through the client, backend, and intelligence boundaries.
 
 ## 2. Milestone 0 — Contracts and scaffold

@@ -66,6 +66,7 @@ The user asks ORI to remember a preference, fact, or commitment. In a later conv
 - Clear loading, processing, empty, retry, and failure states
 - Basic telemetry for API, retrieval, and model failures
 - A small synthetic evaluation set for answer grounding and retrieval quality
+- The production-readiness branch must also verify the existing private tasks, goals, notes, in-app reminders, and their supported chat commands. Completion includes persistence across sessions and isolation between accounts.
 
 ### Deliberately deferred
 
