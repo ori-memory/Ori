@@ -1,4 +1,6 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from typing import Any
 from uuid import uuid4
 
@@ -17,6 +19,39 @@ def create_conversation(client: TestClient, subject: str) -> str:
     )
     assert response.status_code == 201
     return str(response.json()["id"])
+
+
+def test_concurrent_turn_retries_and_user_scoped_keys(client: TestClient) -> None:
+    subject = f"concurrent-{uuid4()}"
+    conversation = create_conversation(client, subject)
+    key = str(uuid4())
+    barrier = Barrier(2)
+
+    def submit() -> str:
+        barrier.wait(timeout=10)
+        result = client.post(
+            f"/v1/conversations/{conversation}/turns",
+            headers={**headers(subject), "Idempotency-Key": key},
+            json={"content": "one logical send"},
+        )
+        assert result.status_code == 202
+        return str(result.json()["id"])
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        left, right = [pool.submit(submit) for _ in range(2)]
+        assert left.result() == right.result()
+
+    history = client.get(f"/v1/conversations/{conversation}", headers=headers(subject)).json()
+    assert [message["role"] for message in history["messages"]] == ["user", "assistant"]
+    other_subject = f"concurrent-{uuid4()}"
+    other = create_conversation(client, other_subject)
+    independent = client.post(
+        f"/v1/conversations/{other}/turns",
+        headers={**headers(other_subject), "Idempotency-Key": key},
+        json={"content": "independent send"},
+    )
+    assert independent.status_code == 202
+    assert independent.json()["id"] != left.result()
 
 
 def read_sse(
@@ -81,10 +116,17 @@ def test_text_turn_persists_and_replays_through_sse(client: TestClient) -> None:
     duplicate = client.post(
         f"/v1/conversations/{conversation_id}/turns",
         headers={**headers(subject), "Idempotency-Key": idempotency_key},
-        json={"content": "this must not be added"},
+        json={"content": "hello from the browser"},
     )
     assert duplicate.status_code == 202
     assert duplicate.json()["id"] == turn_id
+    conflict = client.post(
+        f"/v1/conversations/{conversation_id}/turns",
+        headers={**headers(subject), "Idempotency-Key": idempotency_key},
+        json={"content": "different message"},
+    )
+    assert conflict.status_code == 409
+    assert conflict.json()["error"]["code"] == "idempotency_conflict"
     assert (
         len(
             client.get(f"/v1/conversations/{conversation_id}", headers=headers(subject)).json()[

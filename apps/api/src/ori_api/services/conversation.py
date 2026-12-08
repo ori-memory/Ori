@@ -12,6 +12,7 @@ from ori_intelligence import (
     TurnRequest,
 )
 from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, selectinload
 
 from ori_api.database import SessionLocal
@@ -34,10 +35,12 @@ def _user_for_subject(session: Session, subject: str) -> User:
     user = session.scalar(select(User).where(User.external_subject == subject))
     if user is not None:
         return user
-    user = User(id=uuid4(), external_subject=subject)
-    session.add(user)
-    session.flush()
-    return user
+    session.execute(
+        insert(User)
+        .values(id=uuid4(), external_subject=subject)
+        .on_conflict_do_nothing(index_elements=[User.external_subject])
+    )
+    return session.scalars(select(User).where(User.external_subject == subject)).one()
 
 
 def create_conversation(session: Session, subject: str, title: str) -> Conversation:
@@ -93,6 +96,9 @@ def create_turn(
     idempotency_key: str,
 ) -> tuple[Turn, bool]:
     user = _user_for_subject(session, subject)
+    # Keys are scoped to the user, including across conversations. Serialize only
+    # the short creation transaction. Model execution starts after commit.
+    session.execute(select(User.id).where(User.id == user.id).with_for_update())
     existing = session.scalar(
         select(Turn).where(
             Turn.user_id == user.id,
@@ -100,6 +106,15 @@ def create_turn(
         )
     )
     if existing is not None:
+        original = session.get(Message, existing.user_message_id)
+        if (
+            existing.conversation_id != conversation_id
+            or original is None
+            or original.content != content
+        ):
+            raise ApiError(
+                409, "idempotency_conflict", "This key already identifies a different turn."
+            )
         session.commit()
         return existing, False
 

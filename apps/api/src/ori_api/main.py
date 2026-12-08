@@ -228,7 +228,11 @@ def create_app() -> FastAPI:
         "/v1/conversations/{conversation_id}/turns",
         response_model=TurnResponse,
         status_code=status.HTTP_202_ACCEPTED,
-        responses={404: {"model": ErrorEnvelope}, 422: {"model": ErrorEnvelope}},
+        responses={
+            404: {"model": ErrorEnvelope},
+            409: {"model": ErrorEnvelope},
+            422: {"model": ErrorEnvelope},
+        },
         tags=["turns"],
     )
     def post_turn(
