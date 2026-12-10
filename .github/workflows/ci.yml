@@ -3,38 +3,24 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [master]
+    branches: [master, "nikhil/ori-production-ready"]
 
 permissions:
   contents: read
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: pgvector/pgvector:pg16
-        env:
-          POSTGRES_DB: ori
-          POSTGRES_USER: ori
-          POSTGRES_PASSWORD: ori
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U ori -d ori"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
+    runs-on: ubuntu-24.04
     env:
       ORI_ENV: test
-      ORI_DATABASE_URL: postgresql+psycopg://ori:ori@127.0.0.1:5432/ori
+      ORI_DATABASE_URL: postgresql+psycopg://ori:ori@127.0.0.1:54329/ori_test
       ORI_WEB_ORIGIN: http://127.0.0.1:3000
       NEXT_PUBLIC_API_URL: http://127.0.0.1:8000
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
         with:
-          version: 0.5.15
+          version: 0.13.13
           enable-cache: true
       - uses: pnpm/action-setup@v4
         with:
@@ -45,9 +31,25 @@ jobs:
           cache: pnpm
       - name: Install locked dependencies
         run: make setup
+      - name: Initialize native PostgreSQL and pgvector
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-16 postgresql-16-pgvector
+          sudo pg_createcluster 16 ori-ci --start --port 54329
+          sudo -u postgres psql -p 54329 -v ON_ERROR_STOP=1 -c "CREATE ROLE ori LOGIN PASSWORD 'ori'"
+          sudo -u postgres createdb -p 54329 --owner=ori ori_test
+          sudo -u postgres psql -p 54329 -d ori_test -v ON_ERROR_STOP=1 -c 'CREATE EXTENSION vector'
       - name: Verify contracts and all workstreams
         run: make check build
       - name: Install browser
         run: pnpm --filter @ori/web exec playwright install --with-deps chromium
       - name: Run vertical browser flow
         run: make e2e-ci
+      - name: Verify OIDC login with the local issuer
+        env:
+          ORI_E2E_OIDC: "1"
+        run: make e2e-ci
+      - name: Audit dependency advisories
+        run: |
+          uvx --from pip-audit pip-audit --path .venv/lib/python3.12/site-packages --skip-editable
+          pnpm audit --prod

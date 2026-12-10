@@ -1,0 +1,21 @@
+[Unit]
+Description=ORI ingestion and reminder worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ori
+Group=ori
+WorkingDirectory=/opt/ori/current
+EnvironmentFile=/etc/ori/api.env
+ExecStart=/opt/ori/current/.venv/bin/python -m ori_api.worker
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=180
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -145,7 +145,7 @@ A consumer must be able to develop from the published schema and committed fixtu
 
 ## 7. Commands and verification
 
-Run commands from the repository root. The supported toolchain is Python 3.12 through `uv`, Node.js 22, pnpm 10.28.1, Docker, and GNU Make. Copy `.env.example` to `.env` only when local values need to differ from the safe defaults.
+Run commands from the repository root. The supported toolchain is Python 3.12.8 through `uv`, Node.js 22, pnpm 10.28.1 and PostgreSQL with pgvector. Windows contributors can use PowerShell 7 and the native [setup commands](README.md). GNU Make and Compose remain available for contributors using the original setup. Copy `.env.example` to `.env` only when local values need to differ from the safe defaults.
 
 Fresh local setup:
 
