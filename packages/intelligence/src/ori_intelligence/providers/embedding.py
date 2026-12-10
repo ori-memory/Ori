@@ -67,7 +67,9 @@ class GeminiEmbeddingProvider:
         else:
             if not api_key:
                 raise ValueError("API key must be provided for GeminiEmbeddingProvider.")
-            self.client = genai.Client(api_key=api_key)
+            self.client = genai.Client(
+                api_key=api_key, http_options=types.HttpOptions(timeout=20_000)
+            )
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         if not texts:
@@ -84,9 +86,7 @@ class GeminiEmbeddingProvider:
                     config=types.EmbedContentConfig(output_dimensionality=self.dimension),
                 )
             except Exception as exc:
-                raise RuntimeError(
-                    f"Gemini embedding generation failed for model '{self.model}': {exc}"
-                ) from exc
+                raise RuntimeError("Gemini embedding generation failed.") from exc
 
             if not response or not getattr(response, "embeddings", None):
                 raise RuntimeError("Gemini embedding API returned empty or invalid response.")

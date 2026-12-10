@@ -4,9 +4,9 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from ori_intelligence.ingestion.chunker import FixedWordOverlapChunker
+from ori_intelligence.ingestion.chunker import FixedWordOverlapChunker, TextChunk
 from ori_intelligence.ingestion.cleaner import TextCleaner
-from ori_intelligence.ingestion.extractor import get_extractor
+from ori_intelligence.ingestion.extractor import PDFExtractor, TextExtractor
 from ori_intelligence.providers.embedding import EmbeddingProvider
 from pypdf.errors import PdfReadError
 from sqlalchemy import func, or_, select
@@ -202,11 +202,24 @@ def process_document_job(
         content = get_storage_adapter().download(claim.storage_key)
         if len(content) > MAX_UPLOAD_BYTES:
             raise ValueError("Stored document exceeds the upload limit.")
-        raw = get_extractor(claim.filename).extract(claim.filename, content)
-        if len(raw) > 2_000_000:
-            raise ValueError("Document has too much extractable text.")
-        clean = TextCleaner().clean(raw)
-        chunks = FixedWordOverlapChunker(chunk_size=900, overlap=150).chunk(clean)
+        pages = (
+            PDFExtractor().iter_pages(content)
+            if claim.filename.lower().endswith(".pdf")
+            else iter([(None, TextExtractor().extract(claim.filename, content))])
+        )
+        chunks: list[TextChunk] = []
+        text_size = 0
+        cleaner = TextCleaner()
+        chunker = FixedWordOverlapChunker(chunk_size=900, overlap=150)
+        for page, raw in pages:
+            text_size += len(raw)
+            if text_size > 2_000_000:
+                raise ValueError("Document has too much extractable text.")
+            for chunk in chunker.chunk(cleaner.clean(raw)):
+                if page is not None:
+                    chunk.locator = {**(chunk.locator or {}), "page": page}
+                chunk.ordinal = len(chunks)
+                chunks.append(chunk)
         if not chunks or len(chunks) > 1000:
             raise ValueError("The document has no text or exceeds the indexing limit.")
 

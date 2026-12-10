@@ -88,6 +88,7 @@ def test_document_upload_and_processing_pipeline(client: TestClient) -> None:
         chunks = session.query(doc_repo.DocumentChunk).filter_by(document_id=document_id).all()
         assert len(chunks) > 0
         assert chunks[0].text is not None
+        assert chunks[0].locator is not None and chunks[0].locator["page"] == 1
         assert len(chunks[0].embedding) == 1536
 
         # Test pgvector cosine search logic

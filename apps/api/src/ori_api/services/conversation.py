@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from collections.abc import Sequence
 from uuid import UUID, uuid4
@@ -402,37 +403,40 @@ async def process_turn(
                 user_timezone=user_timezone,
             )
 
-        async for event in engine.run_turn(request):
-            if isinstance(event, EngineDeltaEvent):
-                _record_delta(turn_id, event.text)
-            elif isinstance(event, EngineCompletedEvent):
-                # If command is present, execute it deterministically
-                if event.result.command is not None:
-                    with SessionLocal() as session:
-                        user = session.get(User, turn.user_id)
-                        if user is None:
-                            raise RuntimeError("user disappeared")
-                        from ori_api.services.command_executor import execute_command
+        async with asyncio.timeout(180):
+            async for event in engine.run_turn(request):
+                if isinstance(event, EngineDeltaEvent):
+                    _record_delta(turn_id, event.text)
+                elif isinstance(event, EngineCompletedEvent):
+                    # If command is present, execute it deterministically
+                    if event.result.command is not None:
+                        with SessionLocal() as session:
+                            user = session.get(User, turn.user_id)
+                            if user is None:
+                                raise RuntimeError("user disappeared")
+                            from ori_api.services.command_executor import execute_command
 
-                        _success, confirmation_message = execute_command(
-                            session=session,
-                            subject=user.external_subject,
-                            command=event.result.command,
-                            user_timezone=user_timezone,
-                        )
-                    _record_completion(turn_id, confirmation_message, event.result.citations)
-                else:
-                    _record_completion(turn_id, event.result.answer, event.result.citations)
-                return
-            elif isinstance(event, EngineFailedEvent):
-                _record_failure(
-                    turn_id,
-                    event.error.code,
-                    event.error.message,
-                    event.error.retryable,
-                )
-                return
+                            _success, confirmation_message = execute_command(
+                                session=session,
+                                subject=user.external_subject,
+                                command=event.result.command,
+                                user_timezone=user_timezone,
+                            )
+                        _record_completion(turn_id, confirmation_message, event.result.citations)
+                    else:
+                        _record_completion(turn_id, event.result.answer, event.result.citations)
+                    return
+                elif isinstance(event, EngineFailedEvent):
+                    _record_failure(
+                        turn_id,
+                        event.error.code,
+                        event.error.message,
+                        event.error.retryable,
+                    )
+                    return
         _record_failure(turn_id, "engine_incomplete", "The engine ended without a result.", False)
-    except Exception:
-        logger.exception("turn processing failed", extra={"turn_id": str(turn_id)})
+    except TimeoutError:
+        _record_failure(turn_id, "model_timeout", "The model response timed out.", True)
+    except Exception as error:
+        logger.warning("Turn failed turn_id=%s error_type=%s", turn_id, type(error).__name__)
         _record_failure(turn_id, "internal_error", "The response could not be completed.", True)

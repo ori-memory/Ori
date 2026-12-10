@@ -1,5 +1,6 @@
 import io
 import os
+from collections.abc import Iterator
 from typing import Protocol
 
 from google import genai
@@ -29,14 +30,17 @@ class PDFExtractor:
     """Extracts text from PDF files using pypdf (fallback text-only)."""
 
     def extract(self, filename: str, content: bytes) -> str:
+        return "\n".join(text for _, text in self.iter_pages(content))
+
+    def iter_pages(self, content: bytes) -> Iterator[tuple[int, str]]:
         pdf_file = io.BytesIO(content)
         reader = PdfReader(pdf_file)
-        text_parts = []
-        for page in reader.pages:
+        if reader.is_encrypted or len(reader.pages) > 500:
+            raise ValueError("PDF is encrypted or has more than 500 pages.")
+        for number, page in enumerate(reader.pages, start=1):
             page_text = page.extract_text()
             if page_text:
-                text_parts.append(page_text)
-        return "\n".join(text_parts)
+                yield number, page_text
 
 
 class GeminiDocumentExtractor:

@@ -1,8 +1,10 @@
 import asyncio
+import logging
 import os
 import re
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
+from time import perf_counter
 from uuid import UUID
 
 from google import genai
@@ -24,6 +26,8 @@ from ori_intelligence.models import (
     TurnRequest,
 )
 from ori_intelligence.retrieval import RetrievalPort
+
+logger = logging.getLogger(__name__)
 
 
 def parse_citations(raw_text: str, context_items: list[ContextItem]) -> tuple[str, list[Citation]]:
@@ -173,11 +177,14 @@ class GeminiRAGAssistantEngine:
             raise ValueError("GEMINI_API_KEY must be set for GeminiRAGAssistantEngine.")
         self.model_name = model_name or os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
         self.fallback_model = os.environ.get("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite")
-        self.client = genai.Client(api_key=self.api_key)
+        self.client = genai.Client(
+            api_key=self.api_key, http_options=types.HttpOptions(timeout=30_000)
+        )
         self.retrieval_port = retrieval_port
         self.context_port = context_port
 
     async def run_turn(self, request: TurnRequest) -> AsyncIterator[EngineEvent]:
+        started = perf_counter()
         try:
             # 1. First classify intent using Gemini structured output
             now_utc = datetime.now(UTC).isoformat()
@@ -326,32 +333,33 @@ class GeminiRAGAssistantEngine:
             if needs_context and reqs is not None:
                 if self.context_port is not None:
                     try:
-                        context_bundle = self.context_port.assemble_context(
+                        context_bundle = await asyncio.to_thread(
+                            self.context_port.assemble_context,
                             query_text=request.message,
                             requirements=reqs,
                             user_timezone=request.user_timezone,
                         )
                     except Exception as exc:
-                        context_bundle.retrieval_errors["context_assembly"] = str(exc)
+                        context_bundle.retrieval_errors["context_assembly"] = type(exc).__name__
                 elif reqs.include_documents and self.retrieval_port is not None:
                     try:
                         query = RetrievalQuery(query_text=request.message, limit=5)
-                        doc_bundle = self.retrieval_port.search(query)
+                        doc_bundle = await asyncio.to_thread(self.retrieval_port.search, query)
                         context_bundle.documents = doc_bundle.items
                         context_bundle.items = doc_bundle.items
                     except Exception as exc:
-                        context_bundle.retrieval_errors["documents"] = str(exc)
+                        context_bundle.retrieval_errors["documents"] = type(exc).__name__
             elif (
                 intent_result is None or intent_result.intent == "rag_question"
             ) and self.retrieval_port is not None:
                 # Fallback if intent_result is None and legacy retrieval_port provided
                 try:
                     query = RetrievalQuery(query_text=request.message, limit=5)
-                    doc_bundle = self.retrieval_port.search(query)
+                    doc_bundle = await asyncio.to_thread(self.retrieval_port.search, query)
                     context_bundle.documents = doc_bundle.items
                     context_bundle.items = doc_bundle.items
                 except Exception as exc:
-                    context_bundle.retrieval_errors["documents"] = str(exc)
+                    context_bundle.retrieval_errors["documents"] = type(exc).__name__
 
             document_items = context_bundle.documents or context_bundle.items
 
@@ -565,16 +573,18 @@ class GeminiRAGAssistantEngine:
                     model=active_model,
                     prompt_version=prompt_version,
                     usage={"input_tokens": input_tokens, "output_tokens": output_tokens},
-                    latency_ms=0,
-                    provider_request_id="gemini-req",
+                    latency_ms=round((perf_counter() - started) * 1000),
                 )
             )
 
         except Exception as exc:
+            logger.warning(
+                "Gemini turn failed turn_id=%s error_type=%s", request.turn_id, type(exc).__name__
+            )
             yield EngineFailedEvent(
                 error=EngineFailure(
                     code="gemini_generation_failed",
-                    message=f"Gemini streaming turn failed: {exc}"[:500],
+                    message="The model could not complete the response.",
                     retryable=True,
                 )
             )

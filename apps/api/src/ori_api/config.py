@@ -1,4 +1,5 @@
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
@@ -73,6 +74,15 @@ class Settings(BaseSettings):
                 raise ValueError("Production requires a configured Gemini API key.")
             if self.embedding_provider != "gemini":
                 raise ValueError("Production requires Gemini embeddings.")
+            if self.embedding_dimension != 1536:
+                raise ValueError("The current PostgreSQL schema uses 1536 embedding dimensions.")
+            if not self.web_origin.startswith("https://"):
+                raise ValueError("Production requires an HTTPS web origin.")
+            if (
+                not self.azure_storage_connection_string
+                and not Path(self.local_storage_root).is_absolute()
+            ):
+                raise ValueError("Production requires a persistent absolute upload directory.")
 
 
 @lru_cache
