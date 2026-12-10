@@ -35,3 +35,5 @@ if ($SkipBrowser) {
 } else {
     Invoke-Check pnpm @("--filter", "@ori/web", "e2e")
 }
+Invoke-Check uvx @("--from", "pip-audit", "pip-audit", "--path", ".venv/Lib/site-packages", "--skip-editable", "--desc", "off", "--progress-spinner", "off")
+Invoke-Check pnpm @("audit", "--prod")

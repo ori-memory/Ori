@@ -41,6 +41,11 @@ jobs:
           sudo -u postgres psql -p 54329 -d ori_test -v ON_ERROR_STOP=1 -c 'CREATE EXTENSION vector'
       - name: Verify contracts and all workstreams
         run: make check build
+      - name: Record source coverage
+        run: |
+          uv run --with coverage==7.18.0 coverage run --source=ori_api,ori_intelligence -m pytest -q
+          uv run --with coverage==7.18.0 coverage report --skip-covered
+          pnpm --filter @ori/web test:coverage
       - name: Install browser
         run: pnpm --filter @ori/web exec playwright install --with-deps chromium
       - name: Run vertical browser flow

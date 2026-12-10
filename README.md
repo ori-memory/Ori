@@ -8,14 +8,15 @@ In the existing contribution checkout, select `git switch nikhil/ori-production-
 
 Install PowerShell 7, Git, uv 0.13.13, Python 3.12.8 via uv, Node.js 22 and pnpm 10.28.1. Use native PostgreSQL with pgvector. Version 17 with pgvector 0.8.7 was used for local verification and CI targets PostgreSQL 16. The pgvector project documents building the extension using the Visual Studio x64 toolchain. Run tests against a separate database. [pgvector installation](https://github.com/pgvector/pgvector#windows)
 
-From the repository root after selecting the contribution branch, run the following. Replace the connection URLs with your local development and test database URLs. Install the vector extension once in each database as the database administrator.
+Install PostgreSQL and pgvector for your Windows architecture, start the service, and create the development and test databases. Install the vector extension in each database as its owner or an administrator. Add the PostgreSQL bin directory to `PATH` if `psql` is not discoverable.
+
+From the repository root after selecting the contribution branch, run setup. It checks the pinned runtimes, installs locked dependencies, connects to the configured PostgreSQL database, verifies pgvector operations, and prepares the local storage directory. It does not install or modify a system service.
 
 ```powershell
 uv python install 3.12.8
-uv sync --all-packages --group dev --frozen
-pnpm install --frozen-lockfile
 $env:ORI_DATABASE_URL = 'postgresql+psycopg://ori:ori@127.0.0.1:54329/ori'
 $env:ORI_ENV = 'test'
+pwsh -File scripts/setup.ps1
 pwsh -File scripts/dev.ps1
 ```
 

@@ -15,6 +15,8 @@ export default defineConfig({
   testMatch: oidc ? "**/oidc.spec.ts" : "**/*.spec.ts",
   testIgnore: oidc ? [] : "**/oidc.spec.ts",
   fullyParallel: false,
+  // Development flows share a browser identity and a disposable database.
+  workers: 1,
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? "github" : "list",
   use: {
