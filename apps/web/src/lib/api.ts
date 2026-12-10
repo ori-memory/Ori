@@ -1,4 +1,6 @@
 import type { components } from "@/generated/api";
+import validateStreamEvent from "@/generated/stream-validator.cjs";
+import { addIdentity, expireIdentity } from "@/lib/auth";
 
 export type ConversationSummary = components["schemas"]["ConversationSummary"];
 export type ConversationDetail = components["schemas"]["ConversationDetail"];
@@ -24,7 +26,6 @@ export type ReminderUpdateRequest =
   components["schemas"]["ReminderUpdateRequest"];
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
-const DEV_SUBJECT = "local-user";
 
 export class ApiFailure extends Error {
   constructor(
@@ -50,7 +51,7 @@ function fallbackMessage(status: number): string {
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
   headers.set("Accept", "application/json");
-  headers.set("X-Dev-User", DEV_SUBJECT);
+  await addIdentity(headers);
   if (init?.body) {
     headers.set("Content-Type", "application/json");
   }
@@ -99,6 +100,7 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
     }
   }
   if (response.ok) return body as T;
+  if (response.status === 401) await expireIdentity();
 
   const error = isRecord(body) && isRecord(body.error) ? body.error : {};
   const code =
@@ -144,6 +146,7 @@ export function deleteConversation(conversationId: string): Promise<void> {
 export function createTurn(
   conversationId: string,
   content: string,
+  idempotencyKey: string = crypto.randomUUID(),
 ): Promise<TurnResponse> {
   const userTimezone =
     typeof Intl !== "undefined" && Intl.DateTimeFormat
@@ -153,7 +156,7 @@ export function createTurn(
   return requestJson(`/v1/conversations/${conversationId}/turns`, {
     method: "POST",
     headers: {
-      "Idempotency-Key": crypto.randomUUID(),
+      "Idempotency-Key": idempotencyKey,
       "X-User-Timezone": userTimezone,
     },
     body: JSON.stringify({ content }),
@@ -165,28 +168,28 @@ export function turnEventsUrl(turnId: string): string {
 }
 
 export function parseStreamEvent(data: string): StreamEvent {
-  const value: unknown = JSON.parse(data);
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    !("schema_version" in value) ||
-    value.schema_version !== 1 ||
-    !("event_type" in value) ||
-    ![
-      "turn.started",
-      "assistant.delta",
-      "assistant.citation",
-      "turn.completed",
-      "turn.failed",
-    ].includes(String(value.event_type))
-  ) {
-    throw new ApiFailure(
-      "The event stream returned an unknown contract.",
-      "invalid_event",
-      0,
-    );
+  let value: unknown;
+  try {
+    value = JSON.parse(data);
+  } catch {
+    throw new ApiFailure("Invalid stream JSON.", "invalid_event", 0);
   }
-  return value as StreamEvent;
+  if (
+    !isRecord(value) ||
+    value.schema_version !== 1 ||
+    typeof value.event_type !== "string" ||
+    !validateStreamEvent(value)
+  ) {
+    throw new ApiFailure("Invalid stream event.", "invalid_event", 0);
+  }
+  return value;
+}
+
+export async function streamHeaders(lastEventId?: string): Promise<Headers> {
+  const headers = new Headers({ Accept: "text/event-stream" });
+  await addIdentity(headers);
+  if (lastEventId) headers.set("Last-Event-ID", lastEventId);
+  return headers;
 }
 
 export function listDocuments(): Promise<DocumentSummary[]> {
@@ -220,17 +223,30 @@ export async function uploadFileToStorage(
   uploadUrl: string,
   file: File,
 ): Promise<void> {
-  const targetUrl = uploadUrl.startsWith("http")
-    ? uploadUrl
-    : `${API_URL}${uploadUrl}`;
-
-  const response = await fetch(targetUrl, {
+  const target = new URL(uploadUrl, API_URL);
+  if (target.origin !== new URL(API_URL).origin)
+    throw new ApiFailure(
+      "Unrecognized upload destination.",
+      "invalid_upload_url",
+      0,
+    );
+  const headers = new Headers();
+  await addIdentity(headers);
+  const response = await fetch(target.href, {
     method: "PUT",
+    headers,
     body: file,
+    signal: AbortSignal.timeout(120_000),
+    redirect: "error",
   });
 
   if (!response.ok) {
-    throw new Error(`Failed to upload file. Status code: ${response.status}`);
+    if (response.status === 401) await expireIdentity();
+    throw new ApiFailure(
+      fallbackMessage(response.status),
+      "upload_failed",
+      response.status,
+    );
   }
 }
 

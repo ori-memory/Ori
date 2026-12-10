@@ -402,6 +402,7 @@ Every screen must handle loading, empty, success, partial/processing, retryable 
 ## 11. Security and operations
 
 - The API validates JWT signature, issuer, audience, and expiry.
+- Uploads use a short-lived, authenticated API slot scoped to its owner and one object. The API enforces the byte limit before writing to private filesystem or Azure Blob storage.
 - Storage URLs are short-lived and scoped to one object and operation.
 - Secrets and model credentials remain server-side and move to Key Vault in deployed environments.
 - Logs contain IDs, timings, status, and usage by default—not complete messages or document text.

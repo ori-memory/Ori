@@ -10,12 +10,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from ori_intelligence import AssistantEngine, DeterministicAssistantEngine, GeminiRAGAssistantEngine
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import RequestResponseEndpoint
 
 import ori_api.repositories.document as doc_repo
 from ori_api.adapters.context import PostgreSQLContextAdapter
 from ori_api.adapters.retrieval import PostgreSQLRetrievalAdapter
-from ori_api.adapters.storage import get_storage_adapter
+from ori_api.adapters.storage import MAX_UPLOAD_BYTES, get_storage_adapter
 from ori_api.config import get_settings
 from ori_api.database import SessionLocal, get_session
 from ori_api.errors import ApiError, api_error_handler, validation_error_handler
@@ -84,6 +85,7 @@ from ori_api.services import (
     update_task,
 )
 from ori_api.services.conversation import _user_for_subject
+from ori_api.services.document import store_document_upload
 from ori_api.services.embedding import get_embedding_provider
 
 
@@ -435,15 +437,30 @@ def create_app() -> FastAPI:
     @application.put(
         "/v1/documents/local-upload/{blob_key}",
         status_code=status.HTTP_200_OK,
+        responses={
+            404: {"model": ErrorEnvelope},
+            409: {"model": ErrorEnvelope},
+            410: {"model": ErrorEnvelope},
+            413: {"model": ErrorEnvelope},
+            415: {"model": ErrorEnvelope},
+            422: {"model": ErrorEnvelope},
+        },
         tags=["documents"],
     )
     async def put_local_upload(
         blob_key: str,
         request: Request,
+        identity: Annotated[Identity, Depends(get_identity)],
+        session: Annotated[Session, Depends(get_session)],
     ) -> dict[str, str]:
-        body_bytes = await request.body()
-        storage = get_storage_adapter()
-        storage.upload(blob_key, body_bytes)
+        content = bytearray()
+        async for chunk in request.stream():
+            if len(content) + len(chunk) > MAX_UPLOAD_BYTES:
+                raise ApiError(413, "upload_too_large", "Files must be 20 MiB or smaller.")
+            content.extend(chunk)
+        await run_in_threadpool(
+            store_document_upload, session, identity.subject, blob_key, bytes(content)
+        )
         return {"status": "ok"}
 
     @application.post(

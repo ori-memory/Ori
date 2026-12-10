@@ -16,8 +16,6 @@ import {
   createTurn,
   getConversation,
   listConversations,
-  parseStreamEvent,
-  turnEventsUrl,
   listDocuments,
   initiateDocumentUpload,
   completeDocumentUpload,
@@ -32,6 +30,7 @@ import {
   type CitationResponse,
   type ReminderResponse,
 } from "@/lib/api";
+import { readTurnStream } from "@/lib/turn-stream";
 import { initialStreamState, streamReducer } from "@/lib/chat-state";
 import { GoalsWorkspace } from "./goals-workspace";
 import { TasksWorkspace } from "./tasks-workspace";
@@ -85,7 +84,11 @@ function errorMessage(error: unknown): string {
   return "ORI could not complete the request.";
 }
 
-export function ChatWorkspace() {
+export function ChatWorkspace({
+  onSignOut,
+}: {
+  onSignOut?: () => Promise<void>;
+}) {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("chat");
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [conversation, setConversation] = useState<ConversationView | null>(
@@ -95,8 +98,19 @@ export function ChatWorkspace() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [stream, dispatch] = useReducer(streamReducer, initialStreamState);
-  const sourceRef = useRef<EventSource | null>(null);
-  const eventIds = useRef(new Set<string>());
+  const turnController = useRef<AbortController | null>(null);
+  const selection = useRef(0);
+  const pendingSends = useRef(
+    new Map<string, { content: string; key: string }>(),
+  );
+  const changeSelection = useCallback(() => {
+    turnController.current?.abort();
+    turnController.current = null;
+    setConversation(null);
+    dispatch({ type: "reset" });
+    setDraft("");
+    return ++selection.current;
+  }, []);
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
   const sidebarRef = useRef<HTMLElement>(null);
@@ -228,32 +242,38 @@ export function ChatWorkspace() {
     }
   }, []);
 
-  const loadConversation = useCallback(async (conversationId: string) => {
-    const detail = await getConversation(conversationId);
-    setConversation({
-      id: detail.id,
-      title: detail.title,
-      messages: detail.messages.map((message) => ({
-        id: message.id,
-        role: message.role,
-        content: message.content,
-        citations: message.citations,
-      })),
-    });
-  }, []);
+  const loadConversation = useCallback(
+    async (conversationId: string, generation: number) => {
+      const detail = await getConversation(conversationId);
+      if (generation !== selection.current) return;
+      setConversation({
+        id: detail.id,
+        title: detail.title,
+        messages: detail.messages.map((message) => ({
+          id: message.id,
+          role: message.role,
+          content: message.content,
+          citations: message.citations,
+        })),
+      });
+    },
+    [],
+  );
 
   useEffect(() => {
     let active = true;
+    const generation = selection.current;
     async function initialize() {
       try {
         const convList = await listConversations();
         if (!active) return;
         setConversations(convList);
         const selected = convList[0] ?? (await createConversation());
+        if (!active || generation !== selection.current) return;
         if (convList.length === 0) {
           setConversations([selected]);
         }
-        await loadConversation(selected.id);
+        await loadConversation(selected.id, generation);
         await fetchDocuments();
       } catch (error) {
         if (active) setLoadError(errorMessage(error));
@@ -264,27 +284,29 @@ export function ChatWorkspace() {
     void initialize();
     return () => {
       active = false;
-      sourceRef.current?.close();
+      selection.current++;
+      turnController.current?.abort();
     };
   }, [loadConversation, fetchDocuments]);
 
   const handleNewChat = async () => {
+    const generation = changeSelection();
     try {
-      sourceRef.current?.close();
-      dispatch({ type: "reset" });
-      setDraft("");
       const newConv = await createConversation();
+      if (generation !== selection.current) return;
       setConversations((prev) => [
         newConv,
         ...prev.filter((c) => c.id !== newConv.id),
       ]);
-      await loadConversation(newConv.id);
+      await loadConversation(newConv.id, generation);
+      if (generation !== selection.current) return;
       setActiveTab("chat");
       setMobileNavigationOpen(false);
       setWorkspaceError(null);
       followMessagesRef.current = true;
     } catch (err) {
-      setWorkspaceError(errorMessage(err));
+      if (generation === selection.current)
+        setWorkspaceError(errorMessage(err));
     }
   };
 
@@ -292,37 +314,32 @@ export function ChatWorkspace() {
     setActiveTab("chat");
     setMobileNavigationOpen(false);
     if (conversation?.id === convId) return;
+    const generation = changeSelection();
     try {
-      sourceRef.current?.close();
-      dispatch({ type: "reset" });
-      setDraft("");
       followMessagesRef.current = true;
-      await loadConversation(convId);
-      setWorkspaceError(null);
+      await loadConversation(convId, generation);
+      if (generation === selection.current) setWorkspaceError(null);
     } catch (error) {
-      setWorkspaceError(errorMessage(error));
+      if (generation === selection.current)
+        setWorkspaceError(errorMessage(error));
     }
   };
 
   const handleDeleteChat = async (e: React.MouseEvent, convId: string) => {
     e.stopPropagation();
+    const generation = selection.current;
     try {
       await deleteConversation(convId);
-      const remaining = conversations.filter((c) => c.id !== convId);
-      setConversations(remaining);
-      if (conversation?.id === convId) {
-        sourceRef.current?.close();
-        dispatch({ type: "reset" });
-        if (remaining.length > 0) {
-          await loadConversation(remaining[0].id);
-        } else {
-          const fresh = await createConversation();
-          setConversations([fresh]);
-          await loadConversation(fresh.id);
-        }
+      pendingSends.current.delete(convId);
+      setConversations((items) => items.filter((item) => item.id !== convId));
+      if (generation === selection.current && conversation?.id === convId) {
+        const next = conversations.find((item) => item.id !== convId);
+        if (next) await handleSelectChat(next.id);
+        else await handleNewChat();
       }
     } catch (err) {
-      setWorkspaceError(errorMessage(err));
+      if (generation === selection.current)
+        setWorkspaceError(errorMessage(err));
     }
   };
 
@@ -377,35 +394,26 @@ export function ChatWorkspace() {
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const content = draft.trim();
-    if (
-      !conversation ||
-      !content ||
-      stream.phase === "sending" ||
-      stream.phase === "streaming"
-    ) {
-      return;
-    }
-
+    if (!conversation || !content || turnController.current) return;
+    const generation = selection.current;
+    const controller = new AbortController();
+    turnController.current = controller;
+    const previous = pendingSends.current.get(conversation.id);
+    const key =
+      previous?.content === content ? previous.key : crypto.randomUUID();
+    pendingSends.current.set(conversation.id, { content, key });
     dispatch({ type: "send" });
     followMessagesRef.current = true;
     setDraft("");
+    let acknowledged = false;
     try {
-      const turn = await createTurn(conversation.id, content);
-      if (conversation.title === "New conversation") {
-        const firstLine = content.split("\n")[0].trim().slice(0, 40);
-        if (firstLine) {
-          setConversations((prev) =>
-            prev.map((c) =>
-              c.id === conversation.id ? { ...c, title: firstLine } : c,
-            ),
-          );
-          setConversation((curr) =>
-            curr ? { ...curr, title: firstLine } : curr,
-          );
-        }
-      }
+      const turn = await createTurn(conversation.id, content, key);
+      acknowledged = true;
+      if (generation !== selection.current) return;
+      pendingSends.current.delete(conversation.id);
       setConversation((current) =>
-        current
+        current?.id === conversation.id &&
+        !current.messages.some((m) => m.id === turn.user_message_id)
           ? {
               ...current,
               messages: [
@@ -415,66 +423,43 @@ export function ChatWorkspace() {
             }
           : current,
       );
-
-      eventIds.current.clear();
-      const source = new EventSource(turnEventsUrl(turn.id));
-      sourceRef.current = source;
-
-      source.addEventListener("assistant.delta", (rawEvent) => {
-        if (
-          !(rawEvent instanceof MessageEvent) ||
-          eventIds.current.has(rawEvent.lastEventId)
-        )
-          return;
-        eventIds.current.add(rawEvent.lastEventId);
-        const streamedEvent = parseStreamEvent(String(rawEvent.data));
-        if (streamedEvent.event_type === "assistant.delta") {
-          dispatch({ type: "delta", text: streamedEvent.payload.text });
-        }
-      });
-
-      source.addEventListener("turn.completed", (rawEvent) => {
-        if (
-          !(rawEvent instanceof MessageEvent) ||
-          eventIds.current.has(rawEvent.lastEventId)
-        )
-          return;
-        eventIds.current.add(rawEvent.lastEventId);
-        source.close();
-        dispatch({ type: "complete" });
-        void loadConversation(conversation.id);
-        void fetchConversations();
-      });
-
-      source.addEventListener("turn.failed", (rawEvent) => {
-        if (
-          !(rawEvent instanceof MessageEvent) ||
-          eventIds.current.has(rawEvent.lastEventId)
-        )
-          return;
-        eventIds.current.add(rawEvent.lastEventId);
-        const streamedEvent = parseStreamEvent(String(rawEvent.data));
-        source.close();
-        if (streamedEvent.event_type === "turn.failed") {
-          dispatch({ type: "fail", message: streamedEvent.payload.message });
-        }
-        void loadConversation(conversation.id);
-      });
-
-      source.onerror = () => {
-        if (source.readyState === EventSource.CLOSED) return;
-        source.close();
-        dispatch({
-          type: "fail",
-          message: "The response stream was interrupted.",
-        });
-      };
+      let failure: string | null = null;
+      await readTurnStream(
+        turn.id,
+        controller.signal,
+        (event) => {
+          if (controller.signal.aborted) return;
+          if (event.event_type === "assistant.delta")
+            dispatch({ type: "delta", text: event.payload.text });
+          if (event.event_type === "turn.failed")
+            failure = event.payload.message;
+        },
+        () => dispatch({ type: "reconnect" }),
+      );
+      if (generation !== selection.current) return;
+      await loadConversation(conversation.id, generation);
+      if (generation !== selection.current) return;
+      dispatch(
+        failure === null
+          ? { type: "complete" }
+          : { type: "fail", message: failure },
+      );
+      void fetchConversations();
     } catch (error) {
+      if (generation !== selection.current) return;
+      if (!acknowledged) setDraft(content);
       dispatch({ type: "fail", message: errorMessage(error) });
+      if (acknowledged) {
+        await loadConversation(conversation.id, generation).catch(
+          () => undefined,
+        );
+      }
+    } finally {
+      if (turnController.current === controller) turnController.current = null;
     }
   }
 
-  const busy = stream.phase === "sending" || stream.phase === "streaming";
+  const busy = ["sending", "streaming", "reconnecting"].includes(stream.phase);
 
   useEffect(() => {
     const textarea = composerRef.current;
@@ -584,7 +569,11 @@ export function ChatWorkspace() {
           <Link className={styles.wordmark} href="/" aria-label="ORI home">
             ori<span>.</span>
           </Link>
-          <span className={styles.brandNote}>A personal workspace</span>
+          {onSignOut && (
+            <button type="button" onClick={() => void onSignOut()}>
+              Sign out
+            </button>
+          )}
           <button
             type="button"
             className={styles.closeNavigation}
@@ -1044,6 +1033,9 @@ export function ChatWorkspace() {
                           ORI
                         </div>
                         <div className={styles.messageBody}>
+                          {stream.phase === "reconnecting" && (
+                            <span role="status">Reconnecting�</span>
+                          )}
                           {stream.text || (
                             <span className={styles.thinking}>
                               Thinking<span aria-hidden="true">…</span>

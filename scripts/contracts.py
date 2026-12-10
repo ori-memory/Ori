@@ -162,6 +162,28 @@ def generate(destination: Path) -> list[Path]:
         check=True,
     )
     written.append(generated_types)
+    validator = generated_types.with_name("stream-validator.cjs")
+    subprocess.run(
+        [
+            "node",
+            str(ROOT / "apps/web/scripts/compile-stream-schema.mjs"),
+            str(stream_schema_path),
+            str(validator),
+        ],
+        cwd=ROOT,
+        check=True,
+    )
+    written.append(validator)
+    declaration = validator.with_suffix(".d.cts")
+    declaration.write_text(
+        'import type { components } from "./api";\n'
+        'declare function validate(value: unknown): value is '
+        'components["schemas"]["StreamEventEnvelope"];\n'
+        "export = validate;\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    written.append(declaration)
     return written
 
 

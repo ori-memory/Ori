@@ -1,138 +1,109 @@
-import contextlib
-import os
-from datetime import datetime, timedelta
+from contextlib import suppress
+from functools import lru_cache
+from os import link
 from pathlib import Path
+from re import fullmatch
+from tempfile import NamedTemporaryFile
 from typing import Protocol
 
-try:
-    from azure.storage.blob import (
-        BlobSasPermissions,
-        BlobServiceClient,
-        generate_blob_sas,
-    )
+from azure.core import MatchConditions
+from azure.core.exceptions import ResourceExistsError, ResourceNotFoundError
+from azure.storage.blob import BlobClient, BlobServiceClient
+from ori_api.config import get_settings
 
-    HAS_AZURE = True
-except ImportError:
-    HAS_AZURE = False
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+
+
+def validate_blob_key(blob_key: str) -> None:
+    if not fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.(?:txt|pdf|md)", blob_key):
+        raise ValueError("Invalid storage identifier.")
 
 
 class StoragePort(Protocol):
-    """Protocol defining the file storage adapter interface."""
-
-    def upload(self, blob_key: str, content: bytes) -> str:
-        """Upload raw binary content to storage. Returns the object identifier."""
-        ...
-
-    def download(self, blob_key: str) -> bytes:
-        """Download raw binary content from storage by its identifier."""
-        ...
-
-    def delete(self, blob_key: str) -> None:
-        """Delete an object from storage by its identifier."""
-        ...
-
-    def generate_upload_url(self, blob_key: str, expiry_seconds: int = 3600) -> str:
-        """Generate a short-lived URL for direct client file uploads."""
-        ...
+    def upload(self, blob_key: str, content: bytes) -> None: ...
+    def download(self, blob_key: str) -> bytes: ...
+    def delete(self, blob_key: str) -> None: ...
+    def exists(self, blob_key: str) -> bool: ...
 
 
 class LocalStorageAdapter:
-    """Fallback storage adapter using the local filesystem (useful for offline testing)."""
-
-    def __init__(self, base_dir: str = "data/uploads"):
+    def __init__(self, base_dir: str):
         self.base_dir = Path(base_dir).resolve()
         self.base_dir.mkdir(parents=True, exist_ok=True)
 
     def _path(self, blob_key: str) -> Path:
-        # Prevent directory traversal attacks
-        safe_name = Path(blob_key).name
-        return self.base_dir / safe_name
+        validate_blob_key(blob_key)
+        return self.base_dir / blob_key
 
-    def upload(self, blob_key: str, content: bytes) -> str:
-        dest = self._path(blob_key)
-        dest.write_bytes(content)
-        return blob_key
+    def upload(self, blob_key: str, content: bytes) -> None:
+        destination = self._path(blob_key)
+        with NamedTemporaryFile(dir=self.base_dir, delete=False) as staged:
+            temporary = Path(staged.name)
+            try:
+                staged.write(content)
+                staged.close()
+                link(temporary, destination)
+            finally:
+                staged.close()
+                temporary.unlink(missing_ok=True)
 
     def download(self, blob_key: str) -> bytes:
-        src = self._path(blob_key)
-        if not src.exists():
-            raise FileNotFoundError(f"Blob {blob_key} not found in local storage.")
-        return src.read_bytes()
+        with self._path(blob_key).open("rb") as stream:
+            return stream.read(MAX_UPLOAD_BYTES + 1)
 
     def delete(self, blob_key: str) -> None:
-        src = self._path(blob_key)
-        if src.exists():
-            src.unlink()
+        self._path(blob_key).unlink(missing_ok=True)
 
-    def generate_upload_url(self, blob_key: str, expiry_seconds: int = 3600) -> str:
-        # In local fallback, the client can PUT to `/v1/documents/local-upload/{blob_key}`
-        return f"/v1/documents/local-upload/{blob_key}"
+    def exists(self, blob_key: str) -> bool:
+        return self._path(blob_key).is_file()
 
 
 class AzureBlobStorageAdapter:
-    """Azure Blob Storage adapter supporting real cloud or local Azurite emulator."""
+    def __init__(self, connection_string: str, container_name: str):
+        service = BlobServiceClient.from_connection_string(
+            connection_string, connection_timeout=5, read_timeout=30
+        )
+        self.container_client = service.get_container_client(container_name)
 
-    def __init__(self, connection_string: str, container_name: str = "ori-documents"):
-        if not HAS_AZURE:
-            raise ImportError(
-                "azure-storage-blob is not installed. Please run `make setup` or install it."
-            )
-        self.connection_string = connection_string
-        self.container_name = container_name
-        self.blob_service_client = BlobServiceClient.from_connection_string(self.connection_string)
-        self.container_client = self.blob_service_client.get_container_client(self.container_name)
-        # Create container if it does not exist (useful for Azurite setup)
-        with contextlib.suppress(Exception):
-            self.container_client.create_container()
+    def _blob(self, blob_key: str) -> BlobClient:
+        validate_blob_key(blob_key)
+        return self.container_client.get_blob_client(blob_key)
 
-    def upload(self, blob_key: str, content: bytes) -> str:
-        blob_client = self.container_client.get_blob_client(blob_key)
-        blob_client.upload_blob(content, overwrite=True)
-        return blob_key
+    def upload(self, blob_key: str, content: bytes) -> None:
+        try:
+            self._blob(blob_key).upload_blob(content, overwrite=False)
+        except ResourceExistsError as error:
+            raise FileExistsError(blob_key) from error
 
     def download(self, blob_key: str) -> bytes:
-        blob_client = self.container_client.get_blob_client(blob_key)
-        return blob_client.download_blob().readall()
+        blob = self._blob(blob_key)
+        props = blob.get_blob_properties()
+        if props.size > MAX_UPLOAD_BYTES:
+            raise ValueError("Stored document exceeds the upload limit.")
+        return blob.download_blob(
+            etag=props.etag, match_condition=MatchConditions.IfNotModified
+        ).readall()
 
     def delete(self, blob_key: str) -> None:
-        blob_client = self.container_client.get_blob_client(blob_key)
-        blob_client.delete_blob()
+        with suppress(ResourceNotFoundError):
+            self._blob(blob_key).delete_blob()
 
-    def generate_upload_url(self, blob_key: str, expiry_seconds: int = 3600) -> str:
-        blob_client = self.container_client.get_blob_client(blob_key)
-
-        # Parse connection string to get account details for SAS generation
-        account_name = None
-        account_key = None
-        for part in self.connection_string.split(";"):
-            if part.startswith("AccountName="):
-                account_name = part.split("=")[1]
-            elif part.startswith("AccountKey="):
-                account_key = part.split("=")[1]
-
-        if account_name and account_key:
-            sas_token = generate_blob_sas(
-                account_name=account_name,
-                container_name=self.container_name,
-                blob_name=blob_key,
-                account_key=account_key,
-                permission=BlobSasPermissions(write=True, create=True),
-                expiry=datetime.utcnow() + timedelta(seconds=expiry_seconds),
-            )
-            return f"{blob_client.url}?{sas_token}"
-
-        # Fallback to direct client upload URL if SAS cannot be signed
-        return blob_client.url
+    def exists(self, blob_key: str) -> bool:
+        return self._blob(blob_key).exists()
 
 
-def get_storage_adapter(
-    connection_string: str | None = None, container_name: str = "ori-documents"
-) -> StoragePort:
-    """Factory to fetch local storage adapter or Azure adapter based on availability."""
-    conn = connection_string or os.environ.get("ORI_AZURE_STORAGE_CONNECTION_STRING")
-    if conn and HAS_AZURE:
-        try:
-            return AzureBlobStorageAdapter(conn, container_name)
-        except Exception:
-            pass
-    return LocalStorageAdapter()
+@lru_cache(maxsize=4)
+def _storage(root: str, container: str, connection: str | None) -> StoragePort:
+    if connection:
+        return AzureBlobStorageAdapter(connection, container)
+    return LocalStorageAdapter(root)
+
+
+def get_storage_adapter() -> StoragePort:
+    settings = get_settings()
+    connection = settings.azure_storage_connection_string
+    return _storage(
+        settings.local_storage_root,
+        settings.azure_storage_container,
+        connection.get_secret_value() if connection else None,
+    )

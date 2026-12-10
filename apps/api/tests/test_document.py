@@ -44,6 +44,7 @@ def test_document_upload_and_processing_pipeline(client: TestClient) -> None:
     # 2. Simulate direct file upload (PUT to the local upload url)
     put_response = client.put(
         upload_url,
+        headers=headers(subject),
         content=content,
     )
     assert put_response.status_code == 200
@@ -139,3 +140,23 @@ def test_document_scoping_fails_closed(client: TestClient) -> None:
         headers=headers(stranger),
     )
     assert delete_response.status_code == 404
+
+
+def test_upload_requires_owner_unexpired_slot_and_valid_file(client: TestClient) -> None:
+    owner = f"owner-{uuid4()}"
+    stranger = f"stranger-{uuid4()}"
+    upload = client.post(
+        "/v1/document-uploads", headers=headers(owner), json={"filename": "example.txt"}
+    ).json()
+    url = upload["upload_url"]
+    complete = f"/v1/documents/{upload['document_id']}/complete"
+    assert client.post(complete, headers=headers(owner)).status_code == 409
+    assert client.put(url, headers=headers(stranger), content=b"wrong owner").status_code == 404
+    assert client.put(url, headers=headers(owner), content=b"\x00").status_code == 415
+    assert client.put(url, headers=headers(owner), content=b"sample").status_code == 200
+    assert client.put(url, headers=headers(owner), content=b"sample").status_code == 200
+    assert client.put(url, headers=headers(owner), content=b"overwrite").status_code == 409
+    assert (
+        client.put(url, headers=headers(owner), content=b"x" * (20 * 1024 * 1024 + 1)).status_code
+        == 413
+    )

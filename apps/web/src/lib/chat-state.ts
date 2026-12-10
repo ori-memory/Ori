@@ -1,5 +1,5 @@
 export type StreamState = {
-  phase: "idle" | "sending" | "streaming" | "failed";
+  phase: "idle" | "sending" | "streaming" | "reconnecting" | "failed";
   text: string;
   error: string | null;
 };
@@ -7,6 +7,7 @@ export type StreamState = {
 export type StreamAction =
   | { type: "send" }
   | { type: "delta"; text: string }
+  | { type: "reconnect" }
   | { type: "complete" }
   | { type: "fail"; message: string }
   | { type: "reset" };
@@ -30,6 +31,8 @@ export function streamReducer(
         text: state.text + action.text,
         error: null,
       };
+    case "reconnect":
+      return { ...state, phase: "reconnecting" };
     case "complete":
       return initialStreamState;
     case "fail":

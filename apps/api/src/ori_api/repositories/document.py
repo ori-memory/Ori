@@ -24,11 +24,12 @@ def create_document(
     return document
 
 
-def get_document(session: Session, user_id: UUID, document_id: UUID) -> Document:
+def get_document(
+    session: Session, user_id: UUID, document_id: UUID, *, lock: bool = False
+) -> Document:
     """Retrieve a document record by ID, scoped by user_id."""
-    document = session.scalar(
-        select(Document).where(Document.id == document_id, Document.user_id == user_id)
-    )
+    query = select(Document).where(Document.id == document_id, Document.user_id == user_id)
+    document = session.scalar(query.with_for_update() if lock else query)
     if document is None:
         raise ApiError(404, "document_not_found", "The document was not found.")
     return document
@@ -45,7 +46,7 @@ def list_documents(session: Session, user_id: UUID) -> list[Document]:
 
 def delete_document(session: Session, user_id: UUID, document_id: UUID) -> Document:
     """Marks a document as deleting and returns it."""
-    document = get_document(session, user_id, document_id)
+    document = get_document(session, user_id, document_id, lock=True)
     document.status = "deleting"
     session.commit()
     return document
@@ -101,6 +102,7 @@ def get_chunk(session: Session, user_id: UUID, document_id: UUID, chunk_id: UUID
             DocumentChunk.id == chunk_id,
             DocumentChunk.document_id == document_id,
             Document.user_id == user_id,
+            Document.status == "ready",
         )
     )
     if chunk is None:

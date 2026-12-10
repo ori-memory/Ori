@@ -209,9 +209,11 @@ describe("ChatWorkspace", () => {
     fireEvent.click(citationBadge);
 
     // 3. Verify chunk lookup API was called
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining(`/v1/documents/${docId}/chunks/${chunkId}`),
-      expect.anything(),
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining(`/v1/documents/${docId}/chunks/${chunkId}`),
+        expect.anything(),
+      ),
     );
 
     // 4. Verify actual chunk text is displayed in modal, NOT sliced assistant text
@@ -454,9 +456,11 @@ describe("ChatWorkspace", () => {
     const delBtn = screen.getByTestId(`delete-chat-${conv2.id}`);
     fireEvent.click(delBtn);
 
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining(`/v1/conversations/${conv2.id}`),
-      expect.objectContaining({ method: "DELETE" }),
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining(`/v1/conversations/${conv2.id}`),
+        expect.objectContaining({ method: "DELETE" }),
+      ),
     );
 
     // After deletion, conv2 is removed from the DOM

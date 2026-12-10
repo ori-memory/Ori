@@ -1,5 +1,5 @@
-import { ChatWorkspace } from "@/components/chat-workspace";
+import { SessionWorkspace } from "@/components/session-workspace";
 
 export default function Home() {
-  return <ChatWorkspace />;
+  return <SessionWorkspace />;
 }

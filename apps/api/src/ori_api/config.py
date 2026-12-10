@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     oidc_audience: str = ""
     oidc_scope: str = "access_as_user"
     local_storage_root: str = "data/uploads"
+    azure_storage_connection_string: SecretStr | None = None
+    azure_storage_container: str = "ori-documents"
     embedding_provider: Literal["gemini", "fake"] = Field(
         default="gemini",
         validation_alias=AliasChoices("ORI_EMBEDDING_PROVIDER", "EMBEDDING_PROVIDER"),
