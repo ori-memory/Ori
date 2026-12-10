@@ -57,4 +57,4 @@ jobs:
       - name: Audit dependency advisories
         run: |
           uvx --from pip-audit pip-audit --path .venv/lib/python3.12/site-packages --skip-editable
-          pnpm audit --prod
+          pnpm audit
