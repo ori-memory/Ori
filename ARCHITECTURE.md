@@ -391,6 +391,8 @@ Model or prompt changes are compared against the same versioned cases before bec
 
 ## 10. Client architecture
 
+Production uses OpenID Connect authorization code with PKCE. The browser maintains its session in tab-scoped storage and sends the delegated API access token in the Authorization header on REST and SSE requests. The API validates RS256 keys from the configured identity provider and requires the configured issuer, audience and delegated scope. OIDC subjects use an issuer-bound namespace distinct from development identities.
+
 The first-release client has two product areas: conversations and documents. Milestone 3 adds memory as a third area. There is one chat implementation; “chat interface” and “AI chat interface” are not separate features.
 
 The server is authoritative for conversation history, document status, completed turns, and later memory state. Browser state is limited to drafts, optimistic upload state, stream buffers, and UI preferences.

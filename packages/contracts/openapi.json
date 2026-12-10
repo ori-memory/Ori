@@ -1659,6 +1659,12 @@
         "title": "ValidationError",
         "type": "object"
       }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "scheme": "bearer",
+        "type": "http"
+      }
     }
   },
   "info": {
@@ -1740,6 +1746,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Conversations",
         "tags": [
           "conversations"
@@ -1797,6 +1808,11 @@
             "description": "Unprocessable Entity"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Conversation",
         "tags": [
           "conversations"
@@ -1859,6 +1875,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Delete Conversation By Id",
         "tags": [
           "conversations"
@@ -1926,6 +1947,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Conversation By Id",
         "tags": [
           "conversations"
@@ -2042,6 +2068,11 @@
             "description": "Unprocessable Entity"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Turn",
         "tags": [
           "turns"
@@ -2101,6 +2132,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Document Upload",
         "tags": [
           "documents"
@@ -2154,6 +2190,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Documents",
         "tags": [
           "documents"
@@ -2259,6 +2300,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Delete Document By Id",
         "tags": [
           "documents"
@@ -2316,6 +2362,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Document By Id",
         "tags": [
           "documents"
@@ -2395,6 +2446,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Document Chunk By Id",
         "tags": [
           "documents"
@@ -2454,6 +2510,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Document Complete",
         "tags": [
           "documents"
@@ -2529,6 +2590,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Goals",
         "tags": [
           "goals"
@@ -2586,6 +2652,11 @@
             "description": "Unprocessable Entity"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Goal",
         "tags": [
           "goals"
@@ -2655,6 +2726,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Delete Goal By Id",
         "tags": [
           "goals"
@@ -2722,6 +2798,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Goal By Id",
         "tags": [
           "goals"
@@ -2799,6 +2880,11 @@
             "description": "Unprocessable Entity"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Patch Goal",
         "tags": [
           "goals"
@@ -2852,6 +2938,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Notes",
         "tags": [
           "notes"
@@ -2909,6 +3000,11 @@
             "description": "Unprocessable Entity"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Note",
         "tags": [
           "notes"
@@ -2978,6 +3074,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Delete Note By Id",
         "tags": [
           "notes"
@@ -3045,6 +3146,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Note By Id",
         "tags": [
           "notes"
@@ -3122,6 +3228,11 @@
             "description": "Unprocessable Entity"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Patch Note",
         "tags": [
           "notes"
@@ -3197,6 +3308,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Reminders",
         "tags": [
           "reminders"
@@ -3254,6 +3370,11 @@
             "description": "Unprocessable Entity"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Reminder",
         "tags": [
           "reminders"
@@ -3323,6 +3444,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Delete Reminder By Id",
         "tags": [
           "reminders"
@@ -3390,6 +3516,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Reminder By Id",
         "tags": [
           "reminders"
@@ -3477,6 +3608,11 @@
             "description": "Unprocessable Entity"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Patch Reminder",
         "tags": [
           "reminders"
@@ -3569,6 +3705,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Tasks",
         "tags": [
           "tasks"
@@ -3636,6 +3777,11 @@
             "description": "Unprocessable Entity"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Task",
         "tags": [
           "tasks"
@@ -3705,6 +3851,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Delete Task By Id",
         "tags": [
           "tasks"
@@ -3772,6 +3923,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Task By Id",
         "tags": [
           "tasks"
@@ -3849,6 +4005,11 @@
             "description": "Unprocessable Entity"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Patch Task",
         "tags": [
           "tasks"
@@ -3918,6 +4079,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Turn By Id",
         "tags": [
           "turns"
@@ -4016,6 +4182,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Turn Events",
         "tags": [
           "turns"

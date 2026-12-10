@@ -111,16 +111,19 @@ def get_assistant_engine(
             retrieval_port=retrieval_port,
         )
         return GeminiRAGAssistantEngine(
-            api_key=api_key,
+            api_key=api_key.get_secret_value(),
             retrieval_port=retrieval_port,
             context_port=context_port,
         )
+    if settings.env == "production":
+        raise ApiError(503, "model_unavailable", "The production model is unavailable.")
     return DeterministicAssistantEngine()
 
 
 @contextlib.asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
+    settings.validate_runtime()
     task = None
     if settings.env != "test":
         task = asyncio.create_task(reminder_scheduler_loop())
@@ -143,11 +146,7 @@ def create_app() -> FastAPI:
     )
     application.add_middleware(
         CORSMiddleware,
-        allow_origins=[
-            settings.web_origin,
-            "http://localhost:3000",
-            "http://127.0.0.1:3000",
-        ],
+        allow_origins=[settings.web_origin],
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],

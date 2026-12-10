@@ -24,7 +24,7 @@ def get_embedding_provider(settings: Settings | None = None) -> EmbeddingProvide
                 "GEMINI_API_KEY must be configured when EMBEDDING_PROVIDER is 'gemini'."
             )
         return GeminiEmbeddingProvider(
-            api_key=resolved_settings.gemini_api_key,
+            api_key=resolved_settings.gemini_api_key.get_secret_value(),
             model=resolved_settings.embedding_model,
             dimension=resolved_settings.embedding_dimension,
         )

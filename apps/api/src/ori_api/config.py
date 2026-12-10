@@ -1,7 +1,8 @@
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlsplit
 
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -17,6 +18,12 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://ori:ori@127.0.0.1:54329/ori"
     web_origin: str = "http://127.0.0.1:3000"
     dev_subject: str = Field(default="local-user", min_length=1, max_length=200)
+    auth_provider: Literal["development", "oidc"] = "development"
+    oidc_issuer: str = ""
+    oidc_jwks_url: str = ""
+    oidc_audience: str = ""
+    oidc_scope: str = "access_as_user"
+    local_storage_root: str = "data/uploads"
     embedding_provider: Literal["gemini", "fake"] = Field(
         default="gemini",
         validation_alias=AliasChoices("ORI_EMBEDDING_PROVIDER", "EMBEDDING_PROVIDER"),
@@ -29,10 +36,41 @@ class Settings(BaseSettings):
         default=1536,
         validation_alias=AliasChoices("ORI_EMBEDDING_DIMENSION", "EMBEDDING_DIMENSION"),
     )
-    gemini_api_key: str | None = Field(
+    gemini_api_key: SecretStr | None = Field(
         default=None,
         validation_alias=AliasChoices("GEMINI_API_KEY", "ORI_GEMINI_API_KEY"),
     )
+
+    def validate_runtime(self) -> None:
+        if self.auth_provider == "oidc":
+            for name, value in (("issuer", self.oidc_issuer), ("JWKS URL", self.oidc_jwks_url)):
+                url = urlsplit(value)
+                secure = url.scheme == "https" and url.hostname
+                test_loopback = (
+                    self.env != "production"
+                    and url.scheme == "http"
+                    and url.hostname in {"127.0.0.1", "localhost", "::1"}
+                )
+                if (
+                    not (secure or test_loopback)
+                    or url.username
+                    or url.password
+                    or url.fragment
+                    or (
+                        self.env == "production"
+                        and url.hostname in {"127.0.0.1", "localhost", "::1"}
+                    )
+                ):
+                    raise ValueError(f"Configure a trusted OIDC {name}.")
+            if not self.oidc_audience.strip() or len(self.oidc_scope.split()) != 1:
+                raise ValueError("Configure the OIDC audience and one delegated API scope.")
+        if self.env == "production":
+            if self.auth_provider != "oidc":
+                raise ValueError("Production requires OIDC authentication.")
+            if not self.gemini_api_key or not self.gemini_api_key.get_secret_value().strip():
+                raise ValueError("Production requires a configured Gemini API key.")
+            if self.embedding_provider != "gemini":
+                raise ValueError("Production requires Gemini embeddings.")
 
 
 @lru_cache
