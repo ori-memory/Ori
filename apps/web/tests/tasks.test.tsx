@@ -129,7 +129,7 @@ describe("TasksWorkspace", () => {
   });
 
   it("opens create task modal, rejects whitespace-only title, and creates task", async () => {
-    let tasksState = [...mockTasks];
+    const tasksState = [...mockTasks];
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
       .mockImplementation(async (input, init) => {
@@ -142,13 +142,13 @@ describe("TasksWorkspace", () => {
             title: body.title,
             description: body.description,
             priority: body.priority,
-            status: "pending",
+            status: "pending" as const,
             goal_id: body.goal_id,
             due_at: body.due_at,
             created_at: "2026-08-06T00:00:00Z",
             updated_at: "2026-08-06T00:00:00Z",
           };
-          tasksState.push(newTask as any);
+          tasksState.push(newTask);
           return jsonResponse(newTask, 201);
         }
         if (url.includes("/v1/tasks")) return jsonResponse(tasksState);

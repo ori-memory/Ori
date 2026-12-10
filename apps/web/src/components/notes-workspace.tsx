@@ -51,7 +51,8 @@ export function NotesWorkspace() {
   }, []);
 
   useEffect(() => {
-    void fetchNotes();
+    const initial = setTimeout(() => void fetchNotes(), 0);
+    return () => clearTimeout(initial);
   }, [fetchNotes]);
 
   const openCreateModal = () => {

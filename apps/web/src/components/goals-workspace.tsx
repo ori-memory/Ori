@@ -59,7 +59,8 @@ export function GoalsWorkspace() {
   }, [statusFilter]);
 
   useEffect(() => {
-    void fetchGoals();
+    const initial = setTimeout(() => void fetchGoals(), 0);
+    return () => clearTimeout(initial);
   }, [fetchGoals]);
 
   const openCreateModal = () => {

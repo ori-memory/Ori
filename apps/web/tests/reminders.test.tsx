@@ -107,7 +107,9 @@ describe("RemindersWorkspace", () => {
 
     // Click 'Due Now' filter
     fireEvent.click(screen.getByTestId("filter-triggered"));
-    expect(screen.getByText("Call accountant regarding taxes")).toBeVisible();
+    expect(
+      await screen.findByText("Call accountant regarding taxes"),
+    ).toBeVisible();
     expect(screen.queryByText("Submit research project report")).toBeNull();
   });
 
@@ -219,6 +221,8 @@ describe("ChatWorkspace Navigation Integration", () => {
     // Click Reminders tab
     fireEvent.click(remindersTab);
     expect(await screen.findByTestId("reminders-workspace")).toBeVisible();
-    expect(screen.getByText("Call accountant regarding taxes")).toBeVisible();
+    expect(
+      await screen.findByText("Call accountant regarding taxes"),
+    ).toBeVisible();
   });
 });

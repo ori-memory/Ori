@@ -71,7 +71,7 @@ describe("NotesWorkspace", () => {
   });
 
   it("opens create note modal, validates whitespace rejection, and creates note", async () => {
-    let notesState = [...mockNotes];
+    const notesState = [...mockNotes];
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
       .mockImplementation(async (input, init) => {

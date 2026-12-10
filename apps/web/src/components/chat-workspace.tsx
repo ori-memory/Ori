@@ -161,11 +161,14 @@ export function ChatWorkspace({
     ) {
       void Notification.requestPermission();
     }
-    void refreshDueReminders();
+    const initial = setTimeout(() => void refreshDueReminders(), 0);
     const interval = setInterval(() => {
       void refreshDueReminders();
     }, 15000);
-    return () => clearInterval(interval);
+    return () => {
+      clearTimeout(initial);
+      clearInterval(interval);
+    };
   }, [refreshDueReminders]);
 
   const handleDismissBannerReminder = async (reminderId: string) => {
@@ -183,43 +186,49 @@ export function ChatWorkspace({
   const [activeCitation, setActiveCitation] = useState<{
     documentName: string;
     passage: string;
+    page?: number;
   } | null>(null);
+  const citationRequest = useRef(0);
 
-  const handleCitationClick = useCallback(
-    async (cit: CitationResponse) => {
-      const docId = cit.document_id || cit.source_id;
-      const chunkId = cit.chunk_id;
-      const doc = documents.find((d) => d.id === docId);
-      const filename = doc ? doc.filename : "Source Document";
+  async function handleCitationClick(cit: CitationResponse) {
+    const request = ++citationRequest.current;
+    const docId = cit.document_id || cit.source_id;
+    const chunkId = cit.chunk_id;
+    const doc = documents.find((d) => d.id === docId);
+    const filename = doc ? doc.filename : "Source Document";
 
-      if (!chunkId || !docId) {
-        setActiveCitation({
-          documentName: filename,
-          passage: "Source unavailable",
-        });
-        return;
-      }
-
+    if (!chunkId || !docId) {
       setActiveCitation({
         documentName: filename,
-        passage: "Loading source passage...",
+        passage: "Source unavailable",
       });
+      return;
+    }
 
-      try {
-        const chunk = await getDocumentChunk(docId, chunkId);
-        setActiveCitation({
-          documentName: filename,
-          passage: chunk.text,
-        });
-      } catch {
-        setActiveCitation({
-          documentName: filename,
-          passage: "Source unavailable",
-        });
-      }
-    },
-    [documents],
-  );
+    setActiveCitation({
+      documentName: filename,
+      passage: "Loading source passage...",
+    });
+
+    try {
+      const chunk = await getDocumentChunk(docId, chunkId);
+      if (request !== citationRequest.current) return;
+      setActiveCitation({
+        documentName: filename,
+        passage: chunk.text,
+        page:
+          typeof chunk.locator?.page === "number"
+            ? chunk.locator.page
+            : undefined,
+      });
+    } catch {
+      if (request !== citationRequest.current) return;
+      setActiveCitation({
+        documentName: filename,
+        passage: "Source unavailable",
+      });
+    }
+  }
 
   const fetchDocuments = useCallback(async () => {
     try {
@@ -284,7 +293,7 @@ export function ChatWorkspace({
     void initialize();
     return () => {
       active = false;
-      selection.current++;
+      if (selection.current === generation) selection.current = generation + 1;
       turnController.current?.abort();
     };
   }, [loadConversation, fetchDocuments]);
@@ -1137,9 +1146,16 @@ export function ChatWorkspace({
       {activeCitation && (
         <Dialog
           title={`Source: ${activeCitation.documentName}`}
-          onClose={() => setActiveCitation(null)}
+          onClose={() => {
+            citationRequest.current++;
+            setActiveCitation(null);
+          }}
         >
-          <p className={styles.sourceLabel}>Cited passage</p>
+          <p className={styles.sourceLabel}>
+            {activeCitation.page
+              ? `Cited passage · page ${activeCitation.page}`
+              : "Cited passage"}
+          </p>
           <blockquote className={styles.sourcePassage}>
             &quot;{activeCitation.passage}&quot;
           </blockquote>

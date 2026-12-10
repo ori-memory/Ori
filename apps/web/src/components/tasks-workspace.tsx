@@ -69,7 +69,8 @@ export function TasksWorkspace() {
   }, [statusFilter, goalFilter]);
 
   useEffect(() => {
-    void fetchData();
+    const initial = setTimeout(() => void fetchData(), 0);
+    return () => clearTimeout(initial);
   }, [fetchData]);
 
   const openCreateModal = () => {

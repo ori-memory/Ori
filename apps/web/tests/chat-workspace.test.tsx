@@ -1,4 +1,5 @@
 import {
+  act,
   render,
   screen,
   fireEvent,
@@ -19,6 +20,52 @@ describe("ChatWorkspace", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+  });
+
+  it("keeps a pending send owned by its original conversation", async () => {
+    const first = { id: "conversation-a", title: "Conversation A" };
+    const second = { id: "conversation-b", title: "Conversation B" };
+    let resolveTurn: (response: Response) => void = () => undefined;
+    const pending = new Promise<Response>((resolve) => {
+      resolveTurn = resolve;
+    });
+    const stream = vi.fn();
+    const post = vi.fn(() => pending);
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/v1/conversations"))
+        return jsonResponse([first, second]);
+      if (url.endsWith(first.id))
+        return jsonResponse({ ...first, messages: [] });
+      if (url.endsWith(second.id)) {
+        return jsonResponse({
+          ...second,
+          messages: [
+            { id: "existing", role: "user", content: "B has its own history" },
+          ],
+        });
+      }
+      if (url.endsWith(`${first.id}/turns`) && init?.method === "POST")
+        return post();
+      if (url.includes("/events")) stream();
+      return jsonResponse([]);
+    });
+    render(<ChatWorkspace />);
+    const composer = await screen.findByLabelText("Message ORI");
+    await waitFor(() => expect(composer).toBeEnabled());
+    fireEvent.change(composer, { target: { value: "A only" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByText(second.title));
+    await screen.findByText("B has its own history");
+    await act(async () =>
+      resolveTurn(
+        jsonResponse({ id: "turn-a", user_message_id: "message-a" }, 202),
+      ),
+    );
+    expect(screen.queryByText("A only")).toBeNull();
+    expect(screen.getByText("B has its own history")).toBeVisible();
+    expect(stream).not.toHaveBeenCalled();
   });
 
   it("creates the first conversation and renders a usable empty state", async () => {

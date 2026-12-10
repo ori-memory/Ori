@@ -74,11 +74,14 @@ export function RemindersWorkspace() {
   }, []);
 
   useEffect(() => {
-    void fetchReminders();
+    const initial = setTimeout(() => void fetchReminders(), 0);
     const interval = setInterval(() => {
       void fetchReminders(true);
     }, 20000);
-    return () => clearInterval(interval);
+    return () => {
+      clearTimeout(initial);
+      clearInterval(interval);
+    };
   }, [fetchReminders]);
 
   const openCreateModal = () => {
