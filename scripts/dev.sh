@@ -3,6 +3,7 @@ set -eu
 
 api_pid=""
 web_pid=""
+worker_pid=""
 
 cleanup() {
   if [ -n "$api_pid" ]; then
@@ -10,6 +11,9 @@ cleanup() {
   fi
   if [ -n "$web_pid" ]; then
     kill "$web_pid" 2>/dev/null || true
+  fi
+  if [ -n "$worker_pid" ]; then
+    kill "$worker_pid" 2>/dev/null || true
   fi
 }
 
@@ -28,6 +32,9 @@ api_pid=$!
 pnpm --filter @ori/web dev &
 web_pid=$!
 
-while kill -0 "$api_pid" 2>/dev/null && kill -0 "$web_pid" 2>/dev/null; do
+uv run python -m ori_api.worker &
+worker_pid=$!
+
+while kill -0 "$api_pid" 2>/dev/null && kill -0 "$web_pid" 2>/dev/null && kill -0 "$worker_pid" 2>/dev/null; do
   sleep 1
 done

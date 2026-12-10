@@ -1,14 +1,15 @@
 import logging
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from fastapi import BackgroundTasks
 from ori_intelligence.ingestion.chunker import FixedWordOverlapChunker
 from ori_intelligence.ingestion.cleaner import TextCleaner
 from ori_intelligence.ingestion.extractor import get_extractor
 from ori_intelligence.providers.embedding import EmbeddingProvider
-from sqlalchemy import select
+from pypdf.errors import PdfReadError
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 import ori_api.repositories.document as doc_repo
@@ -80,9 +81,7 @@ def store_document_upload(session: Session, subject: str, blob_key: str, content
     session.commit()
 
 
-def complete_document_upload(
-    session: Session, subject: str, document_id: UUID, background_tasks: BackgroundTasks
-) -> Document:
+def complete_document_upload(session: Session, subject: str, document_id: UUID) -> Document:
     """Confirms upload is finished and queues background ingestion."""
     user = _user_for_subject(session, subject)
     document = doc_repo.get_document(session, user.id, document_id, lock=True)
@@ -95,73 +94,164 @@ def complete_document_upload(
     document.status = "queued"
     session.commit()
 
-    background_tasks.add_task(process_document_job, document.id)
     return document
 
 
-def process_document_job(
-    document_id: UUID,
-    embedding_provider: EmbeddingProvider | None = None,
-) -> None:
-    """Background pipeline job to extract, clean, chunk, embed, and store document data."""
-    with SessionLocal() as session:
-        document = session.get(Document, document_id)
-        if not document or document.status != "queued":
-            return
+MAX_JOB_ATTEMPTS = 3
+JOB_LEASE = timedelta(minutes=10)
 
+
+@dataclass(frozen=True)
+class DocumentClaim:
+    document_id: UUID
+    claim_id: UUID
+    filename: str
+    storage_key: str | None
+    attempt: int
+
+
+def claim_document_job(document_id: UUID | None = None) -> DocumentClaim | None:
+    with SessionLocal.begin() as session:
+        query = (
+            select(Document)
+            .where(
+                Document.status.in_(("queued", "processing")),
+                or_(Document.job_lease_until.is_(None), Document.job_lease_until <= func.now()),
+            )
+            .order_by(Document.created_at, Document.id)
+            .limit(1)
+            .with_for_update(skip_locked=True)
+        )
+        if document_id is not None:
+            query = query.where(Document.id == document_id)
+        document = session.scalar(query)
+        if document is None:
+            return None
+        if document.job_attempts >= MAX_JOB_ATTEMPTS:
+            document.status = "failed"
+            document.error_code = "ingestion_retry_exhausted"
+            document.error_message = "Document processing reached its retry limit."
+            document.job_lease_until = None
+            document.job_claim = None
+            return None
+        now = session.scalars(select(func.now())).one()
+        claim = DocumentClaim(
+            document.id, uuid4(), document.filename, document.checksum, document.job_attempts + 1
+        )
+        document.job_attempts = claim.attempt
         document.status = "processing"
-        session.commit()
+        document.job_claim = claim.claim_id
+        document.job_lease_until = now + JOB_LEASE
+        return claim
 
+
+def _current_claim(session: Session, claim: DocumentClaim) -> Document | None:
+    return session.scalar(
+        select(Document)
+        .where(
+            Document.id == claim.document_id,
+            Document.job_claim == claim.claim_id,
+            Document.status == "processing",
+            Document.job_lease_until > func.now(),
+        )
+        .with_for_update()
+    )
+
+
+def purge_document(session: Session, document_id: UUID | None = None) -> bool:
+    query = select(Document).with_for_update(skip_locked=True).limit(1)
+    if document_id is None:
+        query = query.where(
+            or_(
+                Document.status == "deleting",
+                (Document.status == "uploaded")
+                & (Document.created_at < func.now() - timedelta(days=1)),
+            ),
+            or_(Document.job_lease_until.is_(None), Document.job_lease_until <= func.now()),
+        ).order_by(Document.created_at, Document.id)
+    else:
+        query = query.where(Document.id == document_id, Document.status == "deleting")
+    document = session.scalar(query)
+    if document is None:
+        return False
     try:
-        # 1. Download file bytes
-        storage = get_storage_adapter()
-        if not document.checksum:
-            raise ValueError(f"Document {document_id} has no storage key configured.")
-        content = storage.download(document.checksum)
+        if document.checksum:
+            get_storage_adapter().delete(document.checksum)
+    except Exception as error:
+        document.job_lease_until = datetime.now(UTC) + timedelta(minutes=1)
+        session.commit()
+        logger.warning(
+            "Storage cleanup retry document_id=%s type=%s", document.id, type(error).__name__
+        )
+        raise ApiError(503, "storage_unavailable", "Document cleanup will retry.") from error
+    session.delete(document)
+    session.commit()
+    return True
+
+
+def process_document_job(
+    document_id: UUID | None = None, embedding_provider: EmbeddingProvider | None = None
+) -> bool:
+    """Claim one job, perform expensive work outside SQL, and fence final writes."""
+    claim = claim_document_job(document_id)
+    if claim is None:
+        return False
+    try:
+        if not claim.storage_key:
+            raise ValueError("Document storage key is missing.")
+        content = get_storage_adapter().download(claim.storage_key)
         if len(content) > MAX_UPLOAD_BYTES:
             raise ValueError("Stored document exceeds the upload limit.")
+        raw = get_extractor(claim.filename).extract(claim.filename, content)
+        if len(raw) > 2_000_000:
+            raise ValueError("Document has too much extractable text.")
+        clean = TextCleaner().clean(raw)
+        chunks = FixedWordOverlapChunker(chunk_size=900, overlap=150).chunk(clean)
+        if not chunks or len(chunks) > 1000:
+            raise ValueError("The document has no text or exceeds the indexing limit.")
 
-        # 2. Extract raw text
-        extractor = get_extractor(document.filename)
-        raw_text = extractor.extract(document.filename, content)
-
-        # 3. Clean and normalize text
-        cleaner = TextCleaner()
-        clean_text = cleaner.clean(raw_text)
-
-        # 4. Split into chunks
-        chunker = FixedWordOverlapChunker(chunk_size=900, overlap=150)
-        chunks = chunker.chunk(clean_text)
-        if not chunks:
-            raise ValueError("The document contains no extractable text.")
-
-        # 5. Generate embeddings using centralized provider
         embedder = embedding_provider or get_embedding_provider()
-        texts_to_embed = [chunk.text for chunk in chunks]
-        embeddings = embedder.embed(texts_to_embed) if texts_to_embed else []
-
-        # 6. Save to database
-        db_chunks = []
-        for i, chunk in enumerate(chunks):
-            db_chunks.append((chunk.ordinal, chunk.text, chunk.locator, embeddings[i]))
-
-        with SessionLocal() as session:
-            doc_repo.save_chunks(session, document_id, db_chunks)
-            doc = session.get(Document, document_id)
-            if doc:
-                doc.status = "ready"
-                session.commit()
-                logger.info(f"Ingestion succeeded for document {document_id}")
-
-    except Exception as exc:
-        logger.exception(f"Ingestion failed for document {document_id}")
-        with SessionLocal() as session:
-            doc = session.get(Document, document_id)
-            if doc:
-                doc.status = "failed"
-                doc.error_code = "ingestion_failed"
-                doc.error_message = str(exc)[:500]
-                session.commit()
+        embeddings = []
+        for start in range(0, len(chunks), 16):
+            embeddings.extend(embedder.embed([chunk.text for chunk in chunks[start : start + 16]]))
+        if len(embeddings) != len(chunks):
+            raise RuntimeError("Embedding provider returned the wrong batch size.")
+        db_chunks = [
+            (chunk.ordinal, chunk.text, chunk.locator, vector)
+            for chunk, vector in zip(chunks, embeddings, strict=True)
+        ]
+        with SessionLocal.begin() as session:
+            document = _current_claim(session, claim)
+            if document is not None:
+                doc_repo.save_chunks(session, claim.document_id, db_chunks)
+                document.status = "ready"
+                document.error_code = None
+                document.error_message = None
+                document.job_claim = None
+                document.job_lease_until = None
+    except Exception as error:
+        retry = claim.attempt < MAX_JOB_ATTEMPTS and not isinstance(
+            error, (ValueError, FileNotFoundError, PdfReadError)
+        )
+        logger.warning(
+            "Ingestion attempt ended document_id=%s attempt=%d retry=%s error_type=%s",
+            claim.document_id,
+            claim.attempt,
+            retry,
+            type(error).__name__,
+        )
+        with SessionLocal.begin() as session:
+            document = _current_claim(session, claim)
+            if document is not None:
+                document.status = "queued" if retry else "failed"
+                document.error_code = None if retry else "ingestion_failed"
+                document.error_message = None if retry else "ORI could not process this document."
+                document.job_claim = None
+                now = session.scalars(select(func.now())).one()
+                document.job_lease_until = (
+                    now + timedelta(seconds=10 * claim.attempt) if retry else None
+                )
+    return True
 
 
 def reindex_document(

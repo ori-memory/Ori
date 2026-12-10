@@ -3,8 +3,9 @@ from uuid import UUID, uuid4
 
 from ori_api.errors import ApiError
 from ori_api.models import Document, DocumentChunk
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, literal_column, select
 from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.sql.elements import ColumnClause
 
 
 def create_document(
@@ -39,7 +40,9 @@ def list_documents(session: Session, user_id: UUID) -> list[Document]:
     """Retrieve all document records for a specific user, sorted by creation date."""
     return list(
         session.scalars(
-            select(Document).where(Document.user_id == user_id).order_by(Document.created_at.desc())
+            select(Document)
+            .where(Document.user_id == user_id, Document.status != "deleting")
+            .order_by(Document.created_at.desc())
         ).all()
     )
 
@@ -48,6 +51,8 @@ def delete_document(session: Session, user_id: UUID, document_id: UUID) -> Docum
     """Marks a document as deleting and returns it."""
     document = get_document(session, user_id, document_id, lock=True)
     document.status = "deleting"
+    document.job_lease_until = None
+    document.job_claim = None
     session.commit()
     return document
 
@@ -85,12 +90,32 @@ def search_chunks(
         .join(Document, Document.id == DocumentChunk.document_id)
         .where(Document.user_id == user_id, Document.status == "ready")
         .options(joinedload(DocumentChunk.document))
-        .order_by(distance)
+        .order_by(distance, DocumentChunk.id)
         .limit(limit)
     )
     results = session.execute(stmt).all()
     # Return as list of (chunk, distance) tuples
     return [(row[0], float(row[1])) for row in results]
+
+
+def search_chunks_by_keyword(
+    session: Session, user_id: UUID, query_text: str, limit: int
+) -> list[DocumentChunk]:
+    config: ColumnClause[str] = literal_column("'simple'::regconfig")
+    vector = func.to_tsvector(config, DocumentChunk.text)
+    terms = func.websearch_to_tsquery(config, query_text)
+    return list(
+        session.scalars(
+            select(DocumentChunk)
+            .join(Document, Document.id == DocumentChunk.document_id)
+            .where(
+                Document.user_id == user_id, Document.status == "ready", vector.bool_op("@@")(terms)
+            )
+            .options(joinedload(DocumentChunk.document))
+            .order_by(func.ts_rank_cd(vector, terms).desc(), DocumentChunk.id)
+            .limit(limit)
+        )
+    )
 
 
 def get_chunk(session: Session, user_id: UUID, document_id: UUID, chunk_id: UUID) -> DocumentChunk:

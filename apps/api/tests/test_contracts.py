@@ -7,6 +7,7 @@ def test_openapi_exposes_only_m0_product_resources(client: TestClient) -> None:
 
     assert paths == {
         "/health",
+        "/ready",
         "/v1/conversations",
         "/v1/conversations/{conversation_id}",
         "/v1/conversations/{conversation_id}/turns",

@@ -24,7 +24,8 @@ class ApiError(Exception):
 
 
 def request_id(request: Request) -> str:
-    return request.headers.get("X-Request-ID", str(uuid4()))
+    value = getattr(request.state, "request_id", None)
+    return value if isinstance(value, str) else str(uuid4())
 
 
 async def api_error_handler(request: Request, exc: ApiError) -> JSONResponse:
@@ -36,16 +37,20 @@ async def api_error_handler(request: Request, exc: ApiError) -> JSONResponse:
             details=exc.details,
         )
     )
-    return JSONResponse(status_code=exc.status_code, content=envelope.model_dump(mode="json"))
+    headers = {"WWW-Authenticate": "Bearer"} if exc.status_code == 401 else None
+    return JSONResponse(
+        status_code=exc.status_code, content=envelope.model_dump(mode="json"), headers=headers
+    )
 
 
 async def validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    errors = [{key: error[key] for key in ("type", "loc", "msg")} for error in exc.errors()]
     envelope = ErrorEnvelope(
         error=ErrorBody(
             code="validation_error",
             message="The request did not match the API contract.",
             request_id=request_id(request),
-            details={"errors": exc.errors()},
+            details={"errors": errors},
         )
     )
     return JSONResponse(status_code=422, content=envelope.model_dump(mode="json"))

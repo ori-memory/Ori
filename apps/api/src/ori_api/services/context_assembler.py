@@ -97,6 +97,7 @@ class ContextAssembler:
             try:
                 doc_query = RetrievalQuery(query_text=query_text, limit=5)
                 doc_bundle = self.retrieval_port.search(doc_query)
+                errors.update(doc_bundle.retrieval_errors)
                 documents = doc_bundle.items
             except Exception as exc:
                 logger.warning("Failed to search documents for context: %s", exc)

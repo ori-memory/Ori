@@ -1,9 +1,12 @@
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import ori_api.repositories.document as doc_repo
 from fastapi.testclient import TestClient
 from ori_api.database import SessionLocal
+from ori_api.models import Document
 from ori_api.services.conversation import _user_for_subject
+from ori_api.services.document import claim_document_job, process_document_job
 from ori_intelligence.providers.embedding import FakeEmbeddingProvider
 
 
@@ -57,7 +60,8 @@ def test_document_upload_and_processing_pipeline(client: TestClient) -> None:
     assert complete_response.status_code == 200
     assert complete_response.json()["status"] in ("queued", "ready")
 
-    # 4. Check status (in TestClient, background tasks run synchronously)
+    assert process_document_job(UUID(document_id))
+    # 4. Check status after the worker commits.
     status_response = client.get(
         f"/v1/documents/{document_id}",
         headers=headers(subject),
@@ -160,3 +164,60 @@ def test_upload_requires_owner_unexpired_slot_and_valid_file(client: TestClient)
         client.put(url, headers=headers(owner), content=b"x" * (20 * 1024 * 1024 + 1)).status_code
         == 413
     )
+    with SessionLocal.begin() as session:
+        document = session.get_one(Document, UUID(upload["document_id"]))
+        document.created_at = datetime.now(UTC) - timedelta(minutes=16)
+    assert client.put(url, headers=headers(owner), content=b"sample").status_code == 410
+
+
+def queued_document(client: TestClient, owner: str) -> UUID:
+    response = client.post(
+        "/v1/document-uploads", headers=headers(owner), json={"filename": "manual.txt"}
+    )
+    assert response.status_code == 201
+    slot = response.json()
+    assert (
+        client.put(
+            slot["upload_url"], headers=headers(owner), content=b"ORI durable ingestion"
+        ).status_code
+        == 200
+    )
+    doc_id = UUID(slot["document_id"])
+    endpoint = f"/v1/documents/{doc_id}/complete"
+    assert client.post(endpoint, headers=headers(owner)).json()["status"] == "queued"
+    assert client.post(endpoint, headers=headers(owner)).json()["status"] == "queued"
+    return doc_id
+
+
+def test_worker_recovers_expired_claim(client: TestClient) -> None:
+    owner = f"recovery-{uuid4()}"
+    doc_id = queued_document(client, owner)
+    first = claim_document_job(doc_id)
+    assert first is not None
+    assert claim_document_job(doc_id) is None
+    with SessionLocal.begin() as session:
+        stored = session.get_one(Document, doc_id)
+        stored.job_lease_until = datetime.now(UTC) - timedelta(seconds=1)
+    assert process_document_job(doc_id)
+    assert not process_document_job(doc_id)
+    with SessionLocal() as session:
+        stored = session.get_one(Document, doc_id)
+        assert stored.status == "ready"
+        assert stored.job_attempts == 2
+        assert len(stored.chunks) == 1
+
+
+def test_deletion_during_embedding_prevents_late_indexing(client: TestClient) -> None:
+    owner = f"deletion-{uuid4()}"
+    doc_id = queued_document(client, owner)
+
+    class DeleteWhileEmbedding(FakeEmbeddingProvider):
+        def embed(self, texts: list[str]) -> list[list[float]]:
+            deleted = client.delete(f"/v1/documents/{doc_id}", headers=headers(owner))
+            assert deleted.status_code == 200
+            return super().embed(texts)
+
+    assert process_document_job(doc_id, DeleteWhileEmbedding(dimension=1536))
+    with SessionLocal() as session:
+        assert session.get(Document, doc_id) is None
+        assert not session.query(doc_repo.DocumentChunk).filter_by(document_id=doc_id).all()

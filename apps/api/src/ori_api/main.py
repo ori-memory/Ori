@@ -1,14 +1,18 @@
 import asyncio
-import contextlib
+import logging
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from time import perf_counter
 from typing import Annotated
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from ori_intelligence import AssistantEngine, DeterministicAssistantEngine, GeminiRAGAssistantEngine
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import RequestResponseEndpoint
@@ -16,12 +20,11 @@ from starlette.middleware.base import RequestResponseEndpoint
 import ori_api.repositories.document as doc_repo
 from ori_api.adapters.context import PostgreSQLContextAdapter
 from ori_api.adapters.retrieval import PostgreSQLRetrievalAdapter
-from ori_api.adapters.storage import MAX_UPLOAD_BYTES, get_storage_adapter
+from ori_api.adapters.storage import MAX_UPLOAD_BYTES
 from ori_api.config import get_settings
 from ori_api.database import SessionLocal, get_session
 from ori_api.errors import ApiError, api_error_handler, validation_error_handler
 from ori_api.identity import Identity, get_identity
-from ori_api.scheduler import reminder_scheduler_loop
 from ori_api.schemas import (
     ConversationCreate,
     ConversationDetail,
@@ -85,8 +88,10 @@ from ori_api.services import (
     update_task,
 )
 from ori_api.services.conversation import _user_for_subject
-from ori_api.services.document import store_document_upload
+from ori_api.services.document import purge_document, store_document_upload
 from ori_api.services.embedding import get_embedding_provider
+
+logger = logging.getLogger(__name__)
 
 
 class EventStreamResponse(StreamingResponse):
@@ -122,20 +127,11 @@ def get_assistant_engine(
     return DeterministicAssistantEngine()
 
 
-@contextlib.asynccontextmanager
+@asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     settings.validate_runtime()
-    task = None
-    if settings.env != "test":
-        task = asyncio.create_task(reminder_scheduler_loop())
-    try:
-        yield
-    finally:
-        if task is not None:
-            task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await task
+    yield
 
 
 def create_app() -> FastAPI:
@@ -158,13 +154,33 @@ def create_app() -> FastAPI:
 
     @application.middleware("http")
     async def add_request_id(request: Request, call_next: RequestResponseEndpoint) -> Response:
+        started = perf_counter()
+        request.state.request_id = str(uuid4())
         response = await call_next(request)
-        response.headers["X-Request-ID"] = request.headers.get("X-Request-ID", "generated")
+        response.headers["X-Request-ID"] = request.state.request_id
+        response.headers["Cache-Control"] = "no-store"
+        logger.info(
+            "Request finished request_id=%s method=%s status=%s latency_ms=%.1f",
+            request.state.request_id,
+            request.method,
+            response.status_code,
+            (perf_counter() - started) * 1000,
+        )
         return response
 
     @application.get("/health", tags=["operations"])
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @application.get("/ready", tags=["operations"], responses={503: {"model": ErrorEnvelope}})
+    def readiness() -> dict[str, str]:
+        try:
+            with SessionLocal() as session:
+                session.execute(text("SELECT 1 FROM alembic_version"))
+                session.execute(text("SELECT '[1]'::vector"))
+        except SQLAlchemyError as error:
+            raise ApiError(503, "database_unavailable", "Database is not ready.") from error
+        return {"status": "ready"}
 
     @application.post(
         "/v1/conversations",
@@ -293,7 +309,7 @@ def create_app() -> FastAPI:
         turn_id: UUID,
         request: Request,
         identity: Annotated[Identity, Depends(get_identity)],
-        session: Annotated[Session, Depends(get_session)],
+        session: Annotated[Session, Depends(get_session, scope="function")],
         last_event_id: Annotated[str | None, Header(alias="Last-Event-ID")] = None,
     ) -> StreamingResponse:
         get_turn(session, identity.subject, turn_id)
@@ -311,23 +327,32 @@ def create_app() -> FastAPI:
 
         async def event_stream() -> AsyncIterator[str]:
             current = cursor
+            last_sent = perf_counter()
             yield "retry: 1000\n\n"
             while True:
                 if await request.is_disconnected():
                     return
                 with SessionLocal() as event_session:
-                    rows = events_after(event_session, turn_id, current)
-                    turn = get_turn(event_session, identity.subject, turn_id)
-                    for row in rows:
-                        public_event = stream_event(row)
-                        current = public_event.sequence
-                        yield (
-                            f"id: {public_event.event_id}\n"
-                            f"event: {public_event.event_type}\n"
-                            f"data: {public_event.model_dump_json()}\n\n"
-                        )
-                    if turn.state in {"completed", "failed"} and not rows:
+                    try:
+                        turn = get_turn(event_session, identity.subject, turn_id)
+                    except ApiError:
                         return
+                    events = [
+                        stream_event(row) for row in events_after(event_session, turn_id, current)
+                    ]
+                for public_event in events:
+                    current = public_event.sequence
+                    last_sent = perf_counter()
+                    yield (
+                        f"id: {public_event.event_id}\n"
+                        f"event: {public_event.event_type}\n"
+                        f"data: {public_event.model_dump_json()}\n\n"
+                    )
+                if turn.state in {"completed", "failed"} and not events:
+                    return
+                if perf_counter() - last_sent >= 15:
+                    yield ": heartbeat\n\n"
+                    last_sent = perf_counter()
                 await asyncio.sleep(0.05)
 
         return StreamingResponse(
@@ -360,11 +385,10 @@ def create_app() -> FastAPI:
     )
     def post_document_complete(
         document_id: UUID,
-        background_tasks: BackgroundTasks,
         identity: Annotated[Identity, Depends(get_identity)],
         session: Annotated[Session, Depends(get_session)],
     ) -> DocumentSummary:
-        doc = complete_document_upload(session, identity.subject, document_id, background_tasks)
+        doc = complete_document_upload(session, identity.subject, document_id)
         return DocumentSummary.model_validate(doc)
 
     @application.get(
@@ -421,17 +445,9 @@ def create_app() -> FastAPI:
         session: Annotated[Session, Depends(get_session)],
     ) -> DocumentSummary:
         user = _user_for_subject(session, identity.subject)
-        # 1. Mark document deleting
         doc = doc_repo.delete_document(session, user.id, document_id)
-        # 2. Trigger deletion of raw file from storage and cascade deletion in DB
-        storage = get_storage_adapter()
-        if doc.checksum:
-            with contextlib.suppress(Exception):
-                storage.delete(doc.checksum)
-
         summary = DocumentSummary.model_validate(doc)
-        session.delete(doc)
-        session.commit()
+        purge_document(session, document_id)
         return summary
 
     @application.put(

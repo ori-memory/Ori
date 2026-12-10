@@ -63,6 +63,40 @@ def test_postgresql_retrieval_adapter() -> None:
         assert bundle.items[0].score > 0.0
 
 
+def test_hybrid_keyword_signal_respects_ownership_and_ready_status() -> None:
+    query = RetrievalQuery(query_text="nexus771", limit=1)
+    with SessionLocal.begin() as session:
+        owner = _user_for_subject(session, f"hybrid-{uuid4()}")
+        other = _user_for_subject(session, f"hybrid-stranger-{uuid4()}")
+        owner_id = owner.id
+        embedder = FakeEmbeddingProvider(dimension=1536)
+        distractor = embedder.embed([query.query_text])[0]
+        keyword_vector = embedder.embed(["off-axis"])[0]
+        target_id = uuid4()
+        session.add(Document(id=target_id, user_id=owner_id, filename="target.txt", status="ready"))
+        session.flush()
+        doc_repo.save_chunks(
+            session, target_id, [(0, "The nexus771 code is valid.", None, keyword_vector)]
+        )
+        for user_id, status, text in [
+            (owner_id, "ready", "no matching identifier"),
+            (owner_id, "deleting", "nexus771"),
+            (other.id, "ready", "nexus771"),
+        ]:
+            doc = Document(id=uuid4(), user_id=user_id, filename="other.txt", status=status)
+            session.add(doc)
+            session.flush()
+            doc_repo.save_chunks(session, doc.id, [(0, text, None, distractor)])
+
+    with SessionLocal() as session:
+        vector_only = doc_repo.search_chunks(session, owner_id, distractor, 1)
+        assert vector_only[0][0].document_id != target_id
+        lexical = doc_repo.search_chunks_by_keyword(session, owner_id, query.query_text, 1)
+        assert [chunk.document_id for chunk in lexical] == [target_id]
+    adapter = PostgreSQLRetrievalAdapter(SessionLocal, owner_id, embedder)
+    assert [item.document_id for item in adapter.search(query).items] == [target_id]
+
+
 @pytest.mark.asyncio
 async def test_gemini_rag_engine_with_retrieval() -> None:
     from ori_intelligence.gemini import GeminiRAGAssistantEngine

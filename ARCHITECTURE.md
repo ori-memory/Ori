@@ -408,6 +408,7 @@ Every screen must handle loading, empty, success, partial/processing, retryable 
 - Logs contain IDs, timings, status, and usage by default—not complete messages or document text.
 - File type, size, checksum, and malware controls are enforced before processing.
 - Jobs use a lease and attempt count; retries cannot create duplicate chunks or messages.
+- Run `python -m ori_api.worker` beside the API. The worker claims document rows with PostgreSQL row locks, indexes one document transactionally, retries transient failures and fences expired claims before writing. It also triggers due reminders and retries storage cleanup.
 - Each request, turn, job, retrieval, and model call shares a request/trace ID.
 - Backups, deletion, and restore behavior are tested before production data is accepted.
 

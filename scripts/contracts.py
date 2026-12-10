@@ -177,7 +177,7 @@ def generate(destination: Path) -> list[Path]:
     declaration = validator.with_suffix(".d.cts")
     declaration.write_text(
         'import type { components } from "./api";\n'
-        'declare function validate(value: unknown): value is '
+        "declare function validate(value: unknown): value is "
         'components["schemas"]["StreamEventEnvelope"];\n'
         "export = validate;\n",
         encoding="utf-8",

@@ -151,6 +151,9 @@ class Document(TimestampMixin, Base):
     filename: Mapped[str] = mapped_column(String(200), nullable=False)
     checksum: Mapped[str | None] = mapped_column(String(64), nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="uploaded")
+    job_attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    job_lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    job_claim: Mapped[UUID | None] = mapped_column(Uuid)
     error_code: Mapped[str | None] = mapped_column(String(100), nullable=True)
     error_message: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
