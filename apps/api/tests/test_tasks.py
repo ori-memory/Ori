@@ -386,6 +386,7 @@ def test_database_check_constraints() -> None:
     subject = f"user-{uuid4()}"
     with SessionLocal() as session:
         user = _user_for_subject(session, subject)
+        session.commit()
 
         # 1. Invalid status
         invalid_status_task = Task(
