@@ -1,0 +1,20 @@
+{
+  "corpus": [
+    ["travel", "Artemis train tickets are refundable until 18:00 the day before departure."],
+    ["policy", "The handbook lists meal reimbursements under EXP410."],
+    ["paper", "The greenhouse trial measured tomato yields with blue LED lighting."],
+    ["course", "CS224 enrollment requires the linear algebra prerequisite."],
+    ["health", "The lab opens at 08:30 on weekdays."],
+    ["workshop", "The community workshop meets in Orchard Hall."]
+  ],
+  "cases": [
+    ["development", "Artemis train tickets", "travel", "travel"],
+    ["development", "EXP410", "policy", "course"],
+    ["development", "tomato yields", "paper", "paper"],
+    ["held_out", "Can I get my railway fare back?", "travel", "travel"],
+    ["held_out", "CS224", "course", "workshop"],
+    ["held_out", "When can I arrive for a weekday test?", "health", "health"],
+    ["held_out", "Orchard Hall", "workshop", "policy"],
+    ["held_out", "What crops responded to the colored lamps?", "paper", "paper"]
+  ]
+}
