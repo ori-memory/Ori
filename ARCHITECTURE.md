@@ -1,7 +1,7 @@
 # ORI Architecture
 
 **Status:** Baseline for the first release  
-**Last updated:** 2026-08-02
+**Last updated:** 2026-12-10
 
 This is ORI's technical design contract. Use it to decide how the system is divided, which component owns a responsibility, how data crosses a boundary, and which technical constraints an implementation must preserve. It owns the runtime shape, dependency rules, shared interfaces, data model, security and operations baseline, and approved extension points.
 
@@ -20,12 +20,12 @@ ORI starts as a monorepo and a modular monolith, not a set of networked microser
 | Web workspace | Node.js 22 LTS managed with `pnpm`; ESLint, Prettier, Vitest, and Playwright |
 | Structured data | PostgreSQL |
 | Vector search | `pgvector` in the same PostgreSQL database |
-| File storage | Azure Blob Storage; Azurite in development |
-| Models and embeddings | Azure AI Foundry through internal provider adapters |
-| Background work | A worker consuming durable jobs recorded by the backend |
+| File storage | Private local filesystem in native development; Azure Blob is an optional explicitly configured deployment adapter |
+| Models and embeddings | Existing Gemini integration behind internal provider adapters; any alternate real provider must be explicitly configured |
+| Background work | Native Python worker consuming durable jobs recorded by the backend |
 | Client updates | REST for commands and queries; SSE for turn events |
 | Authentication | OIDC/JWT; Entra External ID in deployed environments |
-| Deployment | Azure Container Apps, managed PostgreSQL, Blob Storage, and Application Insights |
+| Deployment | Native Linux web/API/worker processes supervised by systemd behind Caddy, with private PostgreSQL + pgvector and persistent filesystem or optional private Blob storage; container image builds are not required |
 | Root automation | A small `Makefile`; GitHub Actions calls the same targets used locally |
 
 Azure AI Search, Service Bus, Content Understanding, Voice Live, microservices, and a graph database are not first-release dependencies. They may be introduced later behind the boundaries defined here.
@@ -36,12 +36,12 @@ Azure AI Search, Service Bus, Content Understanding, Voice Live, microservices, 
 flowchart LR
     Web[Next.js client] -->|REST + SSE| API[FastAPI application]
     API --> PG[(PostgreSQL + pgvector)]
-    API --> Blob[Azure Blob Storage]
+    API --> Blob[Private filesystem or configured Blob]
     API --> Engine[Intelligence package]
     Worker[Background worker] --> PG
     Worker --> Blob
     Worker --> Engine
-    Engine --> Foundry[Azure AI Foundry]
+    Engine --> Gemini[Configured Gemini provider]
 ```
 
 There are three deployable processes at most for the first release: web, API, and worker. The intelligence package is shared code, not a separate HTTP service.
@@ -65,7 +65,7 @@ packages/
     fixtures/                 # Versioned cross-boundary examples
 db/
   migrations/                # PostgreSQL migrations
-infra/                       # Local and Azure deployment definitions
+infra/                       # Native deployment definitions; team Compose files are retained
 tests/
   e2e/                       # Shared end-to-end scenarios
   evals/                     # Retrieval and response quality cases
@@ -354,7 +354,7 @@ Memory is introduced in Milestone 3, after first-release retrieval and deletion 
 
 ### Model gateway
 
-All Foundry calls go through `ModelProvider`. Prompts and model deployment names are configuration, not scattered literals. Every call records model, prompt version, latency, token usage, status, and request ID.
+All Gemini calls go through `ModelProvider` and `EmbeddingProvider`. Model names and credentials are configuration, not scattered literals. Production must fail closed when a configured real provider is unavailable; it never switches to a fake response. Every call records model, prompt version, latency, token usage, status, and request ID. A different real provider requires explicit configuration and its own verification.
 
 The engine must use structured output where downstream code depends on fields. Invalid model output is retried only within a small fixed budget and otherwise becomes a typed failure.
 
@@ -404,7 +404,7 @@ Every screen must handle loading, empty, success, partial/processing, retryable 
 - The API validates JWT signature, issuer, audience, and expiry.
 - Uploads use a short-lived, authenticated API slot scoped to its owner and one object. The API enforces the byte limit before writing to private filesystem or Azure Blob storage.
 - Storage URLs are short-lived and scoped to one object and operation.
-- Secrets and model credentials remain server-side and move to Key Vault in deployed environments.
+- Secrets and model credentials remain server-side in the host's protected secret store. On a native VM, restrict the service environment file to system administrators or use an approved external secret manager.
 - Logs contain IDs, timings, status, and usage by default—not complete messages or document text.
 - File type, size, checksum, and malware controls are enforced before processing.
 - Jobs use a lease and attempt count; retries cannot create duplicate chunks or messages.

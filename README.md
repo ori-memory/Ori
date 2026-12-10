@@ -10,6 +10,8 @@ Install PowerShell 7, Git, uv 0.13.13, Python 3.12.8 via uv, Node.js 22 and pnpm
 
 Install PostgreSQL and pgvector for your Windows architecture, start the service, and create the development and test databases. Install the vector extension in each database as its owner or an administrator. Add the PostgreSQL bin directory to `PATH` if `psql` is not discoverable.
 
+The `ori:ori` URLs shown below are local-only examples for loopback development and disposable CI. Set a unique database password and restrict network access for any database reachable beyond `127.0.0.1`.
+
 From the repository root after selecting the contribution branch, run setup. It checks the pinned runtimes, installs locked dependencies, connects to the configured PostgreSQL database, verifies pgvector operations, and prepares the local storage directory. It does not install or modify a system service.
 
 ```powershell
@@ -55,3 +57,7 @@ Use the environment-variable template in `.env.example`. Store production secret
 Production uses real Gemini and OIDC. Configure the installed provider models explicitly with `GEMINI_MODEL` and `EMBEDDING_MODEL`. Use a new collection or reindex safely before switching embedding spaces. Configure browser public values before running `pnpm --filter @ori/web build`; the native web startup command is `pnpm --filter @ori/web start`. The opt-in remote check is `uv run pytest tests/evals/test_live_gemini.py -q -rs` with `ORI_RUN_LIVE_GEMINI=1` and authorized provider settings. [Identity and model setup](docs/deployment/IDENTITY.md)
 
 Uploads are limited to 20 MiB. PDF indexing extracts text by page, rejects encrypted PDFs and reports an empty-text failure for scanned PDFs. Background job recovery is covered by local integration tests. Live Entra, Gemini grounding, staging proxy behavior, and the production security gate require separate evidence. [Release tracker](docs/development/IMPLEMENTATION_TRACKER.md) · [Native deployment](docs/deployment/DEPLOYMENT_DECISION.md)
+
+## Verification and contribution reports
+
+The verified local release state is `LOCAL_PRODUCTION_BUILD_VERIFIED`; live identity, live Gemini, managed storage, hosted CI, and staging are still pending. See the [baseline tests](docs/testing/BASELINE_TEST_REPORT.md), [final tests](docs/testing/TEST_REPORT.md), [security audit](docs/security/SECURITY_AUDIT.md), [retrieval evaluation](docs/evaluation/RAG_EVALUATION.md), [performance measurements](docs/performance/PERFORMANCE_REPORT.md), [release audit](docs/audit/FINAL_AUDIT.md), and [personal contribution history](docs/development/CONTRIBUTION_REPORT.md).

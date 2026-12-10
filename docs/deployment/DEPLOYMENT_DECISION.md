@@ -16,17 +16,37 @@ Use Python 3.12.8, Node.js 22, pnpm 10.28.1 and uv 0.13.13. Obtain capacity and 
    pnpm --filter @ori/web build
    ```
 
-4. Take a coordinated database and storage backup. Apply migrations from the new checkout with `uv run --no-dev alembic -c apps/api/alembic.ini upgrade head` using the migration-role URL. Point `/opt/ori/current` at the release directory. Install the three unit files from `infra/native` and set Caddy's `ORI_WEB_HOST` and `ORI_API_HOST` to the approved DNS names. Validate configuration before reload.
+4. Take a coordinated database and storage backup. Apply migrations from the new checkout with `uv run --no-dev alembic -c apps/api/alembic.ini upgrade head` using the migration-role URL. Point `/opt/ori/current` at the release directory and install the three unit files from `infra/native`. The Caddyfile expands `ORI_WEB_HOST` and `ORI_API_HOST`, so set both names for the Caddy service as well as for the validation command. These variables are hostnames, not secrets.
 
    ```sh
+   sudo tee /etc/caddy/ori.env >/dev/null <<'EOF'
+   ORI_WEB_HOST=web.staging.example.test
+   ORI_API_HOST=api.staging.example.test
+   EOF
+   sudo chmod 0644 /etc/caddy/ori.env
+   sudo systemctl edit caddy
+   ```
+
+   Add this systemd drop-in and save it:
+
+   ```ini
+   [Service]
+   EnvironmentFile=/etc/caddy/ori.env
+   ```
+
+   Replace the example names with approved DNS names. Validate with the same values in the current shell, then restart Caddy once so systemd loads its environment file:
+
+   ```sh
+   sudo env ORI_WEB_HOST=web.staging.example.test ORI_API_HOST=api.staging.example.test caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
    sudo systemd-analyze verify infra/native/ori-{api,worker,web}.service
-   sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
    sudo systemctl daemon-reload
    sudo systemctl enable --now ori-api ori-worker ori-web
-   sudo systemctl reload caddy
+   sudo systemctl restart caddy
    curl --fail https://api.staging.example.test/health
    curl --fail https://api.staging.example.test/ready
    ```
+
+   Use `systemctl reload caddy` for later Caddyfile-only changes that do not change its environment.
 
 5. Replace example hosts with actual staging hosts. Verify both test users, token refusal after expiry, upload and deletion, grounded citations, SSE interruption through Caddy, and worker restart. Record health, sanitized logs and database revision. Obtain approval before repeating the process against production.
 

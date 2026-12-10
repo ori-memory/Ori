@@ -2,9 +2,9 @@
 
 **Status:** Active delivery order
 
-**Current milestone:** M1 — Persistent text conversation
+**Current milestone:** Release 0.1 stabilization for `nikhil/ori-production-ready`; M1/M2 local integration evidence is recorded in the [implementation tracker](docs/development/IMPLEMENTATION_TRACKER.md).
 
-**Last updated:** 2026-08-02
+**Last updated:** 2026-12-10
 
 This is ORI's delivery coordination record. Use it to see what is active, what comes next, what each workstream must deliver, which dependencies block parallel work, and what end-to-end evidence completes a milestone. It owns milestone order, status, outcomes, assignments, contract checkpoints, and integration gates.
 
@@ -26,7 +26,7 @@ Release 0.1
 
 Milestone 3 adds long-term memory after retrieval and deletion are trustworthy. Milestones 4–6 are later product work.
 
-The production-readiness branch starts at the merged M2 ingestion and productivity implementation. Its acceptance checks cover M1 conversation reliability, M2 document grounding, and the inherited productivity workflows listed in PLAN.md. Merging those implementations did not verify the milestone gates. Record branch evidence in `docs/development/IMPLEMENTATION_TRACKER.md`.
+The production-readiness branch starts at the merged M2 ingestion and productivity implementation. Its acceptance checks cover M1 conversation reliability, M2 document grounding, and the inherited productivity workflows listed in PLAN.md. Local integration is verified on the branch; real identity/model configuration and staging acceptance remain pending. Record branch evidence in `docs/development/IMPLEMENTATION_TRACKER.md`.
 
 Ownership and collaboration rules are defined in [AGENTS.md](AGENTS.md). This roadmap assigns outcomes, dependencies, and integration gates. Work may proceed in parallel only after the contracts named for that milestone are published. Three isolated implementations do not complete a milestone; its integration gate must pass through the client, backend, and intelligence boundaries.
 
@@ -87,7 +87,7 @@ A browser submits a known text turn to the real API. The API persists the user m
 
 ### Soma
 
-- Implement the Foundry model adapter behind `ModelProvider`.
+- Preserve the existing Gemini model adapter behind `ModelProvider`; use only an explicitly configured real provider in production.
 - Build the first versioned system prompt and structured completion path.
 - Stream engine delta/completion events without exposing provider-specific payloads.
 - Record model and prompt version, usage, latency, and typed failures.
@@ -135,14 +135,14 @@ Freeze the first versions of:
 
 - Implement text/PDF extraction and normalized document output.
 - Define and version chunking rules.
-- Implement Foundry embedding adapter and batching.
+- Preserve the existing Gemini embedding adapter and batching behind `EmbeddingProvider`.
 - Implement query construction, hybrid result merging, context packing, and grounded answer generation.
 - Return citations only against supplied context source IDs.
 - Add an evaluation set for retrieval, unsupported questions, ambiguous sources, and deleted-source exclusion.
 
 ### Krishna
 
-- Add document, chunk, citation, and job migrations plus local Blob-compatible storage.
+- Add document, chunk, citation, and job migrations plus the native filesystem adapter; use private Blob only when that deployment adapter is explicitly configured.
 - Implement scoped upload URLs, completion verification, status, list, and delete APIs.
 - Implement idempotent document-processing jobs and atomic publication of ready chunks.
 - Implement the PostgreSQL full-text and `pgvector` retrieval adapter required by Soma's `RetrievalPort`.
@@ -167,7 +167,7 @@ Using committed synthetic fixtures, a user uploads a supported document, waits f
 No new feature begins until the current release passes these checks:
 
 - Fresh local setup from documented commands
-- Deployed development environment using real Foundry, PostgreSQL, and Blob adapters
+- Authorized environment using the configured real model provider, PostgreSQL/pgvector, and persistent filesystem or private Blob storage
 - End-to-end text and document scenarios
 - Cross-user isolation and deletion tests
 - Retrieval and citation evaluation report
