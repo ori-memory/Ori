@@ -65,32 +65,34 @@ class ContextAssembler:
             try:
                 goals = self._fetch_goals()
             except Exception as exc:
-                logger.warning("Failed to fetch goals for context: %s", exc)
-                errors["goals"] = str(exc)
+                errors["goals"] = type(exc).__name__
+                logger.warning("Failed to fetch goals for context error_type=%s", errors["goals"])
 
         # 2. Assemble Tasks
         if requirements.include_tasks:
             try:
                 tasks = self._fetch_tasks()
             except Exception as exc:
-                logger.warning("Failed to fetch tasks for context: %s", exc)
-                errors["tasks"] = str(exc)
+                errors["tasks"] = type(exc).__name__
+                logger.warning("Failed to fetch tasks for context error_type=%s", errors["tasks"])
 
         # 3. Assemble Reminders
         if requirements.include_reminders:
             try:
                 reminders = self._fetch_reminders()
             except Exception as exc:
-                logger.warning("Failed to fetch reminders for context: %s", exc)
-                errors["reminders"] = str(exc)
+                errors["reminders"] = type(exc).__name__
+                logger.warning(
+                    "Failed to fetch reminders for context error_type=%s", errors["reminders"]
+                )
 
         # 4. Assemble Notes
         if requirements.include_notes:
             try:
                 notes = self._fetch_notes(requirements.topic_keywords)
             except Exception as exc:
-                logger.warning("Failed to fetch notes for context: %s", exc)
-                errors["notes"] = str(exc)
+                errors["notes"] = type(exc).__name__
+                logger.warning("Failed to fetch notes for context error_type=%s", errors["notes"])
 
         # 5. Assemble Document Chunks (RAG)
         if requirements.include_documents and self.retrieval_port is not None:
@@ -100,8 +102,10 @@ class ContextAssembler:
                 errors.update(doc_bundle.retrieval_errors)
                 documents = doc_bundle.items
             except Exception as exc:
-                logger.warning("Failed to search documents for context: %s", exc)
-                errors["documents"] = str(exc)
+                errors["documents"] = type(exc).__name__
+                logger.warning(
+                    "Failed to search documents for context error_type=%s", errors["documents"]
+                )
 
         return ContextBundle(
             goals=goals,

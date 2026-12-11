@@ -1,6 +1,8 @@
 from datetime import UTC, datetime, timedelta
+from unittest.mock import Mock
 from uuid import uuid4
 
+import pytest
 from ori_api.adapters.context import PostgreSQLContextAdapter
 from ori_api.database import SessionLocal
 from ori_api.models import Goal, Note, Reminder, Task
@@ -12,6 +14,8 @@ from ori_intelligence.models import (
     ContextRequirements,
     RetrievalQuery,
 )
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
 
 
 class MockRetrievalAdapter:
@@ -165,8 +169,26 @@ def test_context_assembler_partial_failure_handling() -> None:
         assert bundle.goals[0].title == "Active Goal"
         # Documents failed gracefully
         assert len(bundle.documents) == 0
-        assert "documents" in bundle.retrieval_errors
-        assert "Vector database unreachable" in bundle.retrieval_errors["documents"]
+        assert bundle.retrieval_errors == {"documents": "RuntimeError"}
+
+
+def test_context_assembly_errors_omit_request_data(caplog: pytest.LogCaptureFixture) -> None:
+    sentinel = "private research note keyword"
+    session = Mock(spec=Session)
+    session.scalars.side_effect = OperationalError(
+        "SELECT note", {"topic_keyword": sentinel}, RuntimeError("query failed")
+    )
+    assembler = ContextAssembler(session=session, user_id=uuid4())
+
+    bundle = assembler.assemble(
+        query_text="Find a note",
+        requirements=ContextRequirements(include_notes=True, topic_keywords=[sentinel]),
+    )
+
+    assert not bundle.notes
+    assert bundle.retrieval_errors == {"notes": "OperationalError"}
+    assert "error_type=OperationalError" in caplog.text
+    assert sentinel not in caplog.text
 
 
 def test_postgresql_context_adapter() -> None:

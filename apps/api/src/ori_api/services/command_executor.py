@@ -165,8 +165,9 @@ def execute_command(
 
     except (ValueError, ApiError) as exc:
         msg = exc.message if isinstance(exc, ApiError) else str(exc)
-        logger.warning("Command execution rejected: %s", msg)
+        error_code = exc.code if isinstance(exc, ApiError) else "invalid_command_fields"
+        logger.warning("Command execution rejected error_code=%s", error_code)
         return False, f"Could not complete action: {msg}"
     except Exception as exc:
-        logger.exception("Unexpected error executing command: %s", exc)
+        logger.error("Unexpected error executing command error_type=%s", type(exc).__name__)
         return False, "Could not complete action: unexpected error."
