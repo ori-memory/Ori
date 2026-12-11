@@ -25,3 +25,7 @@ test-results/
 data/
 scratch/
 
+# Generated research outputs and archive
+/research_evidence/
+/ORI_research_evidence.zip
+

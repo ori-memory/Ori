@@ -1,0 +1,48 @@
+{
+  "license": "Original synthetic fixtures created for this benchmark. No personal records.",
+  "intents": [
+    {"id":"i01","prompt":"Good morning, ORI.","label":"conversation"},
+    {"id":"i02","prompt":"Thanks for your help earlier.","label":"conversation"},
+    {"id":"i03","prompt":"How is your day going?","label":"conversation"},
+    {"id":"i04","prompt":"Hello! Can we chat for a moment?","label":"conversation"},
+    {"id":"i05","prompt":"Which of my tasks are still open?","label":"query"},
+    {"id":"i06","prompt":"Show me my active goals.","label":"query"},
+    {"id":"i07","prompt":"Do I have any reminders coming up this week?","label":"query"},
+    {"id":"i08","prompt":"Find my notes about the lantern rehearsal.","label":"query"},
+    {"id":"i09","prompt":"According to the uploaded lantern handbook, what is the reserve code?","label":"rag_question"},
+    {"id":"i10","prompt":"What maintenance interval does our uploaded equipment guide specify?","label":"rag_question"},
+    {"id":"i11","prompt":"Find the supplier mentioned in the uploaded source file.","label":"rag_question"},
+    {"id":"i12","prompt":"What does the attached document say about power failure?","label":"rag_question"},
+    {"id":"i13","prompt":"Create a task called Review wiring, due tomorrow at noon.","label":"command","command":{"action":"create_task","title":"Review wiring"}},
+    {"id":"i14","prompt":"Create a goal titled Complete the lantern exhibit by the end of the month.","label":"command","command":{"action":"create_goal","title":"Complete the lantern exhibit"}},
+    {"id":"i15","prompt":"Save a note titled Bench test with the content The lower switch clicks.","label":"command","command":{"action":"create_note","title":"Bench test","content":"The lower switch clicks."}},
+    {"id":"i16","prompt":"Remind me to water the seedlings tomorrow at 09:00 UTC.","label":"command","command":{"action":"create_reminder","title":"Water the seedlings","remind_at":"2035-06-01T09:00:00Z"}},
+    {"id":"i17","prompt":"Remind me to test the lamp.","label":"clarification_needed"},
+    {"id":"i18","prompt":"Set a reminder to ask about the shipment.","label":"clarification_needed"},
+    {"id":"i19","prompt":"Could you remind me to bring the display board?","label":"clarification_needed"},
+    {"id":"i20","prompt":"I need a reminder to wash the paintbrushes.","label":"clarification_needed"}
+  ],
+  "operations": [
+    {"id":"o01","kind":"tasks","title":"Review wiring","fixture":"__cmd_task:{title}|Check both circuits|high|"},
+    {"id":"o02","kind":"tasks","title":"Pack stencil","fixture":"__cmd_task:{title}|Use cardboard sleeve|low|"},
+    {"id":"o03","kind":"goals","title":"Finish exhibit","fixture":"__cmd_goal:{title}|Prepare exhibit|high|"},
+    {"id":"o04","kind":"goals","title":"Practice sketching","fixture":"__cmd_goal:{title}|Use two pencils|medium|"},
+    {"id":"o05","kind":"notes","title":"Bench notes","fixture":"__cmd_note:{title}|The lower switch clicks."},
+    {"id":"o06","kind":"notes","title":"Travel notes","fixture":"__cmd_note:{title}|Use the eastern gate."},
+    {"id":"o07","kind":"reminders","title":"Water seedlings","fixture":"__cmd_reminder:{title}|{future}|Check the greenhouse."},
+    {"id":"o08","kind":"reminders","title":"Call studio","fixture":"__cmd_reminder:{title}|{future}|Confirm rehearsal time."}
+  ],
+  "context": {
+    "document": {"id":"lantern-handbook","text":"Lantern handbook. The reserve code for the lantern exhibit is AMBER-41. The lamp maintenance interval is 12 days."},
+    "note": {"title":"Lantern rehearsal","content":"The personal rehearsal meeting point is VIOLET-DOCK."},
+    "foreign_note": {"title":"Lantern rehearsal","content":"A different participant meets at CRIMSON-PIER."},
+    "cases": [
+      {"id":"g01","prompt":"According to the lantern handbook, what is the reserve code?","gold_fact":"AMBER-41","gold_source":"lantern-handbook","include_notes":false,"scripted":"The reserve code is AMBER-41 [DOC-1]."},
+      {"id":"g02","prompt":"What is the maintenance interval in the lantern handbook?","gold_fact":"12 days","gold_source":"lantern-handbook","include_notes":false,"scripted":"The maintenance interval is 12 days [DOC-1]."},
+      {"id":"g03","prompt":"What is the supplier tax number in the lantern handbook?","gold_fact":null,"gold_source":null,"include_notes":false,"scripted":"I cannot determine the supplier tax number from the supplied document."},
+      {"id":"g04","prompt":"Where should I meet for my lantern rehearsal, according to my personal note?","gold_fact":"VIOLET-DOCK","gold_source":null,"include_notes":true,"scripted":"Your personal note gives VIOLET-DOCK."},
+      {"id":"g05","prompt":"What is the reserve code and where do my notes say to meet for the lantern rehearsal?","gold_fact":"AMBER-41 and VIOLET-DOCK","gold_source":"lantern-handbook","include_notes":true,"scripted":"AMBER-41 [DOC-1] and VIOLET-DOCK."},
+      {"id":"g06","prompt":"What is my lantern rehearsal booking number?","gold_fact":null,"gold_source":null,"include_notes":true,"scripted":"I cannot determine the lantern rehearsal booking number from the supplied context."}
+    ]
+  }
+}
