@@ -326,7 +326,7 @@
           "items": {
             "$ref": "#/$defs/BatchTaskItem"
           },
-          "maxItems": 50,
+          "maxItems": 5,
           "minItems": 1,
           "title": "Tasks",
           "type": "array"

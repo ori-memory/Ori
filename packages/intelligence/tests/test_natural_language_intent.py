@@ -170,6 +170,37 @@ def test_create_tasks_command_validation() -> None:
     assert cmd.command.tasks[1].priority == "medium"
 
 
+def test_create_tasks_command_max_five_tasks() -> None:
+    from ori_intelligence.models import CreateTasksCommand
+
+    # Exactly five tasks are allowed.
+    five = IntentClassificationResult.model_validate(
+        {
+            "intent": "command",
+            "command": {
+                "action": "create_tasks",
+                "goal_title": "Learn ML",
+                "tasks": [{"title": f"Task {i}"} for i in range(1, 6)],
+            },
+        }
+    )
+    assert isinstance(five.command, CreateTasksCommand)
+    assert len(five.command.tasks) == 5
+
+    # More than five tasks are rejected.
+    with pytest.raises(ValidationError):
+        IntentClassificationResult.model_validate(
+            {
+                "intent": "command",
+                "command": {
+                    "action": "create_tasks",
+                    "goal_title": "Learn ML",
+                    "tasks": [{"title": f"Task {i}"} for i in range(1, 7)],
+                },
+            }
+        )
+
+
 def test_context_requirements_validation() -> None:
     from ori_intelligence.models import ContextRequirements
 

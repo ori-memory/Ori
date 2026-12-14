@@ -43,7 +43,7 @@ class BatchTaskItem(ContractModel):
 class CreateTasksCommand(ContractModel):
     action: Literal["create_tasks"] = "create_tasks"
     goal_title: str | None = None
-    tasks: list[BatchTaskItem] = Field(min_length=1, max_length=50)
+    tasks: list[BatchTaskItem] = Field(min_length=1, max_length=5)
 
 
 class CreateNoteCommand(ContractModel):

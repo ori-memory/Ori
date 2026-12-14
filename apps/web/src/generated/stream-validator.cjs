@@ -5,7 +5,7 @@ const schema11 = {"$defs":{"AssistantCitationEvent":{"additionalProperties":fals
 const schema12 = {"additionalProperties":false,"properties":{"event_id":{"format":"uuid","title":"Event Id","type":"string"},"event_type":{"const":"turn.started","default":"turn.started","title":"Event Type","type":"string"},"occurred_at":{"format":"date-time","title":"Occurred At","type":"string"},"payload":{"$ref":"#/$defs/TurnStartedPayload"},"schema_version":{"const":1,"default":1,"title":"Schema Version","type":"integer"},"sequence":{"minimum":1,"title":"Sequence","type":"integer"},"turn_id":{"format":"uuid","title":"Turn Id","type":"string"}},"required":["event_id","sequence","occurred_at","turn_id","payload"],"title":"TurnStartedEvent","type":"object"};
 const schema13 = {"additionalProperties":false,"properties":{"user_message_id":{"format":"uuid","title":"User Message Id","type":"string"}},"required":["user_message_id"],"title":"TurnStartedPayload","type":"object"};
 const formats0 = /^(?:urn:uuid:)?[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
-const formats2 = require("ajv-formats/dist/formats").fullFormats["date-time"];
+const formats2 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 
 function validate11(data, {instancePath="", parentData, parentDataProperty, rootData=data}={}){
 let vErrors = null;
@@ -73,7 +73,7 @@ const _errs6 = errors;
 if(errors === _errs6){
 if(errors === _errs6){
 if(typeof data2 === "string"){
-if(!(formats2.validate(data2))){
+if(!(formats2.test(data2))){
 validate11.errors = [{instancePath:instancePath+"/occurred_at",schemaPath:"#/properties/occurred_at/format",keyword:"format",params:{format: "date-time"},message:"must match format \""+"date-time"+"\""}];
 return false;
 }
@@ -291,7 +291,7 @@ const _errs6 = errors;
 if(errors === _errs6){
 if(errors === _errs6){
 if(typeof data2 === "string"){
-if(!(formats2.validate(data2))){
+if(!(formats2.test(data2))){
 validate13.errors = [{instancePath:instancePath+"/occurred_at",schemaPath:"#/properties/occurred_at/format",keyword:"format",params:{format: "date-time"},message:"must match format \""+"date-time"+"\""}];
 return false;
 }
@@ -512,7 +512,7 @@ const _errs6 = errors;
 if(errors === _errs6){
 if(errors === _errs6){
 if(typeof data2 === "string"){
-if(!(formats2.validate(data2))){
+if(!(formats2.test(data2))){
 validate15.errors = [{instancePath:instancePath+"/occurred_at",schemaPath:"#/properties/occurred_at/format",keyword:"format",params:{format: "date-time"},message:"must match format \""+"date-time"+"\""}];
 return false;
 }
@@ -1017,7 +1017,7 @@ const _errs6 = errors;
 if(errors === _errs6){
 if(errors === _errs6){
 if(typeof data2 === "string"){
-if(!(formats2.validate(data2))){
+if(!(formats2.test(data2))){
 validate17.errors = [{instancePath:instancePath+"/occurred_at",schemaPath:"#/properties/occurred_at/format",keyword:"format",params:{format: "date-time"},message:"must match format \""+"date-time"+"\""}];
 return false;
 }
@@ -1234,7 +1234,7 @@ const _errs6 = errors;
 if(errors === _errs6){
 if(errors === _errs6){
 if(typeof data2 === "string"){
-if(!(formats2.validate(data2))){
+if(!(formats2.test(data2))){
 validate19.errors = [{instancePath:instancePath+"/occurred_at",schemaPath:"#/properties/occurred_at/format",keyword:"format",params:{format: "date-time"},message:"must match format \""+"date-time"+"\""}];
 return false;
 }

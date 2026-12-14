@@ -144,7 +144,10 @@ def create_app() -> FastAPI:
     )
     application.add_middleware(
         CORSMiddleware,
-        allow_origins=[settings.web_origin],
+        allow_origins=[
+            settings.web_origin,
+            settings.web_origin.replace("127.0.0.1", "localhost"),
+        ],
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
