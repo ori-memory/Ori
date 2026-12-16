@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 import os
 import re
@@ -129,6 +130,9 @@ CLASSIFY_SCHEMA: dict[str, object] = {
                 "goal_title": {"type": "string"},
                 "tasks": {
                     "type": "array",
+                    "minItems": 1,
+                    "maxItems": 5,
+                    "description": "List of tasks to create (1 to 5 tasks maximum).",
                     "items": {
                         "type": "object",
                         "properties": {
@@ -199,10 +203,11 @@ class GeminiRAGAssistantEngine:
                 "'high'), deadline (ISO 8601 string if mentioned).\n"
                 "   - 'create_task': for a SINGLE task with title, description (optional), "
                 "priority ('low', 'medium', 'high'), due_at (ISO 8601 string if mentioned).\n"
-                "   - 'create_tasks': when the user wants to create or generate MULTIPLE tasks, "
-                "or break down a goal into tasks (e.g. 'create 10 tasks to learn ML', "
-                "'help me create tasks for this goal', or 'add tasks: ...').\n"
-                "     Populate 'tasks' (array of {title, description?, priority?, due_at?}).\n"
+                "   - 'create_tasks': when the user wants to create or generate MULTIPLE tasks (up to 5 max), "
+                "or break down a goal into tasks (e.g. 'create 5 tasks to learn ML', "
+                "'help me create tasks for this goal', or 'add tasks: 1. ... 2. ...').\n"
+                "     Populate 'tasks' (array of 1 to 5 items: {title, description?, priority?, due_at?}). "
+                "If more than 5 are requested, include the first 5.\n"
                 "     Populate 'goal_title' if associated with a goal (from message or context).\n"
                 "   - 'create_note': title, content.\n"
                 "   - 'create_reminder': for reminders. Always extract:\n"
@@ -268,9 +273,22 @@ class GeminiRAGAssistantEngine:
                             config=classify_config,
                         )
                         if classify_resp.text:
-                            intent_result = IntentClassificationResult.model_validate_json(
-                                classify_resp.text
-                            )
+                            raw_intent = json.loads(classify_resp.text)
+                            cmd = raw_intent.get("command")
+                            if isinstance(cmd, dict):
+                                allowed_by_action = {
+                                    "create_goal": {"action", "title", "description", "priority", "deadline"},
+                                    "create_task": {"action", "title", "description", "priority", "due_at"},
+                                    "create_tasks": {"action", "goal_title", "tasks"},
+                                    "create_note": {"action", "title", "content"},
+                                    "create_reminder": {"action", "title", "description", "remind_at"},
+                                }
+                                allowed = allowed_by_action.get(cmd.get("action"))
+                                if allowed is not None:
+                                    raw_intent["command"] = {
+                                        k: v for k, v in cmd.items() if k in allowed
+                                    }
+                            intent_result = IntentClassificationResult.model_validate(raw_intent)
                         active_model = model_cand
                         break
                     except Exception as exc:
