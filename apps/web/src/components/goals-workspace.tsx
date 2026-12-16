@@ -6,10 +6,17 @@ import {
   createGoal,
   deleteGoal,
   listGoals,
+  listNotes,
+  listReminders,
+  listTasks,
   updateGoal,
+  updateTask,
   type GoalCreateRequest,
   type GoalResponse,
   type GoalUpdateRequest,
+  type NoteResponse,
+  type ReminderResponse,
+  type TaskResponse,
 } from "@/lib/api";
 import { Dialog } from "./ui/dialog";
 import { Icon } from "./ui/icon";
@@ -43,6 +50,97 @@ export function GoalsWorkspace() {
   const [deadline, setDeadline] = useState("");
   const [status, setStatus] = useState<GoalResponse["status"]>("active");
 
+  // Goal detail view states
+  const [selectedGoal, setSelectedGoal] = useState<GoalResponse | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [goalTasks, setGoalTasks] = useState<TaskResponse[]>([]);
+  const [goalReminders, setGoalReminders] = useState<ReminderResponse[]>([]);
+  const [goalNotes, setGoalNotes] = useState<NoteResponse[]>([]);
+  const [detailTaskFilter, setDetailTaskFilter] = useState<
+    "all" | TaskResponse["status"]
+  >("all");
+  const [editingGoalTask, setEditingGoalTask] = useState<TaskResponse | null>(
+    null,
+  );
+  const [taskTitle, setTaskTitle] = useState("");
+  const [taskDescription, setTaskDescription] = useState("");
+  const [taskPriority, setTaskPriority] = useState<"low" | "medium" | "high">(
+    "medium",
+  );
+  const [taskStatus, setTaskStatus] = useState<TaskResponse["status"]>("todo");
+
+  const openGoalDetail = useCallback(async (goal: GoalResponse) => {
+    setSelectedGoal(goal);
+    setDetailLoading(true);
+    try {
+      const [allTasks, allReminders, allNotes] = await Promise.all([
+        listTasks(),
+        listReminders(),
+        listNotes(),
+      ]);
+      const matchingTasks = allTasks.filter((t) => t.goal_id === goal.id);
+      const taskIds = new Set(matchingTasks.map((t) => t.id));
+      const matchingReminders = allReminders.filter(
+        (r) => r.goal_id === goal.id || (r.task_id && taskIds.has(r.task_id)),
+      );
+      const goalTitleLower = goal.title.toLowerCase();
+      const matchingNotes = allNotes.filter(
+        (n) =>
+          n.goal_id === goal.id ||
+          n.title.toLowerCase().includes(goalTitleLower) ||
+          n.content.toLowerCase().includes(goalTitleLower),
+      );
+      setGoalTasks(matchingTasks);
+      setGoalReminders(matchingReminders);
+      setGoalNotes(matchingNotes);
+    } catch {
+      setGoalTasks([]);
+      setGoalReminders([]);
+      setGoalNotes([]);
+    } finally {
+      setDetailLoading(false);
+    }
+  }, []);
+
+  const handleToggleTaskInDetail = async (task: TaskResponse) => {
+    const nextStatus = task.status === "completed" ? "todo" : "completed";
+    try {
+      const updated = await updateTask(task.id, { status: nextStatus });
+      setGoalTasks((prev) =>
+        prev.map((t) => (t.id === task.id ? updated : t)),
+      );
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  };
+
+  const openEditGoalTask = (task: TaskResponse) => {
+    setEditingGoalTask(task);
+    setTaskTitle(task.title);
+    setTaskDescription(task.description ?? "");
+    setTaskPriority(task.priority);
+    setTaskStatus(task.status);
+  };
+
+  const handleSaveGoalTask = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!editingGoalTask || !taskTitle.trim()) return;
+    try {
+      const updated = await updateTask(editingGoalTask.id, {
+        title: taskTitle.trim(),
+        description: taskDescription.trim() || null,
+        priority: taskPriority,
+        status: taskStatus,
+      });
+      setGoalTasks((prev) =>
+        prev.map((t) => (t.id === updated.id ? updated : t)),
+      );
+      setEditingGoalTask(null);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  };
+
   const fetchGoals = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -60,7 +158,336 @@ export function GoalsWorkspace() {
 
   useEffect(() => {
     const initial = setTimeout(() => void fetchGoals(), 0);
-    return () => clearTimeout(initial);
+    if (selectedGoal) {
+    const completedCount = goalTasks.filter((t) => t.status === "completed").length;
+    const totalCount = goalTasks.length;
+    const progressPct =
+      totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+    const filteredGoalTasks =
+      detailTaskFilter === "all"
+        ? goalTasks
+        : goalTasks.filter((t) => t.status === detailTaskFilter);
+
+    return (
+      <div className={collectionStyles.view}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            marginBottom: "16px",
+          }}
+        >
+          <button
+            type="button"
+            className="filter-pill"
+            onClick={() => {
+              setSelectedGoal(null);
+              setDetailTaskFilter("all");
+            }}
+          >
+            ← Back to Goals
+          </button>
+          <div className="goal-badges">
+            <span className={`priority-badge priority-${selectedGoal.priority}`}>
+              {selectedGoal.priority.toUpperCase()}
+            </span>
+            <span className={`status-badge status-${selectedGoal.status}`}>
+              {selectedGoal.status}
+            </span>
+          </div>
+        </div>
+
+        <div className="goal-card" data-status={selectedGoal.status} style={{ marginBottom: "20px" }}>
+          <div className="goal-card-main">
+            <div className="goal-card-header">
+              <h2 className="goal-title" style={{ fontSize: "1.25rem" }}>
+                {selectedGoal.title}
+              </h2>
+            </div>
+            {selectedGoal.description && (
+              <p className="goal-description">{selectedGoal.description}</p>
+            )}
+            {selectedGoal.deadline && (
+              <div className="goal-meta" style={{ marginBottom: "12px" }}>
+                <span className="goal-deadline" title={selectedGoal.deadline}>
+                  <Icon name="calendar" size={13} /> Due{" "}
+                  {formatDeadline(selectedGoal.deadline)}
+                </span>
+              </div>
+            )}
+
+            <div style={{ marginTop: "8px" }}>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  fontSize: "0.85rem",
+                  marginBottom: "6px",
+                }}
+              >
+                <span>
+                  Progress: {completedCount} of {totalCount} tasks completed
+                </span>
+                <strong>{progressPct}%</strong>
+              </div>
+              <div
+                style={{
+                  height: "8px",
+                  borderRadius: "999px",
+                  background: "rgba(128, 128, 128, 0.2)",
+                  overflow: "hidden",
+                }}
+              >
+                <div
+                  style={{
+                    width: `${progressPct}%`,
+                    height: "100%",
+                    borderRadius: "999px",
+                    background:
+                      progressPct === 100
+                        ? "var(--accent-success, #22c55e)"
+                        : "var(--accent-primary, #3b82f6)",
+                    transition: "width 250ms ease",
+                  }}
+                />
+              </div>
+              {totalCount > 0 && progressPct === 100 && (
+                <p
+                  style={{
+                    margin: "8px 0 0",
+                    fontSize: "0.85rem",
+                    color: "var(--accent-success, #22c55e)",
+                  }}
+                >
+                  All tasks completed! Great momentum.
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {detailLoading ? (
+          <p>Loading goal details…</p>
+        ) : (
+          <div style={{ display: "grid", gap: "24px" }}>
+            <section>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  flexWrap: "wrap",
+                  gap: "12px",
+                  marginBottom: "12px",
+                }}
+              >
+                <h3 style={{ margin: 0, fontSize: "1rem" }}>
+                  Tasks ({filteredGoalTasks.length})
+                </h3>
+                <div role="tablist" aria-label="Filter goal tasks" style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                  {(["all", "todo", "in_progress", "completed"] as const).map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      role="tab"
+                      aria-selected={detailTaskFilter === s}
+                      className={`filter-pill ${detailTaskFilter === s ? "active" : ""}`}
+                      onClick={() => setDetailTaskFilter(s)}
+                    >
+                      {s === "all"
+                        ? "All"
+                        : s === "todo"
+                          ? "To Do"
+                          : s === "in_progress"
+                            ? "In Progress"
+                            : "Completed"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {filteredGoalTasks.length === 0 ? (
+                <div className="empty-state">
+                  <p>No tasks match this filter.</p>
+                </div>
+              ) : (
+                <ul className="goals-list" aria-label="Goal tasks list">
+                  {filteredGoalTasks.map((task) => (
+                    <li key={task.id} className="goal-card" data-status={task.status}>
+                      <div className="goal-card-main" style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                        <input
+                          type="checkbox"
+                          checked={task.status === "completed"}
+                          onChange={() => void handleToggleTaskInDetail(task)}
+                          aria-label={`Mark ${task.title} as ${task.status === "completed" ? "todo" : "completed"}`}
+                        />
+                        <div style={{ flex: 1 }}>
+                          <div className="goal-card-header">
+                            <span
+                              className="goal-title"
+                              style={{
+                                textDecoration:
+                                  task.status === "completed" ? "line-through" : "none",
+                                opacity: task.status === "completed" ? 0.65 : 1,
+                              }}
+                            >
+                              {task.title}
+                            </span>
+                            <div className="goal-badges">
+                              <span className={`priority-badge priority-${task.priority}`}>
+                                {task.priority.toUpperCase()}
+                              </span>
+                              <span className={`status-badge status-${task.status}`}>
+                                {task.status.replace("_", " ")}
+                              </span>
+                              <button
+                                type="button"
+                                className="filter-pill"
+                                onClick={() => openEditGoalTask(task)}
+                                aria-label={`Edit ${task.title}`}
+                              >
+                                Edit
+                              </button>
+                            </div>
+                          </div>
+                          {task.description && (
+                            <p className="goal-description">{task.description}</p>
+                          )}
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section>
+              <h3 style={{ margin: "0 0 12px 0", fontSize: "1rem" }}>
+                Reminders ({goalReminders.length})
+              </h3>
+              {goalReminders.length === 0 ? (
+                <div className="empty-state">
+                  <p>No reminders for this goal or its tasks.</p>
+                </div>
+              ) : (
+                <ul className="goals-list" aria-label="Goal reminders list">
+                  {goalReminders.map((rem) => (
+                    <li key={rem.id} className="goal-card" data-status={rem.status}>
+                      <div className="goal-card-main">
+                        <div className="goal-card-header">
+                          <span className="goal-title">{rem.title}</span>
+                          <span className={`status-badge status-${rem.status}`}>
+                            {rem.status}
+                          </span>
+                        </div>
+                        <div className="goal-meta">
+                          <span className="goal-deadline">
+                            <Icon name="calendar" size={13} />{" "}
+                            {new Date(rem.remind_at).toLocaleString()}
+                          </span>
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section>
+              <h3 style={{ margin: "0 0 12px 0", fontSize: "1rem" }}>
+                Related Notes ({goalNotes.length})
+              </h3>
+              {goalNotes.length === 0 ? (
+                <div className="empty-state">
+                  <p>No related notes found.</p>
+                </div>
+              ) : (
+                <ul className="goals-list" aria-label="Goal notes list">
+                  {goalNotes.map((note) => (
+                    <li key={note.id} className="goal-card">
+                      <div className="goal-card-main">
+                        <div className="goal-card-header">
+                          <span className="goal-title">{note.title}</span>
+                        </div>
+                        <p className="goal-description">{note.content}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
+        )}
+
+        {editingGoalTask && (
+          <Dialog
+            onClose={() => setEditingGoalTask(null)}
+            title="Edit Task"
+          >
+          <form onSubmit={(e) => void handleSaveGoalTask(e)} style={{ display: "grid", gap: "12px" }}>
+            <label>
+              Title
+              <input
+                type="text"
+                value={taskTitle}
+                onChange={(e) => setTaskTitle(e.target.value)}
+                required
+              />
+            </label>
+            <label>
+              Description
+              <textarea
+                value={taskDescription}
+                onChange={(e) => setTaskDescription(e.target.value)}
+                rows={3}
+              />
+            </label>
+            <label>
+              Priority
+              <select
+                value={taskPriority}
+                onChange={(e) =>
+                  setTaskPriority(e.target.value as "low" | "medium" | "high")
+                }
+              >
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+              </select>
+            </label>
+            <label>
+              Status
+              <select
+                value={taskStatus}
+                onChange={(e) =>
+                  setTaskStatus(e.target.value as TaskResponse["status"])
+                }
+              >
+                <option value="todo">To Do</option>
+                <option value="in_progress">In Progress</option>
+                <option value="completed">Completed</option>
+              </select>
+            </label>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px" }}>
+              <button
+                type="button"
+                className="filter-pill"
+                onClick={() => setEditingGoalTask(null)}
+              >
+                Cancel
+              </button>
+              <button type="submit" className="filter-pill active">
+                Save
+              </button>
+            </div>
+          </form>
+        </Dialog>
+        )}
+      </div>
+    );
+  }
+
+  return () => clearTimeout(initial);
   }, [fetchGoals]);
 
   const openCreateModal = () => {
@@ -179,6 +606,335 @@ export function GoalsWorkspace() {
     }
   };
 
+  if (selectedGoal) {
+    const completedCount = goalTasks.filter((t) => t.status === "completed").length;
+    const totalCount = goalTasks.length;
+    const progressPct =
+      totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+    const filteredGoalTasks =
+      detailTaskFilter === "all"
+        ? goalTasks
+        : goalTasks.filter((t) => t.status === detailTaskFilter);
+
+    return (
+      <div className={collectionStyles.view}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            marginBottom: "16px",
+          }}
+        >
+          <button
+            type="button"
+            className="filter-pill"
+            onClick={() => {
+              setSelectedGoal(null);
+              setDetailTaskFilter("all");
+            }}
+          >
+            ← Back to Goals
+          </button>
+          <div className="goal-badges">
+            <span className={`priority-badge priority-${selectedGoal.priority}`}>
+              {selectedGoal.priority.toUpperCase()}
+            </span>
+            <span className={`status-badge status-${selectedGoal.status}`}>
+              {selectedGoal.status}
+            </span>
+          </div>
+        </div>
+
+        <div className="goal-card" data-status={selectedGoal.status} style={{ marginBottom: "20px" }}>
+          <div className="goal-card-main">
+            <div className="goal-card-header">
+              <h2 className="goal-title" style={{ fontSize: "1.25rem" }}>
+                {selectedGoal.title}
+              </h2>
+            </div>
+            {selectedGoal.description && (
+              <p className="goal-description">{selectedGoal.description}</p>
+            )}
+            {selectedGoal.deadline && (
+              <div className="goal-meta" style={{ marginBottom: "12px" }}>
+                <span className="goal-deadline" title={selectedGoal.deadline}>
+                  <Icon name="calendar" size={13} /> Due{" "}
+                  {formatDeadline(selectedGoal.deadline)}
+                </span>
+              </div>
+            )}
+
+            <div style={{ marginTop: "8px" }}>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  fontSize: "0.85rem",
+                  marginBottom: "6px",
+                }}
+              >
+                <span>
+                  Progress: {completedCount} of {totalCount} tasks completed
+                </span>
+                <strong>{progressPct}%</strong>
+              </div>
+              <div
+                style={{
+                  height: "8px",
+                  borderRadius: "999px",
+                  background: "rgba(128, 128, 128, 0.2)",
+                  overflow: "hidden",
+                }}
+              >
+                <div
+                  style={{
+                    width: `${progressPct}%`,
+                    height: "100%",
+                    borderRadius: "999px",
+                    background:
+                      progressPct === 100
+                        ? "var(--accent-success, #22c55e)"
+                        : "var(--accent-primary, #3b82f6)",
+                    transition: "width 250ms ease",
+                  }}
+                />
+              </div>
+              {totalCount > 0 && progressPct === 100 && (
+                <p
+                  style={{
+                    margin: "8px 0 0",
+                    fontSize: "0.85rem",
+                    color: "var(--accent-success, #22c55e)",
+                  }}
+                >
+                  All tasks completed! Great momentum.
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {detailLoading ? (
+          <p>Loading goal details…</p>
+        ) : (
+          <div style={{ display: "grid", gap: "24px" }}>
+            <section>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  flexWrap: "wrap",
+                  gap: "12px",
+                  marginBottom: "12px",
+                }}
+              >
+                <h3 style={{ margin: 0, fontSize: "1rem" }}>
+                  Tasks ({filteredGoalTasks.length})
+                </h3>
+                <div role="tablist" aria-label="Filter goal tasks" style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                  {(["all", "todo", "in_progress", "completed"] as const).map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      role="tab"
+                      aria-selected={detailTaskFilter === s}
+                      className={`filter-pill ${detailTaskFilter === s ? "active" : ""}`}
+                      onClick={() => setDetailTaskFilter(s)}
+                    >
+                      {s === "all"
+                        ? "All"
+                        : s === "todo"
+                          ? "To Do"
+                          : s === "in_progress"
+                            ? "In Progress"
+                            : "Completed"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {filteredGoalTasks.length === 0 ? (
+                <div className="empty-state">
+                  <p>No tasks match this filter.</p>
+                </div>
+              ) : (
+                <ul className="goals-list" aria-label="Goal tasks list">
+                  {filteredGoalTasks.map((task) => (
+                    <li key={task.id} className="goal-card" data-status={task.status}>
+                      <div className="goal-card-main" style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                        <input
+                          type="checkbox"
+                          checked={task.status === "completed"}
+                          onChange={() => void handleToggleTaskInDetail(task)}
+                          aria-label={`Mark ${task.title} as ${task.status === "completed" ? "todo" : "completed"}`}
+                        />
+                        <div style={{ flex: 1 }}>
+                          <div className="goal-card-header">
+                            <span
+                              className="goal-title"
+                              style={{
+                                textDecoration:
+                                  task.status === "completed" ? "line-through" : "none",
+                                opacity: task.status === "completed" ? 0.65 : 1,
+                              }}
+                            >
+                              {task.title}
+                            </span>
+                            <div className="goal-badges">
+                              <span className={`priority-badge priority-${task.priority}`}>
+                                {task.priority.toUpperCase()}
+                              </span>
+                              <span className={`status-badge status-${task.status}`}>
+                                {task.status.replace("_", " ")}
+                              </span>
+                              <button
+                                type="button"
+                                className="filter-pill"
+                                onClick={() => openEditGoalTask(task)}
+                                aria-label={`Edit ${task.title}`}
+                              >
+                                Edit
+                              </button>
+                            </div>
+                          </div>
+                          {task.description && (
+                            <p className="goal-description">{task.description}</p>
+                          )}
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section>
+              <h3 style={{ margin: "0 0 12px 0", fontSize: "1rem" }}>
+                Reminders ({goalReminders.length})
+              </h3>
+              {goalReminders.length === 0 ? (
+                <div className="empty-state">
+                  <p>No reminders for this goal or its tasks.</p>
+                </div>
+              ) : (
+                <ul className="goals-list" aria-label="Goal reminders list">
+                  {goalReminders.map((rem) => (
+                    <li key={rem.id} className="goal-card" data-status={rem.status}>
+                      <div className="goal-card-main">
+                        <div className="goal-card-header">
+                          <span className="goal-title">{rem.title}</span>
+                          <span className={`status-badge status-${rem.status}`}>
+                            {rem.status}
+                          </span>
+                        </div>
+                        <div className="goal-meta">
+                          <span className="goal-deadline">
+                            <Icon name="calendar" size={13} />{" "}
+                            {new Date(rem.remind_at).toLocaleString()}
+                          </span>
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section>
+              <h3 style={{ margin: "0 0 12px 0", fontSize: "1rem" }}>
+                Related Notes ({goalNotes.length})
+              </h3>
+              {goalNotes.length === 0 ? (
+                <div className="empty-state">
+                  <p>No related notes found.</p>
+                </div>
+              ) : (
+                <ul className="goals-list" aria-label="Goal notes list">
+                  {goalNotes.map((note) => (
+                    <li key={note.id} className="goal-card">
+                      <div className="goal-card-main">
+                        <div className="goal-card-header">
+                          <span className="goal-title">{note.title}</span>
+                        </div>
+                        <p className="goal-description">{note.content}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
+        )}
+
+        {editingGoalTask && (
+          <Dialog
+            onClose={() => setEditingGoalTask(null)}
+            title="Edit Task"
+          >
+          <form onSubmit={(e) => void handleSaveGoalTask(e)} style={{ display: "grid", gap: "12px" }}>
+            <label>
+              Title
+              <input
+                type="text"
+                value={taskTitle}
+                onChange={(e) => setTaskTitle(e.target.value)}
+                required
+              />
+            </label>
+            <label>
+              Description
+              <textarea
+                value={taskDescription}
+                onChange={(e) => setTaskDescription(e.target.value)}
+                rows={3}
+              />
+            </label>
+            <label>
+              Priority
+              <select
+                value={taskPriority}
+                onChange={(e) =>
+                  setTaskPriority(e.target.value as "low" | "medium" | "high")
+                }
+              >
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+              </select>
+            </label>
+            <label>
+              Status
+              <select
+                value={taskStatus}
+                onChange={(e) =>
+                  setTaskStatus(e.target.value as TaskResponse["status"])
+                }
+              >
+                <option value="todo">To Do</option>
+                <option value="in_progress">In Progress</option>
+                <option value="completed">Completed</option>
+              </select>
+            </label>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px" }}>
+              <button
+                type="button"
+                className="filter-pill"
+                onClick={() => setEditingGoalTask(null)}
+              >
+                Cancel
+              </button>
+              <button type="submit" className="filter-pill active">
+                Save
+              </button>
+            </div>
+          </form>
+        </Dialog>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className={collectionStyles.view}>
       {/* Workspace Header */}
@@ -242,7 +998,19 @@ export function GoalsWorkspace() {
         <ul className="goals-list" aria-label="Goals list">
           {goals.map((goal) => (
             <li key={goal.id} className="goal-card" data-status={goal.status}>
-              <div className="goal-card-main">
+              <div
+                className="goal-card-main"
+                onClick={() => void openGoalDetail(goal)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    void openGoalDetail(goal);
+                  }
+                }}
+                style={{ cursor: "pointer" }}
+              >
                 <div className="goal-card-header">
                   <h3 className="goal-title">{goal.title}</h3>
                   <div className="goal-badges">
