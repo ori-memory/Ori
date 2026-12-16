@@ -27,6 +27,7 @@ import {
   updateReminder,
   type ConversationSummary,
   type DocumentSummary,
+  type TurnAttachmentInput,
   type CitationResponse,
   type ReminderResponse,
 } from "@/lib/api";
@@ -117,6 +118,13 @@ export function ChatWorkspace({
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const chatAttachmentInputRef = useRef<HTMLInputElement>(null);
+  const [pendingAttachments, setPendingAttachments] = useState<
+    Array<TurnAttachmentInput & { previewUrl?: string }>
+  >([]);
+  const [sentAttachmentsByMessageId, setSentAttachmentsByMessageId] = useState<
+    Record<string, Array<{ filename: string; mime_type: string; previewUrl?: string }>>
+  >({});
   const conversationRef = useRef<HTMLElement>(null);
   const followMessagesRef = useRef(true);
 
@@ -413,12 +421,38 @@ export function ChatWorkspace({
     pendingSends.current.set(conversation.id, { content, key });
     dispatch({ type: "send" });
     followMessagesRef.current = true;
+    const attachmentsToSend = pendingAttachments.map(
+      ({ filename, mime_type, data_base64 }) => ({
+        filename,
+        mime_type,
+        data_base64,
+      }),
+    );
+    const attachmentPreviews = pendingAttachments.map(
+      ({ filename, mime_type, previewUrl }) => ({
+        filename,
+        mime_type,
+        previewUrl,
+      }),
+    );
     setDraft("");
+    setPendingAttachments([]);
     let acknowledged = false;
     try {
-      const turn = await createTurn(conversation.id, content, key);
+      const turn = await createTurn(
+        conversation.id,
+        content,
+        key,
+        attachmentsToSend,
+      );
       acknowledged = true;
       if (generation !== selection.current) return;
+      if (attachmentPreviews.length > 0) {
+        setSentAttachmentsByMessageId((prev) => ({
+          ...prev,
+          [turn.user_message_id]: attachmentPreviews,
+        }));
+      }
       pendingSends.current.delete(conversation.id);
       setConversation((current) =>
         current?.id === conversation.id &&
@@ -997,6 +1031,48 @@ export function ChatWorkspace({
                           )}
                         </div>
                         <div className={styles.messageBody}>
+                          {sentAttachmentsByMessageId[message.id]?.length ? (
+                            <div
+                              style={{
+                                display: "flex",
+                                flexWrap: "wrap",
+                                gap: "8px",
+                                marginBottom: "8px",
+                              }}
+                            >
+                              {sentAttachmentsByMessageId[message.id].map(
+                                (att, idx) => (
+                                  <div
+                                    key={`${att.filename}-${idx}`}
+                                    style={{
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: "6px",
+                                      padding: "4px 8px",
+                                      borderRadius: "8px",
+                                      background: "rgba(0, 0, 0, 0.08)",
+                                      fontSize: "12px",
+                                    }}
+                                  >
+                                    {att.previewUrl &&
+                                    att.mime_type.startsWith("image/") ? (
+                                      <img
+                                        src={att.previewUrl}
+                                        alt={att.filename}
+                                        style={{
+                                          width: "28px",
+                                          height: "28px",
+                                          objectFit: "cover",
+                                          borderRadius: "4px",
+                                        }}
+                                      />
+                                    ) : null}
+                                    <span>{att.filename}</span>
+                                  </div>
+                                ),
+                              )}
+                            </div>
+                          ) : null}
                           {message.content}
                         </div>
                         {message.role === "assistant" &&
@@ -1058,6 +1134,109 @@ export function ChatWorkspace({
               </section>
               <div className={styles.composerDock}>
                 <form className={styles.composer} onSubmit={send}>
+                  {pendingAttachments.length > 0 && (
+                    <div
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: "8px",
+                        padding: "8px 12px 0",
+                      }}
+                    >
+                      {pendingAttachments.map((att, idx) => (
+                        <div
+                          key={`${att.filename}-${idx}`}
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "6px",
+                            padding: "4px 8px",
+                            borderRadius: "8px",
+                            background: "var(--surface-2, rgba(255,255,255,0.08))",
+                            fontSize: "12px",
+                          }}
+                        >
+                          {att.previewUrl && att.mime_type.startsWith("image/") ? (
+                            <img
+                              src={att.previewUrl}
+                              alt={att.filename}
+                              style={{
+                                width: "24px",
+                                height: "24px",
+                                objectFit: "cover",
+                                borderRadius: "4px",
+                              }}
+                            />
+                          ) : null}
+                          <span>{att.filename}</span>
+                          <button
+                            type="button"
+                            aria-label={`Remove ${att.filename}`}
+                            onClick={() =>
+                              setPendingAttachments((prev) =>
+                                prev.filter((_, i) => i !== idx),
+                              )
+                            }
+                            style={{
+                              background: "none",
+                              border: "none",
+                              color: "inherit",
+                              cursor: "pointer",
+                              padding: "0 2px",
+                              fontSize: "14px",
+                              lineHeight: 1,
+                            }}
+                          >
+                            ×
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <input
+                    ref={chatAttachmentInputRef}
+                    type="file"
+                    multiple
+                    accept="image/*,.pdf,.txt,.md,.csv,.json,.py,.ts,.tsx,.js,.jsx"
+                    style={{ display: "none" }}
+                    onChange={(event) => {
+                      const files = Array.from(event.target.files ?? []).slice(
+                        0,
+                        5 - pendingAttachments.length,
+                      );
+                      event.target.value = "";
+                      for (const file of files) {
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          const result =
+                            typeof reader.result === "string"
+                              ? reader.result
+                              : "";
+                          const base64 = result.includes(",")
+                            ? result.split(",")[1]
+                            : result;
+                          if (!base64) return;
+                          setPendingAttachments((prev) =>
+                            prev.length >= 5
+                              ? prev
+                              : [
+                                  ...prev,
+                                  {
+                                    filename: file.name,
+                                    mime_type:
+                                      file.type || "application/octet-stream",
+                                    data_base64: base64,
+                                    previewUrl: file.type.startsWith("image/")
+                                      ? result
+                                      : undefined,
+                                  },
+                                ],
+                          );
+                        };
+                        reader.readAsDataURL(file);
+                      }
+                    }}
+                  />
                   <label htmlFor="message" className="sr-only">
                     Message ORI
                   </label>
@@ -1083,6 +1262,16 @@ export function ChatWorkspace({
                   />
                   <div className={styles.composerToolbar}>
                     <div className={styles.composerTools}>
+                      <button
+                        type="button"
+                        className={styles.attachButton}
+                        onClick={() => chatAttachmentInputRef.current?.click()}
+                        aria-label="Attach image or file to message"
+                        title="Attach image or file to message"
+                        disabled={loading || !conversation || busy || pendingAttachments.length >= 5}
+                      >
+                        +
+                      </button>
                       <button
                         type="button"
                         className={styles.attachButton}

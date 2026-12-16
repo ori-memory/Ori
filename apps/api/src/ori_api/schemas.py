@@ -305,8 +305,15 @@ class ConversationDetail(ConversationSummary):
     messages: list[MessageResponse]
 
 
+class TurnAttachmentCreate(ApiModel):
+    filename: str = Field(min_length=1, max_length=255)
+    mime_type: str = Field(min_length=1, max_length=128)
+    data_base64: str = Field(min_length=1, max_length=15_000_000)
+
+
 class TurnCreate(ApiModel):
     content: str = Field(min_length=1, max_length=32_000)
+    attachments: list[TurnAttachmentCreate] = Field(default_factory=list, max_length=5)
 
 
 class TurnResponse(ApiModel):

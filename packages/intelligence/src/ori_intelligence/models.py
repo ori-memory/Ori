@@ -118,6 +118,12 @@ class ReminderContextItem(ContractModel):
     status: str
 
 
+class AttachmentInput(ContractModel):
+    filename: str = Field(min_length=1, max_length=255)
+    mime_type: str = Field(min_length=1, max_length=128)
+    data_base64: str = Field(min_length=1, max_length=15_000_000)
+
+
 class TurnRequest(ContractModel):
     schema_version: Literal[1] = 1
     turn_id: UUID
@@ -126,6 +132,7 @@ class TurnRequest(ContractModel):
     message: str = Field(min_length=1, max_length=32_000)
     recent_context: list[ConversationContextMessage] = Field(default_factory=list, max_length=24)
     user_timezone: str | None = None
+    attachments: list[AttachmentInput] = Field(default_factory=list, max_length=5)
 
 
 class Citation(ContractModel):

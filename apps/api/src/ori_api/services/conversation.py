@@ -3,6 +3,7 @@ import logging
 from collections.abc import Sequence
 from uuid import UUID, uuid4
 
+from ori_intelligence.models import AttachmentInput
 from ori_intelligence import (
     AssistantEngine,
     Citation,
@@ -383,8 +384,14 @@ def _record_failure(turn_id: UUID, code: str, message: str, retryable: bool) -> 
         session.commit()
 
 
+_conversation_attachments: dict[UUID, list[AttachmentInput]] = {}
+
+
 async def process_turn(
-    turn_id: UUID, engine: AssistantEngine, user_timezone: str | None = None
+    turn_id: UUID,
+    engine: AssistantEngine,
+    user_timezone: str | None = None,
+    attachments: list[object] | None = None,
 ) -> None:
     try:
         with SessionLocal() as session:
@@ -394,6 +401,17 @@ async def process_turn(
             user_message = session.get(Message, turn.user_message_id)
             if user_message is None:
                 raise RuntimeError("turn user message disappeared")
+            if attachments:
+                existing = _conversation_attachments.get(turn.conversation_id, [])
+                new_items = [
+                    AttachmentInput(
+                        filename=a.filename,
+                        mime_type=a.mime_type,
+                        data_base64=a.data_base64,
+                    )
+                    for a in attachments
+                ]
+                _conversation_attachments[turn.conversation_id] = (existing + new_items)[-5:]
             request = TurnRequest(
                 turn_id=turn.id,
                 conversation_id=turn.conversation_id,
@@ -401,6 +419,7 @@ async def process_turn(
                 message=user_message.content,
                 recent_context=_context_for_turn(session, turn),
                 user_timezone=user_timezone,
+                attachments=_conversation_attachments.get(turn.conversation_id, []),
             )
 
         async with asyncio.timeout(180):

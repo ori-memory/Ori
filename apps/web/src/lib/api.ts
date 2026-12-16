@@ -143,10 +143,17 @@ export function deleteConversation(conversationId: string): Promise<void> {
   });
 }
 
+export type TurnAttachmentInput = {
+  filename: string;
+  mime_type: string;
+  data_base64: string;
+};
+
 export function createTurn(
   conversationId: string,
   content: string,
   idempotencyKey: string = crypto.randomUUID(),
+  attachments?: TurnAttachmentInput[],
 ): Promise<TurnResponse> {
   const userTimezone =
     typeof Intl !== "undefined" && Intl.DateTimeFormat
@@ -159,7 +166,9 @@ export function createTurn(
       "Idempotency-Key": idempotencyKey,
       "X-User-Timezone": userTimezone,
     },
-    body: JSON.stringify({ content }),
+    body: JSON.stringify(
+      attachments && attachments.length > 0 ? { content, attachments } : { content },
+    ),
   });
 }
 

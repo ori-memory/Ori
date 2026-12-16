@@ -279,7 +279,13 @@ def create_app() -> FastAPI:
             idempotency_key,
         )
         if created:
-            background_tasks.add_task(process_turn, turn.id, engine, x_user_timezone)
+            background_tasks.add_task(
+                process_turn,
+                turn.id,
+                engine,
+                x_user_timezone,
+                body.attachments,
+            )
         return TurnResponse.model_validate(turn)
 
     @application.get(

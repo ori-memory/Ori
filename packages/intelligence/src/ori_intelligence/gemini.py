@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import json
 import logging
 import os
@@ -454,10 +455,18 @@ class GeminiRAGAssistantEngine:
                 )
 
             current_user_text += request.message
+            user_parts = [types.Part.from_text(text=current_user_text)]
+            for att in request.attachments:
+                user_parts.append(
+                    types.Part.from_bytes(
+                        data=base64.b64decode(att.data_base64),
+                        mime_type=att.mime_type,
+                    )
+                )
             contents.append(
                 types.Content(
                     role="user",
-                    parts=[types.Part.from_text(text=current_user_text)],
+                    parts=user_parts,
                 )
             )
 
