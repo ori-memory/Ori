@@ -14,6 +14,8 @@ def create_reminder(
     title: str,
     remind_at: datetime,
     description: str | None = None,
+    goal_id: UUID | None = None,
+    task_id: UUID | None = None,
 ) -> Reminder:
     """Create a new reminder record for a specific user."""
     reminder = Reminder(

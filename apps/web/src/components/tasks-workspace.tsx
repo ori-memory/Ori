@@ -6,9 +6,11 @@ import {
   createTask,
   deleteTask,
   listGoals,
+  listReminders,
   listTasks,
   updateTask,
   type GoalResponse,
+  type ReminderResponse,
   type TaskCreateRequest,
   type TaskResponse,
   type TaskUpdateRequest,
@@ -27,6 +29,7 @@ function errorMessage(error: unknown): string {
 export function TasksWorkspace() {
   const [tasks, setTasks] = useState<TaskResponse[]>([]);
   const [goals, setGoals] = useState<GoalResponse[]>([]);
+  const [reminders, setReminders] = useState<ReminderResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<
@@ -52,15 +55,17 @@ export function TasksWorkspace() {
     setLoading(true);
     setError(null);
     try {
-      const [tasksData, goalsData] = await Promise.all([
+      const [tasksData, goalsData, remindersData] = await Promise.all([
         listTasks(
           statusFilter === "all" ? undefined : statusFilter,
           goalFilter === "all" ? undefined : goalFilter,
         ),
         listGoals(),
+        listReminders().catch(() => []),
       ]);
       setTasks(tasksData);
       setGoals(goalsData);
+      setReminders(remindersData);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -280,6 +285,31 @@ export function TasksWorkspace() {
                 <div className="goal-card-header">
                   <h3 className="goal-title">{task.title}</h3>
                   <div className="goal-badges">
+                    {(() => {
+                      const taskRems = reminders.filter(
+                        (r) => r.task_id === task.id,
+                      );
+                      if (taskRems.length === 0) return null;
+                      const tooltip = taskRems
+                        .map(
+                          (r) =>
+                            `${new Date(r.remind_at).toLocaleString()}${r.description ? ` — ${r.description}` : ""}`,
+                        )
+                        .join("\n");
+                      return (
+                        <span
+                          title={tooltip}
+                          aria-label="Has reminder"
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            opacity: 0.85,
+                          }}
+                        >
+                          <Icon name="reminders" size={14} />
+                        </span>
+                      );
+                    })()}
                     {task.goal_id && (
                       <span
                         className="status-badge"

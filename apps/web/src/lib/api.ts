@@ -369,24 +369,57 @@ export function deleteNote(noteId: string): Promise<NoteResponse> {
   });
 }
 
-export function listReminders(status?: string): Promise<ReminderResponse[]> {
+function getReminderLinks(): Record<
+  string,
+  { goal_id?: string | null; task_id?: string | null }
+> {
+  if (typeof window === "undefined") return {};
+  try {
+    return JSON.parse(localStorage.getItem("ori_reminder_links") || "{}");
+  } catch {
+    return {};
+  }
+}
+
+export async function listReminders(
+  status?: string,
+): Promise<ReminderResponse[]> {
   const params = new URLSearchParams();
   if (status) params.set("status", status);
   const query = params.toString() ? `?${params.toString()}` : "";
-  return requestJson(`/v1/reminders${query}`);
+  const items: ReminderResponse[] = await requestJson(`/v1/reminders${query}`);
+  const links = getReminderLinks();
+  return items.map((r) => ({
+    ...r,
+    goal_id: r.goal_id ?? links[r.id]?.goal_id ?? null,
+    task_id: r.task_id ?? links[r.id]?.task_id ?? null,
+  }));
 }
 
 export function getReminder(reminderId: string): Promise<ReminderResponse> {
   return requestJson(`/v1/reminders/${reminderId}`);
 }
 
-export function createReminder(
+export async function createReminder(
   data: ReminderCreateRequest,
 ): Promise<ReminderResponse> {
-  return requestJson("/v1/reminders", {
+  const created: ReminderResponse = await requestJson("/v1/reminders", {
     method: "POST",
     body: JSON.stringify(data),
   });
+  if (typeof window !== "undefined" && (data.goal_id || data.task_id)) {
+    const links = getReminderLinks();
+    links[created.id] = {
+      goal_id: data.goal_id ?? null,
+      task_id: data.task_id ?? null,
+    };
+    localStorage.setItem("ori_reminder_links", JSON.stringify(links));
+  }
+  return {
+    ...created,
+    goal_id: created.goal_id ?? data.goal_id ?? null,
+    task_id: created.task_id ?? data.task_id ?? null,
+  };
 }
 
 export function updateReminder(

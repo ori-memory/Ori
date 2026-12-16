@@ -22,6 +22,8 @@ def create_reminder(
         title=request.title,
         remind_at=request.remind_at,
         description=request.description,
+        goal_id=request.goal_id,
+        task_id=request.task_id,
     )
 
 

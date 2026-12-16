@@ -5,11 +5,15 @@ import {
   ApiFailure,
   createReminder,
   deleteReminder,
+  listGoals,
   listReminders,
+  listTasks,
   updateReminder,
+  type GoalResponse,
   type ReminderCreateRequest,
   type ReminderResponse,
   type ReminderUpdateRequest,
+  type TaskResponse,
 } from "@/lib/api";
 import { Dialog } from "./ui/dialog";
 import { Icon } from "./ui/icon";
@@ -53,6 +57,10 @@ export function RemindersWorkspace() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [remindAt, setRemindAt] = useState("");
+  const [goalId, setGoalId] = useState("");
+  const [taskId, setTaskId] = useState("");
+  const [goals, setGoals] = useState<GoalResponse[]>([]);
+  const [tasks, setTasks] = useState<TaskResponse[]>([]);
 
   const fetchReminders = useCallback(async (isPolling = false) => {
     if (!isPolling) {
@@ -62,6 +70,14 @@ export function RemindersWorkspace() {
     try {
       const data = await listReminders();
       setReminders(data);
+      if (!isPolling) {
+        const [goalsData, tasksData] = await Promise.all([
+          listGoals().catch(() => []),
+          listTasks().catch(() => []),
+        ]);
+        setGoals(goalsData);
+        setTasks(tasksData);
+      }
     } catch (err) {
       if (!isPolling) {
         setError(errorMessage(err));
@@ -90,6 +106,8 @@ export function RemindersWorkspace() {
     // Default to 1 hour in future for convenience
     const defaultFuture = new Date(Date.now() + 60 * 60 * 1000);
     setRemindAt(toLocalDatetimeInput(defaultFuture.toISOString()));
+    setGoalId("");
+    setTaskId("");
     setFormError(null);
     setIsCreateOpen(true);
   };
@@ -126,6 +144,8 @@ export function RemindersWorkspace() {
       title: trimmedTitle,
       description: description.trim() || null,
       remind_at: isoRemindAt,
+      goal_id: goalId || null,
+      task_id: taskId || null,
     };
 
     setSubmitting(true);
@@ -414,6 +434,38 @@ export function RemindersWorkspace() {
                   required
                   data-testid="create-reminder-time-input"
                 />
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="create-reminder-goal">Link to Goal (optional)</label>
+                <select
+                  id="create-reminder-goal"
+                  value={goalId}
+                  onChange={(e) => setGoalId(e.target.value)}
+                >
+                  <option value="">None (Individual reminder)</option>
+                  {goals.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="create-reminder-task">Link to Task (optional)</label>
+                <select
+                  id="create-reminder-task"
+                  value={taskId}
+                  onChange={(e) => setTaskId(e.target.value)}
+                >
+                  <option value="">None</option>
+                  {tasks.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.title}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div className="form-group">
                 <label htmlFor="create-reminder-desc">

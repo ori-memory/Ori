@@ -181,6 +181,8 @@ class ReminderCreateRequest(ApiModel):
     title: str = Field(min_length=1, max_length=200)
     description: str | None = None
     remind_at: datetime
+    goal_id: UUID | None = None
+    task_id: UUID | None = None
 
     @field_validator("title")
     @classmethod

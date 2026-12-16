@@ -31,6 +31,7 @@ function errorMessage(error: unknown): string {
 
 export function GoalsWorkspace() {
   const [goals, setGoals] = useState<GoalResponse[]>([]);
+  const [allReminders, setAllReminders] = useState<ReminderResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<
@@ -145,10 +146,12 @@ export function GoalsWorkspace() {
     setLoading(true);
     setError(null);
     try {
-      const data = await listGoals(
-        statusFilter === "all" ? undefined : statusFilter,
-      );
+      const [data, rems] = await Promise.all([
+        listGoals(statusFilter === "all" ? undefined : statusFilter),
+        listReminders().catch(() => []),
+      ]);
       setGoals(data);
+      setAllReminders(rems);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -334,6 +337,31 @@ export function GoalsWorkspace() {
                               {task.title}
                             </span>
                             <div className="goal-badges">
+                              {(() => {
+                                const taskRems = goalReminders.filter(
+                                  (r) => r.task_id === task.id,
+                                );
+                                if (taskRems.length === 0) return null;
+                                const tooltip = taskRems
+                                  .map(
+                                    (r) =>
+                                      `${new Date(r.remind_at).toLocaleString()}${r.description ? ` — ${r.description}` : ""}`,
+                                  )
+                                  .join("\n");
+                                return (
+                                  <span
+                                    title={tooltip}
+                                    aria-label="Has reminder"
+                                    style={{
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      opacity: 0.85,
+                                    }}
+                                  >
+                                    <Icon name="reminders" size={14} />
+                                  </span>
+                                );
+                              })()}
                               <span className={`priority-badge priority-${task.priority}`}>
                                 {task.priority.toUpperCase()}
                               </span>
@@ -782,6 +810,31 @@ export function GoalsWorkspace() {
                               {task.title}
                             </span>
                             <div className="goal-badges">
+                              {(() => {
+                                const taskRems = goalReminders.filter(
+                                  (r) => r.task_id === task.id,
+                                );
+                                if (taskRems.length === 0) return null;
+                                const tooltip = taskRems
+                                  .map(
+                                    (r) =>
+                                      `${new Date(r.remind_at).toLocaleString()}${r.description ? ` — ${r.description}` : ""}`,
+                                  )
+                                  .join("\n");
+                                return (
+                                  <span
+                                    title={tooltip}
+                                    aria-label="Has reminder"
+                                    style={{
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      opacity: 0.85,
+                                    }}
+                                  >
+                                    <Icon name="reminders" size={14} />
+                                  </span>
+                                );
+                              })()}
                               <span className={`priority-badge priority-${task.priority}`}>
                                 {task.priority.toUpperCase()}
                               </span>
@@ -1014,6 +1067,31 @@ export function GoalsWorkspace() {
                 <div className="goal-card-header">
                   <h3 className="goal-title">{goal.title}</h3>
                   <div className="goal-badges">
+                    {(() => {
+                      const goalRems = allReminders.filter(
+                        (r) => r.goal_id === goal.id,
+                      );
+                      if (goalRems.length === 0) return null;
+                      const tooltip = goalRems
+                        .map(
+                          (r) =>
+                            `${new Date(r.remind_at).toLocaleString()}${r.description ? ` — ${r.description}` : ""}`,
+                        )
+                        .join("\n");
+                      return (
+                        <span
+                          title={tooltip}
+                          aria-label="Has reminder"
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            opacity: 0.85,
+                          }}
+                        >
+                          <Icon name="reminders" size={14} />
+                        </span>
+                      );
+                    })()}
                     <span
                       className={`priority-badge priority-${goal.priority}`}
                     >
