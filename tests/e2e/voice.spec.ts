@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+const voiceEnabled = process.env.NEXT_PUBLIC_VOICE_ENABLED === "true";
+
 test("voice is hidden when the web flag is disabled", async ({ page }) => {
   test.skip(
     process.env.NEXT_PUBLIC_VOICE_ENABLED === "true",
@@ -7,6 +9,143 @@ test("voice is hidden when the web flag is disabled", async ({ page }) => {
   );
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Ori Voice" })).toHaveCount(0);
+});
+
+test("records native speech API availability and preserves the typed fallback", async ({
+  page,
+  browser,
+}, info) => {
+  test.skip(!voiceEnabled, "Start web and API with voice enabled");
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.goto("/");
+  const capabilities = await page.evaluate(() => ({
+    secureContext: window.isSecureContext,
+    mediaCaptureApi: Boolean(navigator.mediaDevices?.getUserMedia),
+    browserRecognitionApi:
+      "SpeechRecognition" in window || "webkitSpeechRecognition" in window,
+    synthesisApi:
+      "speechSynthesis" in window && "SpeechSynthesisUtterance" in window,
+  }));
+  console.info(
+    "ORI Voice browser capabilities",
+    info.project.name,
+    browser.version(),
+    JSON.stringify(capabilities),
+  );
+  expect(capabilities.secureContext).toBe(true);
+  await page.getByRole("button", { name: "Ori Voice" }).click();
+  const settings = page.getByRole("button", { name: "Settings", exact: true });
+  await settings.click();
+  await page.getByLabel("Speak responses").uncheck();
+  if (process.env.ORI_E2E_PRODUCTION_BUILD === "1")
+    await expect(page.getByLabel("Development diagnostics")).toHaveCount(0);
+  await settings.click();
+  await page
+    .getByRole("textbox", { name: "Type a voice message" })
+    .fill("What can Ori do?");
+  await page.getByRole("button", { name: "Send voice message" }).click();
+  await expect(page.getByRole("log")).toContainText("show open tasks");
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(393);
+});
+
+test("collects title and deadline, replaces the receipt, and persists one task", async ({
+  page,
+}) => {
+  test.skip(!voiceEnabled, "Start web and API with voice enabled");
+  await page.goto("/");
+  await page.getByRole("button", { name: "Ori Voice" }).click();
+  const log = page.getByRole("log");
+  const input = page.getByRole("textbox", { name: "Type a voice message" });
+  async function send(value: string) {
+    await input.fill(value);
+    await page.getByRole("button", { name: "Send voice message" }).click();
+  }
+
+  const title = `Assignment review ${Date.now()}`;
+  await send("Create a task");
+  await expect(log).toContainText("What would you like to call the task?");
+  await send(title);
+  await expect(log).toContainText("When is it due?");
+  await send("Tomorrow evening");
+  const preview = page.locator('[aria-label="Action preview"]');
+  await expect(preview).toContainText(title);
+  const originalDate = await preview.locator("time").getAttribute("datetime");
+
+  const replacement = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      response.url().endsWith("/v1/voice/actions"),
+  );
+  await send("Actually, make it Friday at 7 PM.");
+  expect((await replacement).status()).toBe(201);
+  await expect(preview.locator("time")).not.toHaveAttribute(
+    "datetime",
+    originalDate!,
+  );
+  await send("Confirm");
+  await expect(log).toContainText(`Created task: ${title}`);
+  await send("Show my pending tasks");
+  await expect(log).toContainText(title);
+  await send("Open tasks");
+  await expect(
+    page
+      .getByRole("tabpanel", { name: "Tasks" })
+      .getByRole("heading", { name: title, exact: true }),
+  ).toHaveCount(1);
+});
+
+test("creates a goal, a dictated note and a corrected reminder through authenticated previews", async ({
+  page,
+}) => {
+  test.skip(!voiceEnabled, "Start web and API with voice enabled");
+  test.setTimeout(60_000);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Ori Voice" }).click();
+  const log = page.getByRole("log");
+  const input = page.getByRole("textbox", { name: "Type a voice message" });
+  async function send(value: string) {
+    await input.fill(value);
+    await page.getByRole("button", { name: "Send voice message" }).click();
+  }
+
+  const suffix = Date.now();
+  const goal = `Complete coursework ${suffix}`;
+  const note = `Lab handover ${suffix}`;
+  const reminder = `check sample tray ${suffix}`;
+  const content = "Review the sample labels. Record the temperature. "
+    .repeat(20)
+    .trim();
+  await send(`Create a goal called ${goal}`);
+  await page.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(log).toContainText(`Created goal: ${goal}`);
+  await send("Show my goals");
+  await expect(log).toContainText(goal);
+  await send("Show my goal progress");
+  await expect(log).toContainText(/Goal statuses: [1-9]\d* active/);
+
+  await send(`Create a note called ${note}`);
+  await expect(log).toContainText("What should the note say?");
+  await send(content);
+  await page.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(log).toContainText(`Created note: ${note}`);
+  await send(`Find notes about ${suffix}`);
+  await expect(log).toContainText(note);
+
+  await send(`Remind me to ${reminder} tomorrow at 9 am`);
+  const preview = page.locator('[aria-label="Action preview"]');
+  await expect(preview).toContainText(reminder);
+  const originalDate = await preview.locator("time").getAttribute("datetime");
+  await send("Move it to Friday at 4 PM");
+  await expect(preview.locator("time")).not.toHaveAttribute(
+    "datetime",
+    originalDate!,
+  );
+  await page.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(log).toContainText(`Created reminder: ${reminder}`);
+  await send("List my upcoming reminders");
+  await expect(log).toContainText(reminder);
 });
 
 test("voice keeps workspace actions behind confirmation on mobile", async ({
