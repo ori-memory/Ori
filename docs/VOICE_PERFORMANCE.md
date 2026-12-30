@@ -40,3 +40,32 @@ The test observed six hands-free turns before capture stopped. One manual interr
 The server caps external requests at 4 per user per minute, 30 per user per day, 8 per process per minute and 90 per process per day, separately for transcription and reasoning. A 429 applies the provider's retry delay without an automatic replay. JSON calls allow two connection attempts in the 15-second total bound. SSE replies use one connection and never replay partial output. Three upstream availability failures open a temporary circuit.
 
 Physical microphone timing, speech recognition accuracy, first live token, audible playback quality, and auto-interruption reliability still require actual-device and authorized-provider testing. The 6× simulation cannot establish physical device support.
+
+## Stabilization measurements
+
+The production Chromium replay used the same five-sample profiles and 30-turn sustained workload on loopback. These runs are host samples. Their differences include scheduling and background load.
+
+| Profile | Panel mean / median / P95 (ms) | Workspace response mean / median / P95 (ms) |
+| --- | --- | --- |
+| Normal | 66.63 / 67.71 / 73.96 | 104.43 / 103.31 / 112.43 |
+| 4× CPU | 358.23 / 317.64 / 468.15 | 486.58 / 332.41 / 1,007.09 |
+| 6× CPU | 760.99 / 726.79 / 1,051.50 | 847.18 / 822.99 / 1,155.90 |
+| Slow network | 920.54 / 916.62 / 956.86 | 732.46 / 535.30 / 1,080.91 |
+| 30 consecutive normal workspace turns | — | 102.65 / 103.59 / 122.99 |
+
+The cold panel opened in 654.90 ms. The offline failure appeared after 114.16 ms and recovery took 130.96 ms after reconnecting. The log stayed at 30 lines and post-collection JavaScript heap increased by 914,144 bytes. The latest 120-case text evaluation measured 0.050 ms mean and 0.131 ms P95 for parser routing.
+
+Development diagnostics record the speech-end and transcript callbacks, routing completion, client request start and settled time for each operation, first visible AI delta, playback start callback and playback completion. Client spans include auth-header preparation, transport and response parsing. The synthesis callback approximates browser startup. First audible output requires physical measurement.
+
+The development fixture recorded five turns with injected recognition and synthesis callbacks and a scripted streamed reply. Its 53.6-second run also verified the six-turn hands-free cap and observed 60.3 ms from an automation clock sample to the synthetic manual cancellation callback.
+
+| Simulated stage | Mean / median / P95 (ms) |
+| --- | --- |
+| Speech end to transcript | 31.6 / 30 / 36 |
+| Intent routing | 4 / 0 / 18 |
+| Scripted backend span | 29.4 / 30 / 35 |
+| First scripted AI delta | 28.8 / 29 / 35 |
+| Synthesis startup callback | 30.6 / 20 / 70 |
+| Speech end to playback completion | 111 / 101 / 162 |
+
+The fixture rounds individual diagnostic timings to milliseconds. A zero median for routing is below that display precision.

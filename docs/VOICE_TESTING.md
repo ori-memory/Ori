@@ -109,3 +109,94 @@ The browser scenarios confirmed tasks, goals, notes and reminders via the real A
 The first development diagnostics run failed because the simulated recognizer signaled that it had ended before delivering the final result. After fixing the fixture's event order, the rerun passed recognition, timing, hands-free and manual interruption assertions.
 
 No authorized free-plan Groq key was available. Live requests, quota usage, and inference quality remain unmeasured. Physical microphone input, transcript accuracy, speaker quality, and real-device interruption also remain unmeasured. The WAV fixtures, browser recognition callbacks, scripted stream and CPU/network profiles are simulations. No paid resources were used.
+
+## Stabilization corpus
+
+The 104 authored requests in `tests/evals/voice/stabilization-cases.json` were frozen before changing the router. SHA-256 `731996eea2ae2568f07a8fab9051b02426a06ab04ef78156016e5aff175ec72d`. A check rejects duplicated requests and overlap with the two existing corpora after normalizing case and final punctuation. The starting parser and dialogue from `c9a9097` scored 45/104. After development against the observed misses, the same frozen rubric scored 104/104. This is a regression measurement on a corpus seen during the fixes.
+
+| Group | Starting | Stabilized |
+| --- | ---: | ---: |
+| Conversational variants | 11/16 | 16/16 |
+| Informal and misspelled phrases | 0/16 | 16/16 |
+| Indian English | 8/16 | 16/16 |
+| Hindi transliteration and mixed text | 5/12 | 12/12 |
+| Telugu transliteration and mixed text | 5/12 | 12/12 |
+| Cancellation, ambiguous dates and unsupported/conflicting actions | 12/24 | 24/24 |
+| Corrections and task references | 4/8 | 8/8 |
+
+Run `pnpm --filter @ori/web test --pool=forks --maxWorkers=1 --disableConsoleIntercept tests/voice-stabilization.test.ts`. For a baseline reproduction, supply the same corpus and test file to a disposable source archive of `c9a9097` and set `ORI_VOICE_EVAL_OBSERVE=1` to log misses without applying the final regression assertion. The fixture uses a fixed local date and synthetic dialogue context. The browser acceptance tests verify stored timestamps independently.
+
+## Audit of the 15 historical browser skips
+
+The original 33 passes consisted of 21 in the enabled browser/benchmark matrix, nine in disabled regression, two in loopback OIDC, and one in the development diagnostics fixture. The logs account for every skip below.
+
+| Historical run | Skipped executions | Reason and recovery |
+| --- | ---: | --- |
+| Enabled matrix | 5 | One disabled-launcher test per project across Chromium, Chrome, Edge, Firefox and WebKit. The test requires the disabled configuration and passed in the disabled Chromium run. Other engines can run the same disabled spec under the opposite flag if needed. |
+| Enabled matrix | 4 | The CDP performance spec was selected only for bundled Chromium. Chrome and Edge could be measured with CDP under a separately named profile. Firefox and WebKit need a different instrumentation method. All four other projects passed their applicable enabled workspace scenarios. |
+| Disabled regression | 4 | Speech API capability/typed fallback, corrected task receipt, multi-record creation, and mobile confirmation each require an enabled launcher. All four passed in enabled runs. |
+| Disabled regression | 1 | CPU and network benchmark requires the enabled panel and explicit benchmark opt-in. It passed in the enabled Chromium run. |
+| Disabled regression | 1 | Development speech diagnostics requires the enabled panel and a synthetic-fixture opt-in. It passed in the dedicated Chromium run. |
+
+These conditionals were intentional. They exposed neither a hidden test failure nor a skipped mutation test under its intended flags. They do leave physical microphone and audible speaker behavior unmeasured. Current skip totals differ because the finalized harness discovers the development diagnostics and new voice acceptance cases in more configurations.
+
+## Physical speech worksheet
+
+Open the guided local session in [VOICE_SETUP.md](VOICE_SETUP.md). Use a fresh row for each physical utterance and keep these rows separate from scripted recognizer callbacks. All rows are currently pending.
+
+| Locale setting and utterance | Intended outcome |
+| --- | --- |
+| US English, “Create a task for tomorrow.” | Ask for missing title or time without creating a task |
+| Indian English, “Create a note saying project demonstration completed.” | Note preview with matching content |
+| Hindi, “मेरे लंबित काम दिखाओ।” | List pending tasks |
+| Telugu, “నా పెండింగ్ పనులు చూపించు.” | List pending tasks |
+| Hindi/Hinglish, “Kal subah 9 baje meeting ka reminder lagao.” | Preview meeting reminder tomorrow at 9 AM |
+| Telugu/Telugu-English, “Repu morning 9 ki meeting reminder pettu.” | Preview meeting reminder tomorrow at 9 AM |
+| Telugu/Telugu-English, “Na pending tasks chupinchu.” | List pending tasks |
+| Telugu/Telugu-English, “Ee week na goals enti?” | List current-week goals |
+
+Record expected and actual transcripts, environment and speaking condition, intended and selected tool, expected and observed fields, local and stored schedule, final outcome, and the stage timings from diagnostics. For speech recognition report transcript exact matches and word error rate using word substitutions, deletions, and insertions divided by reference words. Report intent correctness, field correctness, and completion separately with denominators. Record an unavailable recognizer or unexecuted utterance as pending or blocked. A synthesis start callback is separate from first audible output.
+
+### Synthetic transcription fixture
+
+On Windows PowerShell with an installed system speech voice, create a local fixture without uploading it:
+
+```powershell
+Add-Type -AssemblyName System.Speech
+$wav = Join-Path $env:TEMP 'ori-synthetic-study-command.wav'
+$voice = [System.Speech.Synthesis.SpeechSynthesizer]::new()
+$format = [System.Speech.AudioFormat.SpeechAudioFormatInfo]::new(
+  16000,
+  [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen,
+  [System.Speech.AudioFormat.AudioChannel]::Mono
+)
+try {
+  $voice.SetOutputToWaveFile($wav, $format)
+  $voice.Speak('Please show the pending study tasks.')
+} finally {
+  $voice.Dispose()
+}
+```
+
+This stabilization run generated a 2.94-second fixture and verified its decoded sample rate, channels, bit width and duration with `validate_wav`. Live transcription remains pending. With a confirmed free-plan key, supply `--wav $wav --reference 'Please show the pending study tasks.' --language en-IN` to the bounded smoke command.
+
+## Stabilization verification
+
+| Check | Recorded result |
+| --- | --- |
+| Python baseline and final | `uv run pytest -q --tb=short` passed 136 before provider changes and 138 afterward against native PostgreSQL. |
+| Frontend final | `pnpm --filter @ori/web test --pool=forks --maxWorkers=1 --disableConsoleIntercept` passed 288 in 92.02 s. The original 73/55 and 120/105 corpus scores held. |
+| Enabled browser matrix | `ORI_E2E_BROWSER=all` and `ORI_E2E_VOICE_PERF=1` with the enabled production web build, then `pnpm --filter @ori/web e2e voice.spec.ts voice-performance.spec.ts`. 21 passed, 14 expected skips in 3.2 min. |
+| New acceptance flows | `pnpm --filter @ori/web e2e voice-stabilization.spec.ts` on enabled Chromium production build. Five passed in 37.2 s. |
+| Disabled production web build | Both voice switches false with the production Chromium build. `pnpm --filter @ori/web e2e` passed nine, with 11 expected voice-only skips, in 42.2 s. |
+| Diagnostics | The enabled development Chromium run passed the five-turn scripted timing, hands-free cap and manual cancellation fixture in 53.6 s. |
+| Production web build with loopback OIDC | `ORI_E2E_OIDC=1` and `ORI_E2E_PRODUCTION_BUILD=1`. Both identity isolation and voice-session sign-out tests passed in 38.7 s. |
+| Native manual-session startup | `pwsh -NoProfile -File scripts/dev.ps1 -WebPort 43200 -ApiPort 43201`. API health, voice enabled with both provider capabilities false, and a typed task read with development timing all passed. |
+| Migration compatibility | On a new database, `uv run alembic -c apps/api/alembic.ini upgrade 0004_lexical_search`, `upgrade head`, `downgrade 0004_lexical_search`, then `upgrade head` passed. The final current revision was `0005_voice_actions`. |
+| Audit and contracts | Both audits passed after updating the existing lint-tool `minimatch` override. Contract regeneration matched the published artifacts. |
+
+The first scheduling acceptance run compared two equivalent timestamp strings with different UTC offsets. The final assertion compares instants and still checks the exact corrected local hour, stale receipt rejection, and exactly one created row. The new scenarios use distinct test identities and native PostgreSQL. The lost-response case drops the browser's response after the write commits and verifies the same record ID after repeated confirmation. Provider unavailability was scripted; invalid payload, timeout recovery and rate limiting were exercised with mock transport.
+
+In total, these browser configurations recorded 38 passed executions and 25 expected skips. The additional skips come from the new enabled-only scenarios and the development-only diagnostics case being discovered in other configurations. All passed in their intended runs.
+
+[minimatch upstream advisory](https://github.com/advisories/GHSA-p9q2-3w37-w9wr)

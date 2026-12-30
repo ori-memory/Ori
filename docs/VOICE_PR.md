@@ -1,4 +1,4 @@
-# Add Ori Voice to the authenticated workspace
+# Stabilize opt-in Ori Voice in the authenticated workspace
 
 Base branch `nikhil/ori-production-ready`. Head branch `nikhil/ori-voice-agent`. Original base `00b545e4e9e731d9b06e7504e482779fff7974ba`.
 
@@ -17,3 +17,9 @@ Base branch `nikhil/ori-production-ready`. Head branch `nikhil/ori-voice-agent`.
 - Add a 120-prompt text corpus, authenticated Chromium workflows, a multi-engine browser matrix, and a reproducible throttling and offline benchmark.
 
 See [VOICE_TESTING.md](VOICE_TESTING.md), [VOICE_PERFORMANCE.md](VOICE_PERFORMANCE.md) and [VOICE_SETUP.md](VOICE_SETUP.md) for results, reproduction and setup. Real microphone recognition, live Groq, physical low-end devices and automatic interruption reliability remain open verification items.
+
+## Integration recommendation
+
+Merge with voice disabled by default. The production-ready base remains `00b545e4e` and the merge simulation reported no conflicts. The stabilized branch preserves the pending preview's local day during a time correction, supports explicit cancellations and numbered task follow-ups, and preserves the whole dictated note body. A same-receipt retry after a lost response returns the already committed record. Browser speech, direct workspace operations and provider fallback stay independent of paid services.
+
+Apply migration `0005_voice_actions` before enabling voice. Keep the browser build flag and server runtime switch off until rollout. The optional Groq credential belongs in the API environment on an authorized free-plan project. Keep experimental interruption off while physical testing is pending. For rollback, use the two voice switches and retain the compatible migration and temporary receipt cleanup. [Setup and rollback](VOICE_SETUP.md)
