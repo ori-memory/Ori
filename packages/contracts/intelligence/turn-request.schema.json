@@ -1,5 +1,35 @@
 {
   "$defs": {
+    "AttachmentInput": {
+      "additionalProperties": false,
+      "properties": {
+        "data_base64": {
+          "maxLength": 15000000,
+          "minLength": 1,
+          "title": "Data Base64",
+          "type": "string"
+        },
+        "filename": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Filename",
+          "type": "string"
+        },
+        "mime_type": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Mime Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "filename",
+        "mime_type",
+        "data_base64"
+      ],
+      "title": "AttachmentInput",
+      "type": "object"
+    },
     "ConversationContextMessage": {
       "additionalProperties": false,
       "properties": {
@@ -28,6 +58,14 @@
   },
   "additionalProperties": false,
   "properties": {
+    "attachments": {
+      "items": {
+        "$ref": "#/$defs/AttachmentInput"
+      },
+      "maxItems": 5,
+      "title": "Attachments",
+      "type": "array"
+    },
     "conversation_id": {
       "format": "uuid",
       "title": "Conversation Id",

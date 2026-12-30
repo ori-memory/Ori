@@ -14,6 +14,8 @@ def create_reminder(
     session: Session,
     subject: str,
     request: ReminderCreateRequest,
+    *,
+    commit: bool = True,
 ) -> Reminder:
     user = _user_for_subject(session, subject)
     return reminder_repo.create_reminder(
@@ -24,6 +26,7 @@ def create_reminder(
         description=request.description,
         goal_id=request.goal_id,
         task_id=request.task_id,
+        commit=commit,
     )
 
 

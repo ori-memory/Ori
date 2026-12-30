@@ -3,7 +3,6 @@ import logging
 from collections.abc import Sequence
 from uuid import UUID, uuid4
 
-from ori_intelligence.models import AttachmentInput
 from ori_intelligence import (
     AssistantEngine,
     Citation,
@@ -13,6 +12,7 @@ from ori_intelligence import (
     EngineFailedEvent,
     TurnRequest,
 )
+from ori_intelligence.models import AttachmentInput
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, selectinload
@@ -24,6 +24,7 @@ from ori_api.schemas import (
     AssistantCitationPayload,
     AssistantDeltaPayload,
     StreamEvent,
+    TurnAttachmentCreate,
     TurnCompletedPayload,
     TurnFailedPayload,
     TurnStartedPayload,
@@ -391,7 +392,7 @@ async def process_turn(
     turn_id: UUID,
     engine: AssistantEngine,
     user_timezone: str | None = None,
-    attachments: list[object] | None = None,
+    attachments: Sequence[TurnAttachmentCreate] | None = None,
 ) -> None:
     try:
         with SessionLocal() as session:

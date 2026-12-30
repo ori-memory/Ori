@@ -6,6 +6,8 @@ from urllib.parse import urlsplit
 from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+type VoiceLanguage = Literal["en-IN", "en-US", "hi-IN", "te-IN"]
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -43,6 +45,48 @@ class Settings(BaseSettings):
         default=None,
         validation_alias=AliasChoices("GEMINI_API_KEY", "ORI_GEMINI_API_KEY"),
     )
+    voice_enabled: bool = Field(default=False, validation_alias="VOICE_ENABLED")
+    voice_groq_free_tier: bool = Field(default=False, validation_alias="VOICE_GROQ_FREE_TIER")
+    groq_api_key: SecretStr | None = Field(default=None, validation_alias="GROQ_API_KEY")
+    voice_stt_fallback: Literal["none", "groq"] = Field(
+        default="groq", validation_alias="VOICE_STT_FALLBACK"
+    )
+    voice_llm_provider: Literal["none", "groq"] = Field(
+        default="groq", validation_alias="VOICE_LLM_PROVIDER"
+    )
+    voice_llm_model: str = Field(
+        default="openai/gpt-oss-20b",
+        validation_alias="VOICE_LLM_MODEL",
+        min_length=1,
+        max_length=100,
+    )
+    voice_stt_model: Literal["whisper-large-v3-turbo", "whisper-large-v3"] = Field(
+        default="whisper-large-v3-turbo", validation_alias="VOICE_STT_MODEL"
+    )
+    voice_default_language: VoiceLanguage = Field(
+        default="en-IN", validation_alias="VOICE_DEFAULT_LANGUAGE"
+    )
+    voice_max_audio_seconds: int = Field(
+        default=30, ge=1, le=30, validation_alias="VOICE_MAX_AUDIO_SECONDS"
+    )
+    voice_max_completion_tokens: int = Field(
+        default=400, ge=100, le=800, validation_alias="VOICE_MAX_COMPLETION_TOKENS"
+    )
+    voice_enable_continuous_mode: bool = Field(
+        default=False, validation_alias="VOICE_ENABLE_CONTINUOUS_MODE"
+    )
+    voice_enable_local_commands: bool = Field(
+        default=True, validation_alias="VOICE_ENABLE_LOCAL_COMMANDS"
+    )
+
+    @property
+    def voice_groq_ready(self) -> bool:
+        return bool(
+            self.voice_enabled
+            and self.voice_groq_free_tier
+            and self.groq_api_key
+            and self.groq_api_key.get_secret_value().strip()
+        )
 
     def validate_runtime(self) -> None:
         if self.auth_provider == "oidc":

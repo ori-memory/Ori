@@ -16,6 +16,8 @@ def create_reminder(
     description: str | None = None,
     goal_id: UUID | None = None,
     task_id: UUID | None = None,
+    *,
+    commit: bool = True,
 ) -> Reminder:
     """Create a new reminder record for a specific user."""
     reminder = Reminder(
@@ -27,8 +29,11 @@ def create_reminder(
         status="pending",
     )
     session.add(reminder)
-    session.commit()
-    session.refresh(reminder)
+    if commit:
+        session.commit()
+        session.refresh(reminder)
+    else:
+        session.flush()
     return reminder
 
 

@@ -4,11 +4,13 @@ import argparse
 import logging
 import signal
 from threading import Event, Thread
+from time import monotonic
 
 from ori_api.config import get_settings
 from ori_api.database import SessionLocal
 from ori_api.scheduler import trigger_due_reminders
 from ori_api.services.document import process_document_job, purge_document
+from ori_api.services.voice_actions import purge_voice_actions
 
 logger = logging.getLogger(__name__)
 
@@ -44,10 +46,15 @@ def main() -> None:
     else:
         reminder_thread = Thread(target=reminders, args=(stopping,), name="reminders")
         reminder_thread.start()
+    next_voice_cleanup = 0.0
     while not stopping.is_set():
         try:
             with SessionLocal() as session:
                 purged = purge_document(session)
+            if get_settings().voice_enabled and monotonic() >= next_voice_cleanup:
+                with SessionLocal() as session:
+                    purge_voice_actions(session)
+                next_voice_cleanup = monotonic() + 60
             processed = process_document_job()
             if args.once:
                 break

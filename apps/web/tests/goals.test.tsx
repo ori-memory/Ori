@@ -101,8 +101,9 @@ describe("GoalsWorkspace", () => {
   });
 
   it("opens create goal modal, rejects whitespace-only title, and creates goal", async () => {
-    const fetchMock = vi
-      .spyOn(globalThis, "fetch")
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+    const goalsMock = vi
+      .fn()
       .mockResolvedValueOnce(jsonResponse([])) // initial fetch
       .mockResolvedValueOnce(
         jsonResponse(
@@ -133,6 +134,9 @@ describe("GoalsWorkspace", () => {
           },
         ]),
       );
+    fetchMock.mockImplementation(async (input) =>
+      String(input).includes("/v1/goals") ? goalsMock() : jsonResponse([]),
+    );
 
     render(<GoalsWorkspace />);
     expect(await screen.findByText("No goals found.")).toBeVisible();

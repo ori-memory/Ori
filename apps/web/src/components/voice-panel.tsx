@@ -1,0 +1,458 @@
+"use client";
+
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ApiFailure } from "@/lib/api";
+import { voiceApi, type VoiceConfig } from "@/lib/voice/api";
+import type { VoiceView } from "@/lib/voice/routing";
+import { languages, useVoiceSession } from "@/lib/voice/use-voice-session";
+import styles from "./voice-assistant.module.css";
+
+type Props = {
+  close: () => void;
+  navigate: (view: VoiceView | "back") => void;
+  changed: () => void;
+};
+
+const labels = {
+  idle: "Ready",
+  requesting: "Requesting microphone access",
+  listening: "Listening",
+  userSpeaking: "Listening to you",
+  transcribing: "Transcribing",
+  thinking: "Thinking",
+  executing: "Working with your workspace",
+  confirmation: "Waiting for confirmation",
+  speaking: "Speaking",
+  interrupted: "Stopped",
+  error: "Needs attention",
+};
+
+export function VoicePanel(props: Props) {
+  const [config, setConfig] = useState<VoiceConfig | null>(null);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => title.current?.focus(), []);
+  useEffect(() => {
+    const controller = new AbortController();
+    voiceApi
+      .config(controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        if (result.enabled) setConfig(result);
+        else setError("Voice is disabled for this workspace.");
+      })
+      .catch((cause: unknown) => {
+        if (!controller.signal.aborted)
+          setError(
+            cause instanceof ApiFailure
+              ? cause.message
+              : "Voice could not connect. Try again.",
+          );
+      });
+    return () => controller.abort();
+  }, [attempt]);
+
+  if (config) return <VoiceConversation {...props} config={config} />;
+  return (
+    <section
+      id="ori-voice-panel"
+      className={styles.panel}
+      aria-labelledby="ori-voice-title"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") props.close();
+      }}
+    >
+      <header className={styles.header}>
+        <h2 id="ori-voice-title" tabIndex={-1} ref={title}>
+          Ori Voice
+        </h2>
+        <button type="button" onClick={props.close}>
+          Close
+        </button>
+      </header>
+      {error ? (
+        <p role="alert">{error}</p>
+      ) : (
+        <p role="status">Connecting to your workspace…</p>
+      )}
+      {error && (
+        <button
+          type="button"
+          onClick={() => {
+            setError("");
+            setAttempt((old) => old + 1);
+          }}
+        >
+          Try again
+        </button>
+      )}
+    </section>
+  );
+}
+
+function VoiceConversation({
+  config,
+  close,
+  navigate,
+  changed,
+}: Props & { config: VoiceConfig }) {
+  const session = useVoiceSession(config, navigate, changed);
+  const [full, setFull] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const transcript = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const total =
+    session.metrics.local + session.metrics.direct + session.metrics.ai;
+  const listening =
+    session.phase === "listening" || session.phase === "userSpeaking";
+  const processing = [
+    "transcribing",
+    "thinking",
+    "executing",
+    "requesting",
+  ].includes(session.phase);
+
+  useEffect(() => {
+    heading.current?.focus();
+    const update = () => setVoices(session.speech.voices());
+    update();
+    return session.speech.onVoicesChanged(update);
+  }, [session.speech]);
+
+  useEffect(() => {
+    if (transcript.current)
+      transcript.current.scrollTop = transcript.current.scrollHeight;
+  }, [session.lines, session.interim, session.replyDraft]);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!draft.trim()) return;
+    void session.submit(draft, close);
+    setDraft("");
+  }
+
+  return (
+    <section
+      id="ori-voice-panel"
+      className={styles.panel}
+      data-full={full}
+      aria-labelledby="ori-voice-title"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.stopPropagation();
+          close();
+        }
+      }}
+    >
+      <header className={styles.header}>
+        <h2 id="ori-voice-title" tabIndex={-1} ref={heading}>
+          Ori Voice
+        </h2>
+        <div className={styles.controls}>
+          <button
+            type="button"
+            aria-pressed={session.settings}
+            onClick={() => session.setSettings(!session.settings)}
+          >
+            Settings
+          </button>
+          <button
+            type="button"
+            aria-pressed={full}
+            onClick={() => setFull(!full)}
+          >
+            {full ? "Compact" : "Full screen"}
+          </button>
+          <button type="button" onClick={close}>
+            End
+          </button>
+        </div>
+      </header>
+      <div className={styles.hero}>
+        <div className={styles.orb} data-active={listening} aria-hidden="true">
+          <div
+            className={styles.level}
+            style={{
+              transform: `scaleY(${Math.max(0, Math.min(1, session.level))})`,
+            }}
+          />
+          <svg
+            width="28"
+            height="28"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+          >
+            <rect x="9" y="2" width="6" height="13" rx="3" />
+            <path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6" />
+          </svg>
+        </div>
+        <p className={styles.status} role="status">
+          {labels[session.phase]}
+        </p>
+        {session.level > 0 && (
+          <span className={styles.meter} aria-hidden="true">
+            <span
+              style={{ transform: `scaleX(${Math.min(1, session.level)})` }}
+            />
+          </span>
+        )}
+        <p className={styles.hint}>
+          {config.reply_available
+            ? "Workspace and optional AI connected"
+            : "Workspace connected · AI unavailable"}
+        </p>
+      </div>
+      {session.settings && (
+        <div className={styles.settings}>
+          <label>
+            Language{" "}
+            <select
+              value={session.language}
+              onChange={(event) =>
+                session.setLanguage(
+                  event.target.value as VoiceConfig["default_language"],
+                )
+              }
+            >
+              {Object.entries(languages).map(([value, name]) => (
+                <option key={value} value={value}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Playback voice{" "}
+            <select
+              value={session.voiceURI}
+              onChange={(event) => session.setVoiceURI(event.target.value)}
+            >
+              <option value="">Browser default</option>
+              {voices.map((voice) => (
+                <option key={voice.voiceURI} value={voice.voiceURI}>
+                  {voice.name} ({voice.lang})
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Playback speed{" "}
+            <input
+              type="range"
+              min="0.6"
+              max="1.7"
+              step="0.05"
+              value={session.rate}
+              onChange={(event) => session.setRate(Number(event.target.value))}
+            />
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={session.speakAnswers}
+              onChange={(event) => {
+                if (!event.target.checked) session.interrupt();
+                session.setSpeakAnswers(event.target.checked);
+              }}
+            />{" "}
+            Speak responses
+          </label>
+          {config.continuous_enabled && (
+            <label>
+              <input
+                type="checkbox"
+                checked={session.continuous}
+                onChange={(event) => {
+                  if (!event.target.checked) session.interrupt();
+                  session.setContinuous(event.target.checked);
+                }}
+              />{" "}
+              Continue after replies
+            </label>
+          )}
+          {config.reply_available && (
+            <label>
+              <input
+                type="checkbox"
+                checked={session.shareContext}
+                onChange={(event) =>
+                  session.setShareContext(event.target.checked)
+                }
+              />{" "}
+              Include selected workspace records in Groq replies
+            </label>
+          )}
+        </div>
+      )}
+      <div
+        className={styles.transcript}
+        ref={transcript}
+        role="log"
+        aria-label="Voice conversation"
+        tabIndex={0}
+      >
+        {session.lines.length === 0 && !session.interim && (
+          <p className={styles.hint}>
+            Try “show my open tasks” or “create a task called Review slides”.
+          </p>
+        )}
+        {session.lines.map((line) => (
+          <p key={line.id} className={styles.line} data-role={line.role}>
+            <span className="sr-only">
+              {line.role === "assistant" ? "Ori: " : "You: "}
+            </span>
+            {line.text}
+          </p>
+        ))}
+        {session.interim && <p className={styles.hint}>{session.interim}</p>}
+        {session.replyDraft && (
+          <p className={styles.line} aria-live="off">
+            {session.replyDraft}
+          </p>
+        )}
+      </div>
+      {session.fault && (
+        <p className={styles.fault} role="alert">
+          {session.fault}
+        </p>
+      )}
+      {session.pending && (
+        <div className={styles.preview} aria-label="Action preview">
+          <strong>Create {session.pending.kind}</strong>
+          <div>{session.pending.title}</div>
+          {session.pending.content && <div>{session.pending.content}</div>}
+          {session.pending.description && (
+            <div>{session.pending.description}</div>
+          )}
+          {session.pending.when && (
+            <time dateTime={session.pending.when}>
+              {new Date(session.pending.when).toLocaleString()}
+            </time>
+          )}
+          <div className={styles.controls}>
+            <button
+              type="button"
+              disabled={processing}
+              onClick={() => void session.submit("confirm action", close)}
+            >
+              Confirm
+            </button>
+            <button
+              type="button"
+              disabled={processing}
+              onClick={() => void session.submit("cancel action", close)}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+      <form className={styles.composer} onSubmit={submit}>
+        <input
+          aria-label="Type a voice message"
+          placeholder="Type a message…"
+          value={draft}
+          maxLength={1000}
+          onChange={(event) => setDraft(event.target.value)}
+        />
+        <button
+          type="submit"
+          aria-label="Send voice message"
+          disabled={!draft.trim() || processing}
+        >
+          Send
+        </button>
+      </form>
+      <div className={styles.controls}>
+        {listening ? (
+          <button
+            type="button"
+            onClick={() => session.speech.finishListening()}
+          >
+            Done listening
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={
+              session.muted ||
+              processing ||
+              !session.speech.supportsRecognition()
+            }
+            onClick={() => void session.listen(false, close)}
+          >
+            Talk
+          </button>
+        )}
+        <button
+          type="button"
+          aria-pressed={session.muted}
+          onClick={session.mute}
+        >
+          {session.muted ? "Unmute mic" : "Mute mic"}
+        </button>
+        <button
+          type="button"
+          disabled={session.phase === "idle" || session.phase === "executing"}
+          onClick={session.interrupt}
+        >
+          Interrupt
+        </button>
+        <button
+          type="button"
+          disabled={!session.lines.length || processing}
+          onClick={() => void session.submit("repeat that", close)}
+        >
+          Replay
+        </button>
+        <button
+          type="button"
+          disabled={processing}
+          onClick={() => void session.submit("clear conversation", close)}
+        >
+          Clear
+        </button>
+      </div>
+      {config.transcription_available && session.speech.supportsRecording() && (
+        <button
+          className={styles.cloud}
+          type="button"
+          disabled={processing || listening || session.muted}
+          onClick={() => void session.listen(true, close)}
+        >
+          Record and send audio to Groq
+        </button>
+      )}
+      <p className={styles.hint}>
+        Browser speech may use a browser service.
+        {config.transcription_available &&
+          " Cloud recording sends audio to Groq."}
+        {config.reply_available &&
+          " AI replies send the prompt and recent AI turns to Groq."}
+      </p>
+      {!session.speech.supportsRecognition() && (
+        <p className={styles.hint}>
+          Browser speech recognition is unavailable. You can type below the
+          transcript.
+        </p>
+      )}
+      {total > 0 && (
+        <details className={styles.metrics}>
+          <summary>Session activity</summary>
+          <p>
+            {total} requests · {session.metrics.local} local ·{" "}
+            {session.metrics.direct} workspace · {session.metrics.ai} AI
+          </p>
+          <p>
+            {session.metrics.local + session.metrics.direct} routed without AI ·{" "}
+            {Math.round(session.metrics.ms / total)} ms average
+          </p>
+        </details>
+      )}
+    </section>
+  );
+}

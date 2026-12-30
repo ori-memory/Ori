@@ -437,7 +437,9 @@ export function RemindersWorkspace() {
               </div>
 
               <div className="form-group">
-                <label htmlFor="create-reminder-goal">Link to Goal (optional)</label>
+                <label htmlFor="create-reminder-goal">
+                  Link to Goal (optional)
+                </label>
                 <select
                   id="create-reminder-goal"
                   value={goalId}
@@ -453,7 +455,9 @@ export function RemindersWorkspace() {
               </div>
 
               <div className="form-group">
-                <label htmlFor="create-reminder-task">Link to Task (optional)</label>
+                <label htmlFor="create-reminder-task">
+                  Link to Task (optional)
+                </label>
                 <select
                   id="create-reminder-task"
                   value={taskId}

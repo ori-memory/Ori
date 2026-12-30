@@ -15,6 +15,8 @@ def create_goal(
     description: str | None = None,
     priority: str = "medium",
     deadline: datetime | None = None,
+    *,
+    commit: bool = True,
 ) -> Goal:
     """Create a new goal record for a specific user."""
     goal = Goal(
@@ -27,8 +29,11 @@ def create_goal(
         deadline=deadline,
     )
     session.add(goal)
-    session.commit()
-    session.refresh(goal)
+    if commit:
+        session.commit()
+        session.refresh(goal)
+    else:
+        session.flush()
     return goal
 
 

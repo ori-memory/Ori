@@ -32,3 +32,46 @@ test("sign in, persist a streamed turn, sign out, and isolate accounts", async (
     page.getByRole("list", { name: "Chat history" }).getByText(content),
   ).toHaveCount(0);
 });
+
+test("signing out closes an active voice session", async ({ page }) => {
+  test.skip(
+    process.env.NEXT_PUBLIC_VOICE_ENABLED !== "true",
+    "Voice is disabled",
+  );
+  await page.addInitScript(() => {
+    class SyntheticRecognition {
+      onstart?: () => void;
+      start() {
+        this.onstart?.();
+      }
+      abort() {
+        sessionStorage.setItem("voice-synthetic-aborted", "true");
+      }
+      stop() {}
+    }
+    Object.defineProperty(window, "SpeechRecognition", {
+      value: SyntheticRecognition,
+      configurable: true,
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByRole("link", { name: "Sign in as Alice" }).click();
+  await page.getByRole("button", { name: "Ori Voice", exact: true }).click();
+  await page.getByRole("button", { name: "Talk", exact: true }).click();
+  await expect(
+    page.getByRole("region", { name: "Ori Voice" }).getByRole("status"),
+  ).toHaveText("Listening");
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Sign in", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Ori Voice", exact: true }),
+  ).toHaveCount(0);
+  expect(
+    await page.evaluate(() =>
+      sessionStorage.getItem("voice-synthetic-aborted"),
+    ),
+  ).toBe("true");
+});

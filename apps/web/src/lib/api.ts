@@ -19,13 +19,21 @@ export type TaskUpdateRequest = components["schemas"]["TaskUpdateRequest"];
 export type NoteResponse = components["schemas"]["NoteResponse"];
 export type NoteCreateRequest = components["schemas"]["NoteCreateRequest"];
 export type NoteUpdateRequest = components["schemas"]["NoteUpdateRequest"];
-export type ReminderResponse = components["schemas"]["ReminderResponse"];
+// Reminder links added by this client are optional for server responses.
+export type ReminderResponse = components["schemas"]["ReminderResponse"] & {
+  goal_id?: string | null;
+  task_id?: string | null;
+};
 export type ReminderCreateRequest =
   components["schemas"]["ReminderCreateRequest"];
 export type ReminderUpdateRequest =
   components["schemas"]["ReminderUpdateRequest"];
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
+
+export function apiUrl(path: string): string {
+  return `${API_URL}${path}`;
+}
 
 export class ApiFailure extends Error {
   constructor(
@@ -48,11 +56,14 @@ function fallbackMessage(status: number): string {
   return `ORI could not complete the request (HTTP ${status}).`;
 }
 
-async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+export async function requestJson<T>(
+  path: string,
+  init?: RequestInit,
+): Promise<T> {
   const headers = new Headers(init?.headers);
   headers.set("Accept", "application/json");
   await addIdentity(headers);
-  if (init?.body) {
+  if (init?.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
 
@@ -120,8 +131,10 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   );
 }
 
-export function listConversations(): Promise<ConversationSummary[]> {
-  return requestJson("/v1/conversations");
+export function listConversations(
+  signal?: AbortSignal,
+): Promise<ConversationSummary[]> {
+  return requestJson("/v1/conversations", { signal });
 }
 
 export function createConversation(): Promise<ConversationSummary> {
@@ -167,7 +180,9 @@ export function createTurn(
       "X-User-Timezone": userTimezone,
     },
     body: JSON.stringify(
-      attachments && attachments.length > 0 ? { content, attachments } : { content },
+      attachments && attachments.length > 0
+        ? { content, attachments }
+        : { content },
     ),
   });
 }
@@ -201,8 +216,10 @@ export async function streamHeaders(lastEventId?: string): Promise<Headers> {
   return headers;
 }
 
-export function listDocuments(): Promise<DocumentSummary[]> {
-  return requestJson("/v1/documents");
+export function listDocuments(
+  signal?: AbortSignal,
+): Promise<DocumentSummary[]> {
+  return requestJson("/v1/documents", { signal });
 }
 
 export function initiateDocumentUpload(
@@ -268,9 +285,10 @@ export function getDocumentChunk(
 
 export function listGoals(
   status?: GoalResponse["status"],
+  signal?: AbortSignal,
 ): Promise<GoalResponse[]> {
   const query = status ? `?status=${encodeURIComponent(status)}` : "";
-  return requestJson(`/v1/goals${query}`);
+  return requestJson(`/v1/goals${query}`, { signal });
 }
 
 export function getGoal(goalId: string): Promise<GoalResponse> {
@@ -303,12 +321,13 @@ export function deleteGoal(goalId: string): Promise<GoalResponse> {
 export function listTasks(
   status?: TaskResponse["status"],
   goalId?: string,
+  signal?: AbortSignal,
 ): Promise<TaskResponse[]> {
   const params = new URLSearchParams();
   if (status) params.set("status", status);
   if (goalId) params.set("goal_id", goalId);
   const query = params.toString() ? `?${params.toString()}` : "";
-  return requestJson(`/v1/tasks${query}`);
+  return requestJson(`/v1/tasks${query}`, { signal });
 }
 
 export function getTask(taskId: string): Promise<TaskResponse> {
@@ -338,8 +357,8 @@ export function deleteTask(taskId: string): Promise<TaskResponse> {
   });
 }
 
-export function listNotes(): Promise<NoteResponse[]> {
-  return requestJson("/v1/notes");
+export function listNotes(signal?: AbortSignal): Promise<NoteResponse[]> {
+  return requestJson("/v1/notes", { signal });
 }
 
 export function getNote(noteId: string): Promise<NoteResponse> {
@@ -383,11 +402,14 @@ function getReminderLinks(): Record<
 
 export async function listReminders(
   status?: string,
+  signal?: AbortSignal,
 ): Promise<ReminderResponse[]> {
   const params = new URLSearchParams();
   if (status) params.set("status", status);
   const query = params.toString() ? `?${params.toString()}` : "";
-  const items: ReminderResponse[] = await requestJson(`/v1/reminders${query}`);
+  const items: ReminderResponse[] = await requestJson(`/v1/reminders${query}`, {
+    signal,
+  });
   const links = getReminderLinks();
   return items.map((r) => ({
     ...r,

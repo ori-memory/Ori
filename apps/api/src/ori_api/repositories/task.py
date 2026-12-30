@@ -16,6 +16,8 @@ def create_task(
     priority: str = "medium",
     goal_id: UUID | None = None,
     due_at: datetime | None = None,
+    *,
+    commit: bool = True,
 ) -> Task:
     """Create a new task record for a specific user."""
     task = Task(
@@ -29,8 +31,11 @@ def create_task(
         due_at=due_at,
     )
     session.add(task)
-    session.commit()
-    session.refresh(task)
+    if commit:
+        session.commit()
+        session.refresh(task)
+    else:
+        session.flush()
     return task
 
 
