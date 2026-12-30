@@ -44,6 +44,36 @@ PROMPT = (
     "Use the requested language if possible."
 )
 logger = logging.getLogger(__name__)
+
+
+@dataclass
+class ProviderObservation:
+    """Allowlisted provider metadata for the explicitly opted-in smoke check."""
+
+    model: str | None = None
+    quota: dict[str, int] = field(default_factory=dict)
+    tokens: dict[str, int] = field(default_factory=dict)
+
+    def record_headers(self, headers: Mapping[str, str]) -> None:
+        for unit in ("requests", "tokens"):
+            raw = headers.get(f"x-ratelimit-remaining-{unit}", "")
+            if re.fullmatch(r"[0-9]{1,12}", raw):
+                self.quota[unit] = int(raw)
+
+    def record_payload(self, data: dict[str, Any]) -> None:
+        model = data.get("model")
+        if isinstance(model, str) and re.fullmatch(r"[\w./-]{1,100}", model, re.ASCII):
+            self.model = model
+        usage = data.get("usage")
+        if not isinstance(usage, dict) and isinstance(groq := data.get("x_groq"), dict):
+            usage = groq.get("usage")
+        if isinstance(usage, dict):
+            for field_name in ("prompt_tokens", "completion_tokens", "total_tokens"):
+                value = usage.get(field_name)
+                if type(value) is int and value >= 0:
+                    self.tokens[field_name] = value
+
+
 Operation = Literal["chat", "transcription"]
 
 
@@ -186,11 +216,15 @@ async def fetch_response(
     client: httpx.AsyncClient,
     path: str,
     guard: ProviderGuard,
+    *,
+    observation: ProviderObservation | None = None,
     **kwargs: Any,
 ) -> dict[str, Any]:
     for attempt in range(2):
         try:
             async with client.stream("POST", path, **kwargs) as response:
+                if observation is not None:
+                    observation.record_headers(response.headers)
                 if response.status_code == 429:
                     seconds = retry_seconds(response.headers)
                     guard.limit(seconds)
@@ -207,6 +241,8 @@ async def fetch_response(
                 result = json.loads(body)
                 if not isinstance(result, dict):
                     raise ValueError("Unexpected voice provider data")
+                if observation is not None:
+                    observation.record_payload(result)
                 return result
         except (httpx.ConnectError, httpx.ConnectTimeout):
             if attempt:
@@ -343,7 +379,9 @@ async def generate_reply(
     return text
 
 
-async def reply_deltas(response: httpx.Response) -> AsyncIterator[str]:
+async def reply_deltas(
+    response: httpx.Response, observation: ProviderObservation | None = None
+) -> AsyncIterator[str]:
     pending = bytearray()
     byte_count = 0
     character_count = 0
@@ -366,6 +404,8 @@ async def reply_deltas(response: httpx.Response) -> AsyncIterator[str]:
             event = json.loads(data)
             if not isinstance(event, dict) or not isinstance(choices := event.get("choices"), list):
                 raise ValueError("Invalid provider stream")
+            if observation is not None:
+                observation.record_payload(event)
             if not choices:
                 continue
             delta = choices[0].get("delta") if isinstance(choices[0], dict) else None
@@ -382,7 +422,11 @@ async def reply_deltas(response: httpx.Response) -> AsyncIterator[str]:
 
 
 async def stream_reply(
-    settings: Settings, subject: str, messages: list[dict[str, str]]
+    settings: Settings,
+    subject: str,
+    messages: list[dict[str, str]],
+    *,
+    observation: ProviderObservation | None = None,
 ) -> AsyncGenerator[str, None]:
     async with (
         provider_session(settings, subject, "chat") as (client, guard),
@@ -397,22 +441,32 @@ async def stream_reply(
             },
         ) as response,
     ):
+        if observation is not None:
+            observation.record_headers(response.headers)
         if response.status_code == 429:
             seconds = retry_seconds(response.headers)
             guard.limit(seconds)
             raise rate_error(seconds)
         if response.status_code != 200:
             raise ApiError(503, "voice_provider_unavailable", "The voice provider is unavailable.")
-        async for delta in reply_deltas(response):
+        async for delta in reply_deltas(response, observation):
             yield delta
 
 
-async def transcribe(settings: Settings, subject: str, audio: bytes, language: str) -> str:
+async def transcribe(
+    settings: Settings,
+    subject: str,
+    audio: bytes,
+    language: str,
+    *,
+    observation: ProviderObservation | None = None,
+) -> str:
     result = await call_groq(
         settings,
         subject,
         "transcription",
         "audio/transcriptions",
+        observation=observation,
         files={"file": ("recording.wav", audio, "audio/wav")},
         data={"model": settings.voice_stt_model, "language": language.split("-", 1)[0]},
     )

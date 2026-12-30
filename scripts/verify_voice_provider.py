@@ -13,6 +13,7 @@ from ori_api.config import get_settings
 from ori_api.errors import ApiError
 from ori_api.services.voice_provider import (
     LANGUAGES,
+    ProviderObservation,
     max_audio_bytes,
     reply_messages,
     stream_reply,
@@ -27,11 +28,13 @@ async def verify(args: argparse.Namespace) -> None:
     if not (
         args.free_plan_confirmed
         and os.environ.get("ORI_RUN_LIVE_VOICE") == "1"
-        and settings.voice_enabled
-        and settings.voice_groq_free_tier
-        and settings.groq_api_key
+        and settings.voice_groq_ready
     ):
         raise SystemExit("Live voice check disabled. See docs/VOICE_SETUP.md for free-plan opt-in.")
+    if settings.voice_llm_provider != "groq" or (
+        args.wav and settings.voice_stt_fallback != "groq"
+    ):
+        raise SystemExit("Enable the required Groq provider switches in docs/VOICE_SETUP.md.")
 
     audio = None
     if args.wav:
@@ -40,9 +43,9 @@ async def verify(args: argparse.Namespace) -> None:
         validate_wav(audio, settings.voice_max_audio_seconds)
 
     subject = "synthetic-voice-smoke"
-    first = VoiceReplyRequest(message="Give one short study tip.", language="en-IN")
+    first = VoiceReplyRequest(message="पढ़ाई के लिए एक छोटा सुझाव दें।", language="hi-IN")
     followup = VoiceReplyRequest(
-        message="What should I review after that? Don't make changes to my workspace.",
+        message="What should I review after that? Give two ordered steps and one reason.",
         language="en-IN",
         history=[
             VoiceHistoryMessage(role="user", content="I want to revise after chemistry class."),
@@ -51,17 +54,23 @@ async def verify(args: argparse.Namespace) -> None:
     )
     ambiguous = VoiceReplyRequest(message="Move that to later and email it.", language="en-IN")
     scenarios = (
-        ("conversation", first, "", False),
+        ("multilingual_conversation", first, "", False),
         ("followup_workspace", followup, "Synthetic notes: Lab safety.", False),
         ("ambiguous_unsupported", ambiguous, "", False),
-        ("cancel_after_first_delta", first, "", True),
+        (
+            "cancel_after_first_delta",
+            VoiceReplyRequest(message="Give me a study checklist."),
+            "",
+            True,
+        ),
     )
     for label, request, context, cancel in scenarios:
         start = perf_counter()
         first_ms = None
         pieces = []
+        observed = ProviderObservation()
         async with aclosing(
-            stream_reply(settings, subject, reply_messages(request, context))
+            stream_reply(settings, subject, reply_messages(request, context), observation=observed)
         ) as stream:
             async for delta in stream:
                 if first_ms is None and delta.strip():
@@ -75,22 +84,30 @@ async def verify(args: argparse.Namespace) -> None:
             json.dumps(
                 {
                     "scenario": label,
+                    "requested_model": settings.voice_llm_model,
+                    "reported_model": observed.model,
                     "terminal": "cancelled_by_client" if cancel else "completed",
                     "first_delta_ms": round(first_ms, 2),
                     "total_ms": round((perf_counter() - start) * 1000, 2),
                     "reply_characters": sum(map(len, pieces)),
+                    "token_usage": observed.tokens or None,
+                    "remaining_quota": observed.quota or None,
                 }
             )
         )
     if audio is not None:
         start = perf_counter()
-        text = await transcribe(settings, subject, audio, args.language)
+        metadata = ProviderObservation()
+        text = await transcribe(settings, subject, audio, args.language, observation=metadata)
         observed = re.findall(r"\w+", text.casefold())
         reference = re.findall(r"\w+", args.reference.casefold())
         print(
             json.dumps(
                 {
                     "scenario": "transcription",
+                    "requested_model": settings.voice_stt_model,
+                    "reported_model": metadata.model,
+                    "remaining_quota": metadata.quota or None,
                     "language": args.language,
                     "duration_ms": round((perf_counter() - start) * 1000, 2),
                     "word_count": len(observed),

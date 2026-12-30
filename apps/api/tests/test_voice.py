@@ -1,3 +1,4 @@
+import json
 from collections.abc import AsyncGenerator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
@@ -261,3 +262,62 @@ async def test_provider_timeout_redacted_and_releases_active_slot(
     assert failure.value.status_code == 504
     assert "fixture" not in failure.value.message
     assert not guard.active
+
+    async def recovered(*args, **kwargs):
+        return {"fixture": "recovered"}
+
+    monkeypatch.setattr(voice_provider, "fetch_response", recovered)
+    assert await voice_provider.call_groq(settings, "synthetic", "chat", "chat/completions") == {
+        "fixture": "recovered"
+    }
+    assert not guard.active
+
+
+@pytest.mark.asyncio
+async def test_provider_observation_records_only_numeric_quota_and_usage() -> None:
+    observed = voice_provider.ProviderObservation()
+    headers = {"x-ratelimit-remaining-requests": "13", "x-ratelimit-remaining-tokens": "invalid"}
+    event = {
+        "choices": [{"delta": {"content": "Synthetic reply"}}],
+        "model": "fixture/model",
+        "x_groq": {"usage": {"total_tokens": 12, "prompt_tokens": -1, "completion_tokens": True}},
+    }
+    observed.record_headers(headers)
+    stream = httpx.Response(200, text=f"data: {json.dumps(event)}\n\ndata: [DONE]\n\n")
+    assert [chunk async for chunk in voice_provider.reply_deltas(stream, observed)] == [
+        "Synthetic reply"
+    ]
+    assert observed.tokens == {"total_tokens": 12}
+    assert observed.quota == {"requests": 13}
+    assert observed.model == "fixture/model"
+
+
+@pytest.mark.asyncio
+async def test_provider_invalid_payload_uses_safe_failure_then_accepts_retry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    guard = voice_provider.ProviderGuard()
+    monkeypatch.setitem(voice_provider.guards, "chat", guard)
+    settings = get_settings().model_copy(
+        update={
+            "voice_enabled": True,
+            "voice_groq_free_tier": True,
+            "groq_api_key": SecretStr("fixture-only"),
+        }
+    )
+    replies = iter(
+        (httpx.Response(200, text='{"truncated"'), httpx.Response(200, json={"ok": True}))
+    )
+    transport = httpx.MockTransport(lambda _: next(replies))
+    async_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx, "AsyncClient", lambda **kwargs: async_client(transport=transport, **kwargs)
+    )
+    with pytest.raises(ApiError) as failure:
+        await voice_provider.call_groq(settings, "synthetic", "chat", "chat/completions")
+    assert failure.value.code == "voice_provider_unavailable"
+    assert "truncated" not in failure.value.message
+    assert not guard.active
+    assert await voice_provider.call_groq(settings, "synthetic", "chat", "chat/completions") == {
+        "ok": True
+    }
