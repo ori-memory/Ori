@@ -113,7 +113,7 @@ Later capabilities must extend the same conversation, source, and memory contrac
 
 1. **Controllable memory:** save, inspect, edit, retrieve, supersede, and delete durable personal context.
 2. **Images:** extract useful information from screenshots and photographs with visible source grounding.
-3. **Voice:** use Azure Voice Live as another conversation transport, preserving the same history and memory.
+3. **Voice (M5):** add a feature-flagged assistant with browser speech, direct access to authorized ORI workspace operations, and optional Groq transcription and reasoning on a confirmed free-plan account. Voice panel history is session-local. Normal text conversations retain their existing persisted history.
 4. **Personal overview and goals:** organize existing commitments and situations; do not create a separate task-manager product.
 5. **Connected services:** read approved calendar, email, or files with explicit scopes and revocation.
 6. **Controlled actions:** propose and execute narrow actions only after permission, preview, confirmation, and audit behavior are designed.

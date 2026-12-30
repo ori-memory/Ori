@@ -185,6 +185,8 @@ If generated output is wrong, fix its source or `scripts/contracts.py`. Do not h
 
 `tests/e2e/m0-flow.spec.ts` is the current foundation proof: the browser submits a turn through the API and intelligence boundary, then confirms persistence after refresh. Extend it only when the same foundation flow changes; add a separate scenario for a different product journey.
 
+Ori Voice uses `apps/web/src/lib/voice` for browser speech and routing, and `apps/api/src/ori_api/voice_routes.py` for the authoritative optional voice API. `tests/e2e/voice.spec.ts` covers the browser feature switch and confirmation journey. The routing corpus lives in `tests/evals/voice`. See [voice architecture](docs/VOICE_ARCHITECTURE.md).
+
 Shared test support stays in the nearest test directory. Production code must never import from a test folder. Cross-workstream fixtures intended as contract examples belong in generated `packages/contracts/fixtures`, not in one owner's private test helpers.
 
 ## 8. Tooling, configuration, and infrastructure
