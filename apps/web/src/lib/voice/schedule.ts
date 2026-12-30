@@ -39,7 +39,28 @@ export function normalizeSchedule(input: string): string {
       "$1evening",
     )
     .replace(/\s+(?:baje|बजे|కి|ki)(?=\s|$)/giu, "")
+    .replace(/\bsaat\b/giu, "seven")
     .trim();
+}
+
+/** Apply an explicit clock correction to the existing local calendar date. */
+export function correctVoiceWhen(input: string, now: Date, reference?: string) {
+  const scheduled = parseVoiceWhen(input, now);
+  if (scheduled || !reference) return scheduled;
+  const clock =
+    /^(?:at )?(\d{1,2})(?::([0-5]\d))?\s*(a\.?m\.?|p\.?m\.?)$/iu.exec(
+      normalizeSchedule(input),
+    );
+  if (!clock) return undefined;
+  const hours = Number(clock[1]);
+  if (hours < 1 || hours > 12) return undefined;
+  const date = new Date(reference);
+  const localHour =
+    (hours % 12) + (clock[3].toLowerCase().startsWith("p") ? 12 : 0);
+  date.setHours(localHour, Number(clock[2] ?? 0), 0, 0);
+  return date > now && date.getHours() === localHour
+    ? date.toISOString()
+    : undefined;
 }
 
 export function parseVoiceWhen(input: string, now: Date): string | undefined {

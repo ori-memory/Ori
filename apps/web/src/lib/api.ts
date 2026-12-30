@@ -330,8 +330,11 @@ export function listTasks(
   return requestJson(`/v1/tasks${query}`, { signal });
 }
 
-export function getTask(taskId: string): Promise<TaskResponse> {
-  return requestJson(`/v1/tasks/${taskId}`);
+export function getTask(
+  taskId: string,
+  signal?: AbortSignal,
+): Promise<TaskResponse> {
+  return requestJson(`/v1/tasks/${taskId}`, { signal });
 }
 
 export function createTask(data: TaskCreateRequest): Promise<TaskResponse> {

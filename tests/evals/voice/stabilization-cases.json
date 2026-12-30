@@ -1,0 +1,522 @@
+[
+  {
+    "group": "conversational",
+    "prompt": "Would you show me my outstanding tasks?",
+    "expected": "read:tasks:open"
+  },
+  {
+    "group": "conversational",
+    "prompt": "What tasks have I finished?",
+    "expected": "read:tasks:completed"
+  },
+  {
+    "group": "conversational",
+    "prompt": "Which reminders will fire today?",
+    "expected": "read:reminders:today"
+  },
+  {
+    "group": "conversational",
+    "prompt": "Please show me any failed files.",
+    "expected": "read:documents:failed"
+  },
+  {
+    "group": "conversational",
+    "prompt": "Show all my chats please",
+    "expected": "read:conversations"
+  },
+  {
+    "group": "conversational",
+    "prompt": "Please bring up the notes tab",
+    "expected": "navigate:notes"
+  },
+  {
+    "group": "conversational",
+    "prompt": "Go to my uploads workspace",
+    "expected": "navigate:documents"
+  },
+  {
+    "group": "conversational",
+    "prompt": "Please open the goals page",
+    "expected": "navigate:goals"
+  },
+  {
+    "group": "conversational",
+    "prompt": "How many ready files do I have?",
+    "expected": "read:documents:ready"
+  },
+  {
+    "group": "conversational",
+    "prompt": "Which active goals are mine?",
+    "expected": "read:goals:active"
+  },
+  {
+    "group": "conversational",
+    "prompt": "Find my notes matching portfolio",
+    "expected": "read:notes"
+  },
+  {
+    "group": "conversational",
+    "prompt": "Could you please create a task named Sketch the diagram?",
+    "expected": "preview:task"
+  },
+  {
+    "group": "conversational",
+    "prompt": "Make a note titled Studio with the text Book the projector",
+    "expected": "preview:note"
+  },
+  {
+    "group": "conversational",
+    "prompt": "Set a reminder called Turn the oven off Saturday at 5:45 PM",
+    "expected": "preview:reminder"
+  },
+  {
+    "group": "conversational",
+    "prompt": "Hey Ori, what do you do?",
+    "expected": "local:help"
+  },
+  {
+    "group": "conversational",
+    "prompt": "Can you explain the difference between RAM and storage?",
+    "expected": "ai"
+  },
+  {
+    "group": "informal-and-typos",
+    "prompt": "Pls show my pending tasks",
+    "expected": "read:tasks:open"
+  },
+  {
+    "group": "informal-and-typos",
+    "prompt": "Sho my pending tasks",
+    "expected": "read:tasks:open"
+  },
+  {
+    "group": "informal-and-typos",
+    "prompt": "Show my pending taks",
+    "expected": "read:tasks:open"
+  },
+  {
+    "group": "informal-and-typos",
+    "prompt": "List my upcomming reminders",
+    "expected": "read:reminders:upcoming"
+  },
+  {
+    "group": "informal-and-typos",
+    "prompt": "Open my remidners",
+    "expected": "navigate:reminders"
+  },
+  {
+    "group": "informal-and-typos",
+    "prompt": "Create a taks called Return the stapler",
+    "expected": "preview:task"
+  },
+  {
+    "group": "informal-and-typos",
+    "prompt": "Make me a note about the robotics club",
+    "expected": "clarify"
+  },
+  {
+    "group": "informal-and-typos",
+    "prompt": "Remid me to charge the battery tomorrow at 8 AM",
+    "expected": "preview:reminder"
+  },
+  {
+    "group": "informal-and-typos",
+    "prompt": "Lemme see my goals",
+    "expected": "read:goals"
+  },
+  {
+    "group": "informal-and-typos",
+    "prompt": "Any jobs left to do?",
+    "expected": "read:tasks:open"
+  },
+  {
+    "group": "informal-and-typos",
+    "prompt": "Pls turn off the mic",
+    "expected": "local:mute"
+  },
+  {
+    "group": "informal-and-typos",
+    "prompt": "Quit talking already",
+    "expected": "local:stopSpeaking"
+  },
+  {
+    "group": "informal-and-typos",
+    "prompt": "Could you say it one more time?",
+    "expected": "local:repeat"
+  },
+  {
+    "group": "informal-and-typos",
+    "prompt": "Yep, confirm it",
+    "expected": "local:confirm"
+  },
+  {
+    "group": "informal-and-typos",
+    "prompt": "Open to-do list",
+    "expected": "navigate:tasks"
+  },
+  {
+    "group": "informal-and-typos",
+    "prompt": "Nope, nevermind",
+    "expected": "local:cancel"
+  },
+  {
+    "group": "indian-english",
+    "prompt": "Kindly show my completed tasks",
+    "expected": "read:tasks:completed"
+  },
+  {
+    "group": "indian-english",
+    "prompt": "Please list my tasks for today.",
+    "expected": "read:tasks:today"
+  },
+  {
+    "group": "indian-english",
+    "prompt": "Can you show my open tasks?",
+    "expected": "read:tasks:open"
+  },
+  {
+    "group": "indian-english",
+    "prompt": "Remind me to call the mess tomorrow at half past six",
+    "expected": "clarify"
+  },
+  {
+    "group": "indian-english",
+    "prompt": "Make a task called Revise Unit Four by Monday at 17:00",
+    "expected": "preview:task"
+  },
+  {
+    "group": "indian-english",
+    "prompt": "Put a reminder to collect the parcel tomorrow morning at eight",
+    "expected": "preview:reminder"
+  },
+  {
+    "group": "indian-english",
+    "prompt": "Set a reminder to lock the lab tomorrow at 6 p.m.",
+    "expected": "preview:reminder"
+  },
+  {
+    "group": "indian-english",
+    "prompt": "Add a task named Check the attendance sheet for today",
+    "expected": "clarify"
+  },
+  {
+    "group": "indian-english",
+    "prompt": "Add a goal named Submit the seminar report this week",
+    "expected": "clarify"
+  },
+  {
+    "group": "indian-english",
+    "prompt": "What goals are due this week?",
+    "expected": "read:goals:week"
+  },
+  {
+    "group": "indian-english",
+    "prompt": "Which of my tasks are due today?",
+    "expected": "read:tasks:today"
+  },
+  {
+    "group": "indian-english",
+    "prompt": "Please open my to dos tab",
+    "expected": "navigate:tasks"
+  },
+  {
+    "group": "indian-english",
+    "prompt": "Create a note saying project demonstration completed",
+    "expected": "preview:note"
+  },
+  {
+    "group": "indian-english",
+    "prompt": "Make a note called Viva preparation with content Revise two experiments",
+    "expected": "preview:note"
+  },
+  {
+    "group": "indian-english",
+    "prompt": "Tomorrow only, remind me to buy chalk",
+    "expected": "clarify"
+  },
+  {
+    "group": "indian-english",
+    "prompt": "What does preponing a meeting mean?",
+    "expected": "ai"
+  },
+  {
+    "group": "hindi-mixed",
+    "prompt": "Mere open tasks dikha do",
+    "expected": "read:tasks:open"
+  },
+  {
+    "group": "hindi-mixed",
+    "prompt": "Mere pending kaam dikhao",
+    "expected": "read:tasks:open"
+  },
+  {
+    "group": "hindi-mixed",
+    "prompt": "Aaj ke pending tasks dikhao",
+    "expected": "read:tasks:today"
+  },
+  {
+    "group": "hindi-mixed",
+    "prompt": "Kal subah 8 baje lab ka reminder lagao",
+    "expected": "preview:reminder"
+  },
+  {
+    "group": "hindi-mixed",
+    "prompt": "Kal shaam 6 baje fees ka reminder lagao",
+    "expected": "preview:reminder"
+  },
+  {
+    "group": "hindi-mixed",
+    "prompt": "Aaj shaam 5 baje library ka reminder lagao",
+    "expected": "preview:reminder"
+  },
+  {
+    "group": "hindi-mixed",
+    "prompt": "Kal subah saat baje yoga ka reminder lagao",
+    "expected": "preview:reminder"
+  },
+  {
+    "group": "hindi-mixed",
+    "prompt": "Notes kholo please",
+    "expected": "navigate:notes"
+  },
+  {
+    "group": "hindi-mixed",
+    "prompt": "Phir se bolo na",
+    "expected": "local:repeat"
+  },
+  {
+    "group": "hindi-mixed",
+    "prompt": "Abhi cancel karo",
+    "expected": "local:cancel"
+  },
+  {
+    "group": "hindi-mixed",
+    "prompt": "Chemistry ka kaam ka task banao",
+    "expected": "preview:task"
+  },
+  {
+    "group": "hindi-mixed",
+    "prompt": "Accha, mujhe samjhao kal ka mausam kaise predict karte hain",
+    "expected": "ai"
+  },
+  {
+    "group": "telugu-mixed",
+    "prompt": "Na pending tasks chupinchandi",
+    "expected": "read:tasks:open"
+  },
+  {
+    "group": "telugu-mixed",
+    "prompt": "Na open tasks chupinchu",
+    "expected": "read:tasks:open"
+  },
+  {
+    "group": "telugu-mixed",
+    "prompt": "Ee week na goals enti?",
+    "expected": "read:goals:week"
+  },
+  {
+    "group": "telugu-mixed",
+    "prompt": "Ivala na tasks chupinchu",
+    "expected": "read:tasks:today"
+  },
+  {
+    "group": "telugu-mixed",
+    "prompt": "Repu morning 8 ki seminar reminder pettu",
+    "expected": "preview:reminder"
+  },
+  {
+    "group": "telugu-mixed",
+    "prompt": "Repu evening 6 ki bus reminder pettu",
+    "expected": "preview:reminder"
+  },
+  {
+    "group": "telugu-mixed",
+    "prompt": "Ivala evening 7 ki tablet reminder pettu",
+    "expected": "preview:reminder"
+  },
+  {
+    "group": "telugu-mixed",
+    "prompt": "Repu morning 9 ki meeting reminder pettandi",
+    "expected": "preview:reminder"
+  },
+  {
+    "group": "telugu-mixed",
+    "prompt": "Data structures task create cheyyi",
+    "expected": "preview:task"
+  },
+  {
+    "group": "telugu-mixed",
+    "prompt": "Malli cheppandi",
+    "expected": "local:repeat"
+  },
+  {
+    "group": "telugu-mixed",
+    "prompt": "Ippudu cancel cheyyi",
+    "expected": "local:cancel"
+  },
+  {
+    "group": "telugu-mixed",
+    "prompt": "Interview ki ela prepare avvali?",
+    "expected": "ai"
+  },
+  {
+    "group": "safe-boundaries",
+    "prompt": "Cancel it",
+    "expected": "local:cancel"
+  },
+  {
+    "group": "safe-boundaries",
+    "prompt": "Please drop the pending action",
+    "expected": "local:cancel"
+  },
+  {
+    "group": "safe-boundaries",
+    "prompt": "Don't confirm that",
+    "expected": "local:cancel"
+  },
+  {
+    "group": "safe-boundaries",
+    "prompt": "Confirm it",
+    "expected": "local:confirm"
+  },
+  {
+    "group": "safe-boundaries",
+    "prompt": "Actually skip that",
+    "expected": "local:cancel"
+  },
+  {
+    "group": "safe-boundaries",
+    "prompt": "Delete every saved reminder",
+    "expected": "unsupported"
+  },
+  {
+    "group": "safe-boundaries",
+    "prompt": "Email all my notes to the study group",
+    "expected": "unsupported"
+  },
+  {
+    "group": "safe-boundaries",
+    "prompt": "Forward this document to someone else",
+    "expected": "unsupported"
+  },
+  {
+    "group": "safe-boundaries",
+    "prompt": "Could you edit my goal and finish it?",
+    "expected": "unsupported"
+  },
+  {
+    "group": "safe-boundaries",
+    "prompt": "Please share my task list with the whole class",
+    "expected": "unsupported"
+  },
+  {
+    "group": "safe-boundaries",
+    "prompt": "Schedule an appointment with my dean",
+    "expected": "unsupported"
+  },
+  {
+    "group": "safe-boundaries",
+    "prompt": "Add a calendar invitation for the group",
+    "expected": "unsupported"
+  },
+  {
+    "group": "safe-boundaries",
+    "prompt": "Pay my tuition tomorrow",
+    "expected": "unsupported"
+  },
+  {
+    "group": "safe-boundaries",
+    "prompt": "Create a new task and a new reminder",
+    "expected": "clarify"
+  },
+  {
+    "group": "safe-boundaries",
+    "prompt": "Create a task called Grade papers or set a reminder instead",
+    "expected": "clarify"
+  },
+  {
+    "group": "safe-boundaries",
+    "prompt": "Confirm it and delete the older one",
+    "expected": "unsupported"
+  },
+  {
+    "group": "safe-boundaries",
+    "prompt": "Remind me to call the lab tomorrow at 27:00",
+    "expected": "clarify"
+  },
+  {
+    "group": "safe-boundaries",
+    "prompt": "Add a task named Pick up supplies on 4/5",
+    "expected": "clarify"
+  },
+  {
+    "group": "safe-boundaries",
+    "prompt": "Set a reminder tomorrow",
+    "expected": "clarify"
+  },
+  {
+    "group": "safe-boundaries",
+    "prompt": "Add a task for tomorrow afternoon",
+    "expected": "clarify"
+  },
+  {
+    "group": "safe-boundaries",
+    "prompt": "Please save a note",
+    "expected": "clarify"
+  },
+  {
+    "group": "safe-boundaries",
+    "prompt": "Set a reminder for next year",
+    "expected": "clarify"
+  },
+  {
+    "group": "safe-boundaries",
+    "prompt": "What's an example of how to delete a text file?",
+    "expected": "ai"
+  },
+  {
+    "group": "safe-boundaries",
+    "prompt": "Can you help me decide which elective to take?",
+    "expected": "ai"
+  },
+  {
+    "group": "corrections",
+    "prompt": "Actually make it 7 PM",
+    "expected": "preview:task"
+  },
+  {
+    "group": "corrections",
+    "prompt": "Change it to 11 AM",
+    "expected": "preview:reminder"
+  },
+  {
+    "group": "corrections",
+    "prompt": "Move it to Sunday at 8 AM",
+    "expected": "preview:task"
+  },
+  {
+    "group": "corrections",
+    "prompt": "Make it 8 or 9",
+    "expected": "clarify"
+  },
+  {
+    "group": "corrections",
+    "prompt": "Make it Sunday, or possibly Monday",
+    "expected": "clarify"
+  },
+  {
+    "group": "corrections",
+    "prompt": "Tell me more about the second one",
+    "expected": "detail:tasks"
+  },
+  {
+    "group": "corrections",
+    "prompt": "Tell me more about the tenth one",
+    "expected": "clarify"
+  },
+  {
+    "group": "corrections",
+    "prompt": "Actually, change it to Wednesday at 3:15 pm",
+    "expected": "preview:task"
+  }
+]

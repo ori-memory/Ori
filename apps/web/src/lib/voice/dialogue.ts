@@ -1,6 +1,7 @@
 import type { VoicePreview as Receipt } from "./api";
 import type { ActionDraft, VoiceRead, VoiceRoute } from "./routing";
-import { parseVoiceWhen } from "./schedule";
+import { correctVoiceWhen } from "./schedule";
+import { dictatedNote } from "./routing";
 
 const dateQuestion =
   "When is it due? Say tomorrow evening, Friday at 6 pm, or no deadline.";
@@ -39,6 +40,7 @@ export function continueVoiceTurn(
   pending: Receipt | null,
   lastRead: VoiceRead | null,
   now: Date,
+  lastTaskIds: readonly string[] = [],
 ): Turn {
   const text = input.trim().replace(/[.!?।]+$/u, "");
   if (
@@ -77,8 +79,9 @@ export function continueVoiceTurn(
       action: pending.kind,
       title: pending.title,
       need: "when",
+      referenceWhen: pending.when ?? undefined,
     };
-    const when = parseVoiceWhen(value, now);
+    const when = correctVoiceWhen(value, now, replacement.referenceWhen);
     return {
       ...(when
         ? withTime(replacement, when)
@@ -96,7 +99,7 @@ export function continueVoiceTurn(
   if (routed.kind !== "ai" && !bareTitle) return { route: routed };
   if (draft) {
     if (draft.need === "when") {
-      const when = parseVoiceWhen(text, now);
+      const when = correctVoiceWhen(text, now, draft.referenceWhen);
       if (when) return withTime(draft, when);
       if (
         draft.action !== "reminder" &&
@@ -114,6 +117,13 @@ export function continueVoiceTurn(
         ? withTime({ ...draft, content })
         : ask(draft, "Keep the note under 2,000 characters.");
     }
+    if (
+      draft.action === "note" &&
+      ((/\s/u.test(text) && /[.!?।]$/u.test(input.trim())) ||
+        text.split(/\s+/u).length >= 8)
+    ) {
+      return { route: dictatedNote(input.trim()) };
+    }
     if (text.length > 200)
       return ask(
         draft,
@@ -123,6 +133,39 @@ export function continueVoiceTurn(
     if (!next.when && (draft.action === "task" || draft.action === "goal"))
       return ask({ ...next, need: "when" }, dateQuestion);
     return withTime(next, next.when);
+  }
+  const referenced =
+    /^(?:tell me (?:more )?about|show (?:me )?(?:details (?:about|for) )?) (?:the )?(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d{1,2})(?: (?:one|task))?$/iu.exec(
+      text,
+    );
+  if (referenced) {
+    const order = [
+      "first",
+      "second",
+      "third",
+      "fourth",
+      "fifth",
+      "sixth",
+      "seventh",
+      "eighth",
+      "ninth",
+      "tenth",
+    ];
+    const value = referenced[1].toLowerCase();
+    const index = /^\d+$/u.test(value)
+      ? Number(value) - 1
+      : order.indexOf(value);
+    const id =
+      lastRead?.collection === "tasks" ? lastTaskIds[index] : undefined;
+    return id
+      ? { route: { kind: "detail", collection: "tasks", id } }
+      : {
+          route: {
+            kind: "clarify",
+            message:
+              "Which task? Show your pending tasks first, then ask for a number shown in the list.",
+          },
+        };
   }
   if (lastRead) {
     if (/^(?:and |just )?(?:how many|how many of those)$/iu.test(text))

@@ -77,16 +77,49 @@ for (const [rows, language] of [
 }
 
 export function translateCommand(input: string): Translation | undefined {
-  const text = input.trim().replace(/[.!?।]+$/u, "");
+  const text = input
+    .trim()
+    .replace(/[.!?।]+$/u, "")
+    .replace(/\s+please$/iu, "");
   const alias = aliases.get(text.toLowerCase());
   if (alias) return alias;
+  const hindiTasks =
+    /^(?:(aaj ke)|mere) (?:open |pending )?(?:tasks|kaam) (?:dikhao|dikha do)$/iu.exec(
+      text,
+    );
+  if (hindiTasks)
+    return {
+      text: hindiTasks[1] ? "show my tasks due today" : "show my pending tasks",
+      language: "hi-IN",
+    };
+  const teluguTasks =
+    /^(?:(ivala)(?: na)?|na) (?:pending |open )?tasks (?:chupinchu|chupinchandi)$/iu.exec(
+      text,
+    );
+  if (teluguTasks)
+    return {
+      text: teluguTasks[1]
+        ? "show my tasks due today"
+        : "show my pending tasks",
+      language: "te-IN",
+    };
+  if (/^ee week na goals enti$/iu.test(text))
+    return { text: "show my goals due this week", language: "te-IN" };
+  if (/^phir se bolo na$/iu.test(text))
+    return { text: "repeat that", language: "hi-IN" };
+  if (/^malli cheppandi$/iu.test(text))
+    return { text: "repeat that", language: "te-IN" };
+  if (/^abhi cancel karo$/iu.test(text))
+    return { text: "cancel action", language: "hi-IN" };
+  if (/^ippudu cancel cheyyi$/iu.test(text))
+    return { text: "cancel action", language: "te-IN" };
   const hi =
     /^((?:kal|aaj|कल|आज) (?:subah|shaam|सुबह|शाम) \S+(?:\s+(?:baje|बजे))?) (.{1,200}?) (?:ka reminder lagao|का रिमाइंडर लगाओ)$/iu.exec(
       text,
     );
   if (hi) return { text: `Remind me to ${hi[2]} ${hi[1]}`, language: "hi-IN" };
   const te =
-    /^((?:repu|ivala|రేపు|ఈరోజు) (?:morning|evening|ఉదయం|సాయంత్రం) \S+(?:\s+(?:ki|కి))?) (.{1,200}?) (?:reminder pettu|రిమైండర్ పెట్టు)$/iu.exec(
+    /^((?:repu|ivala|రేపు|ఈరోజు) (?:morning|evening|ఉదయం|సాయంత్రం) \S+(?:\s+(?:ki|కి))?) (.{1,200}?) (?:reminder pettu|reminder pettandi|రిమైండర్ పెట్టు)$/iu.exec(
       text,
     );
   if (te) return { text: `Remind me to ${te[2]} ${te[1]}`, language: "te-IN" };

@@ -222,4 +222,13 @@ describe("synthetic audio and speech preferences", () => {
       ),
     ).toEqual(["Done.", "Read the note.", "Call at six."]);
   });
+
+  it("keeps internal record identifiers and code fences out of speech", () => {
+    expect(
+      spokenSentences(
+        "A note was saved.\n```sql\nSELECT internal_id\n```\n3fa85f64-5717-4562-b3fc-2c963f66afa6 https://example.org/internal",
+        "en-IN",
+      ),
+    ).toEqual(["A note was saved."]);
+  });
 });

@@ -48,3 +48,13 @@ it("rejects a partial stream instead of treating it as a complete response", asy
     voiceApi.reply(request, new AbortController().signal, vi.fn()),
   ).rejects.toMatchObject({ code: "voice_stream_invalid" });
 });
+
+it("maps malformed JSON to a safe retryable stream failure", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(response("event: delta\ndata: {invalid\n\n")),
+  );
+  await expect(
+    voiceApi.reply(request, new AbortController().signal, vi.fn()),
+  ).rejects.toMatchObject({ code: "voice_stream_invalid" });
+});

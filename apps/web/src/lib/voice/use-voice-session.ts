@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ApiFailure } from "@/lib/api";
+import { ApiFailure, getTask } from "@/lib/api";
 import {
   voiceApi,
   type VoiceConfig,
@@ -18,7 +18,12 @@ import {
 import { continueVoiceTurn } from "./dialogue";
 import { translateCommand, workspaceCount } from "./locale";
 import { VoiceSpeech, VoiceSpeechError } from "./speech";
-import { diagnosticsAvailable, type VoiceTrace } from "./diagnostics";
+import { spokenDate } from "./playback";
+import {
+  diagnosticsAvailable,
+  timeVoiceRequest,
+  type VoiceTrace,
+} from "./diagnostics";
 
 export const languages = {
   "en-IN": "English (India)",
@@ -74,6 +79,7 @@ export function useVoiceSession(
     null,
   );
   const lastRead = useRef<VoiceRead | null>(null);
+  const lastTaskIds = useRef<string[]>([]);
   const aiHistory = useRef<History>([]);
   const lastReply = useRef("");
   const serial = useRef(0);
@@ -166,6 +172,7 @@ export function useVoiceSession(
     enabled = speakAnswers,
     locale = language,
     measured?: VoiceTrace,
+    onSpeechStart?: () => void,
   ) {
     if (!enabled || signal.aborted) return;
     setPhase("speaking");
@@ -176,12 +183,16 @@ export function useVoiceSession(
         rate,
         voiceURI,
         pitch,
-        onStart: measured
-          ? () => {
-              measured.ttsStartMs = performance.now() - start;
-            }
-          : undefined,
+        onStart: () => {
+          if (measured) {
+            measured.playbackStarted = performance.now();
+            measured.ttsStartMs = measured.playbackStarted - start;
+          }
+          if (!signal.aborted) onSpeechStart?.();
+        },
       });
+      if (measured && measured.playbackStarted !== undefined)
+        measured.playbackFinished = performance.now();
     } catch (error) {
       if (!signal.aborted) report(error, signal);
     }
@@ -192,21 +203,29 @@ export function useVoiceSession(
     setPending(value);
   }
 
-  async function decide(confirm: boolean, signal: AbortSignal) {
+  async function decide(
+    confirm: boolean,
+    signal: AbortSignal,
+    measured?: VoiceTrace,
+  ) {
     const action = receipt.current;
     if (!action) return "There is no pending action.";
     busyWrite.current = true;
     setPhase("executing");
     try {
       if (confirm) {
-        const result = await voiceApi.confirm(action.id, signal);
+        const result = await timeVoiceRequest(measured, "confirmation", () =>
+          voiceApi.confirm(action.id, signal),
+        );
         if (!signal.aborted) {
           setPreview(null);
           changed();
         }
         return `Created ${result.kind}: ${action.title}.`;
       }
-      await voiceApi.cancel(action.id, signal);
+      await timeVoiceRequest(measured, "cancellation", () =>
+        voiceApi.cancel(action.id, signal),
+      );
       if (!signal.aborted) setPreview(null);
       return "Action cancelled.";
     } catch (error) {
@@ -240,11 +259,13 @@ export function useVoiceSession(
       receipt.current,
       lastRead.current,
       now,
+      lastTaskIds.current,
     );
     const routed = turn.route;
     if (measured) {
       measured.transcript = text;
-      measured.routingMs = performance.now() - startTime;
+      measured.routedAt = performance.now();
+      measured.routingMs = measured.routedAt - startTime;
       measured.intent = routed.kind;
       measured.tool =
         "action" in routed
@@ -266,10 +287,11 @@ export function useVoiceSession(
       return false;
     }
     try {
-      if (turn.invalidate && receipt.current) await decide(false, signal);
+      if (turn.invalidate && receipt.current)
+        await decide(false, signal, measured);
       if (signal.aborted) return false;
       if (routed.kind === "clarify" && routed.draft) {
-        if (receipt.current) await decide(false, signal);
+        if (receipt.current) await decide(false, signal, measured);
         if (signal.aborted) return false;
         actionDraft.current = { value: routed.draft, expires: +now + 120_000 };
       } else if (
@@ -312,10 +334,11 @@ export function useVoiceSession(
               setSettings(true);
               break;
             case "clear":
-              if (receipt.current) await decide(false, signal);
+              if (receipt.current) await decide(false, signal, measured);
               if (signal.aborted) return false;
               aiHistory.current = [];
               lastRead.current = null;
+              lastTaskIds.current = [];
               lastReply.current = "";
               setLines([]);
               follow = false;
@@ -333,13 +356,22 @@ export function useVoiceSession(
               answer = help;
               break;
             case "confirm":
-            case "cancel":
+            case "cancel": {
+              const pendingAction = receipt.current;
               counter = "direct";
               answer =
                 routed.action === "cancel" && draft && !receipt.current
                   ? "Draft cancelled."
-                  : await decide(routed.action === "confirm", signal);
+                  : await decide(routed.action === "confirm", signal, measured);
+              if (
+                routed.action === "confirm" &&
+                pendingAction?.kind === "reminder" &&
+                pendingAction.when
+              ) {
+                spoken = `Your reminder is set for ${spokenDate(new Date(pendingAction.when), locale)}.`;
+              }
               break;
+            }
             case "mute":
               setMuted(true);
               follow = false;
@@ -356,21 +388,30 @@ export function useVoiceSession(
         }
         case "navigate":
           lastRead.current = null;
+          lastTaskIds.current = [];
           navigate(routed.view);
           answer = `Opened ${routed.view}.`;
           break;
         case "read": {
           counter = "direct";
           setPhase("executing");
-          const result = await readVoiceCollection(routed, signal);
+          // Clear prior ordinals before a replacement read, including failures.
+          lastTaskIds.current = [];
+          const result = await timeVoiceRequest(
+            measured,
+            "workspace read",
+            () => readVoiceCollection(routed, signal),
+          );
           if (signal.aborted) return false;
           lastRead.current = routed;
+          if (routed.collection === "tasks")
+            lastTaskIds.current = result.items.map((item) => item.id);
           const localized = routed.goalProgress
             ? undefined
             : workspaceCount(locale, result.total);
           answer = [
             localized ?? result.summary,
-            ...result.items.map((item) => item.label),
+            ...result.items.map((item, index) => `${index + 1}. ${item.label}`),
           ].join("\n");
           spoken = localized
             ? `${localized} ${result.items
@@ -380,10 +421,32 @@ export function useVoiceSession(
             : result.summary;
           break;
         }
+        case "detail": {
+          counter = "direct";
+          setPhase("executing");
+          const task = await timeVoiceRequest(measured, "task detail", () =>
+            getTask(routed.id, signal),
+          );
+          if (signal.aborted) return false;
+          const due = task.due_at
+            ? new Date(task.due_at).toLocaleString(locale, {
+                dateStyle: "medium",
+                timeStyle: "short",
+              })
+            : null;
+          spoken =
+            [
+              task.title,
+              `Status: ${task.status.replaceAll("_", " ")}`,
+              due ? `Due ${due}` : "No deadline",
+            ].join(". ") + ".";
+          answer = task.description ? `${spoken}\n${task.description}` : spoken;
+          break;
+        }
         case "preview":
           counter = "direct";
           setPhase("executing");
-          if (receipt.current) await decide(false, signal);
+          if (receipt.current) await decide(false, signal, measured);
           if (signal.aborted) return false;
           const { action, title } = routed;
           const payload =
@@ -392,10 +455,8 @@ export function useVoiceSession(
               : action === "reminder"
                 ? { kind: action, title, when: routed.when }
                 : { kind: action, title, when: routed.when };
-          const preview = await voiceApi.preview(
-            payload,
-            crypto.randomUUID(),
-            signal,
+          const preview = await timeVoiceRequest(measured, "preview", () =>
+            voiceApi.preview(payload, crypto.randomUUID(), signal),
           );
           if (signal.aborted) return false;
           setPreview(preview);
@@ -422,19 +483,21 @@ export function useVoiceSession(
           counter = "ai";
           setPhase("thinking");
           const aiStart = performance.now();
-          const result = await voiceApi.reply(
-            {
-              message: routed.text,
-              history: aiHistory.current,
-              language: locale,
-              share_context: shareContext,
-            },
-            signal,
-            (partial) => {
-              if (measured)
-                measured.firstAiDeltaMs ??= performance.now() - aiStart;
-              setReplyDraft(partial);
-            },
+          const result = await timeVoiceRequest(measured, "AI response", () =>
+            voiceApi.reply(
+              {
+                message: routed.text,
+                history: aiHistory.current,
+                language: locale,
+                share_context: shareContext,
+              },
+              signal,
+              (partial) => {
+                if (measured && partial.trim())
+                  measured.firstAiDeltaMs ??= performance.now() - aiStart;
+                setReplyDraft(partial);
+              },
+            ),
           );
           if (signal.aborted) return false;
           answer = result.text;
@@ -452,24 +515,27 @@ export function useVoiceSession(
         setReplyDraft("");
         lastReply.current = answer;
         append("assistant", answer);
-        if (
-          speakAnswers &&
-          bargeInAvailable &&
-          bargeIn &&
-          !muted &&
-          !receipt.current
-        ) {
-          speech.monitorForInterruption(
-            () => {
-              if (!signal.aborted) void listen(false, onClose);
-            },
-            (value) => {
-              if (!signal.aborted) setLevel(value);
-            },
-          );
-        }
+        const monitor =
+          bargeInAvailable && bargeIn && !muted && !receipt.current
+            ? () =>
+                speech.monitorForInterruption(
+                  () => {
+                    if (!signal.aborted) void listen(false, onClose);
+                  },
+                  (value) => {
+                    if (!signal.aborted) setLevel(value);
+                  },
+                )
+            : undefined;
         try {
-          await play(spoken ?? answer, signal, speakAnswers, locale, measured);
+          await play(
+            spoken ?? answer,
+            signal,
+            speakAnswers,
+            locale,
+            measured,
+            monitor,
+          );
         } finally {
           // A detection-triggered turn already disposed its own monitor.
           if (!signal.aborted) speech.endInterruptionMonitor();
@@ -546,7 +612,11 @@ export function useVoiceSession(
         setLevel(0);
         setPhase("transcribing");
         if (measured) measured.speechEnd = performance.now();
-        text = (await voiceApi.transcribe(audio, language, signal)).text;
+        text = (
+          await timeVoiceRequest(measured, "cloud transcription", () =>
+            voiceApi.transcribe(audio, language, signal),
+          )
+        ).text;
       } else {
         text = await speech.recognize({
           language,

@@ -60,6 +60,7 @@ export type ActionDraft = {
   need: "title" | "when" | "content";
   title?: string;
   when?: string;
+  referenceWhen?: string;
   content?: string;
 };
 
@@ -68,6 +69,7 @@ export type VoiceRoute =
   | { kind: "local"; action: VoiceLocalAction }
   | { kind: "local"; action: "language"; language: VoiceLanguage }
   | { kind: "navigate"; view: VoiceView }
+  | { kind: "detail"; collection: "tasks"; id: string }
   | VoiceRead
   | VoicePreview
   | { kind: "clarify"; message: string; draft?: ActionDraft }
@@ -103,9 +105,12 @@ export const VOICE_COMMAND_EXAMPLES = [
 ] as const;
 
 const localCommands: ReadonlyArray<readonly [RegExp, VoiceLocalAction]> = [
-  [/^(?:stop speaking|stop talking|interrupt|be quiet)$/u, "stopSpeaking"],
   [
-    /^(?:repeat that|repeat|say that again|replay(?: the response)?)$/u,
+    /^(?:stop speaking|stop talking|interrupt|be quiet|quit talking(?: already)?)$/u,
+    "stopSpeaking",
+  ],
+  [
+    /^(?:repeat that|repeat|say (?:that again|it one more time)|replay(?: the response)?)$/u,
     "repeat",
   ],
   [/^(?:go back|previous page|back)$/u, "back"],
@@ -128,9 +133,18 @@ const localCommands: ReadonlyArray<readonly [RegExp, VoiceLocalAction]> = [
     "help",
   ],
   [/^(?:stop listening|stop recording)$/u, "stopListening"],
-  [/^(?:confirm(?: (?:this |the )?action)?|yes confirm)$/u, "confirm"],
-  [/^(?:cancel(?: (?:this|the) action| action)?|no|never mind)$/u, "cancel"],
-  [/^mute(?: (?:the )?(?:mic|microphone))?$/u, "mute"],
+  [
+    /^(?:(?:yes|yep)[, ]+)?confirm(?: (?:it|(?:this |the )?action))?$/u,
+    "confirm",
+  ],
+  [
+    /^(?:cancel(?: (?:it|(?:this |the )?action))?|no|(?:nope[, ]+)?never ?mind|drop the pending action|actually skip that|don't confirm (?:it|that))$/u,
+    "cancel",
+  ],
+  [
+    /^(?:mute(?: (?:the )?(?:mic|microphone))?|turn off (?:the )?(?:mic|microphone))$/u,
+    "mute",
+  ],
   [/^unmute(?: (?:the )?(?:mic|microphone))?$/u, "unmute"],
 ];
 
@@ -157,13 +171,14 @@ const collectionNames = new Map<string, VoiceCollection>([
   ["uploads", "documents"],
   ["tasks", "tasks"],
   ["to dos", "tasks"],
+  ["to-do list", "tasks"],
   ["todos", "tasks"],
   ["goals", "goals"],
   ["notes", "notes"],
   ["reminders", "reminders"],
 ]);
 const collections =
-  "conversations|chats|documents|files|uploads|tasks|to dos|todos|goals|notes|reminders";
+  "conversations|chats|documents|files|uploads|tasks|to dos|to-do list|todos|goals|notes|reminders";
 const filterChoices: Record<VoiceCollection, readonly VoiceFilter[]> = {
   conversations: [],
   documents: ["ready", "processing", "failed"],
@@ -181,7 +196,7 @@ const searchPattern = new RegExp(
   "iu",
 );
 const navigationPattern = new RegExp(
-  `^(?:open|go to|take me to|switch to) (?:the |my )?(chat|${collections})(?: (?:page|tab|workspace))?$`,
+  `^(?:open|go to|take me to|switch to|bring up) (?:the |my )?(chat|${collections})(?: (?:page|tab|workspace))?$`,
   "u",
 );
 
@@ -191,16 +206,25 @@ function controlText(value: string) {
     .replace(/[“”]/gu, '"')
     .replace(/[’]/gu, "'")
     .replace(/^(?:hey[, ]+)?ori[, ]+/u, "")
-    .replace(/^please[, ]+/u, "")
+    .replace(/^(?:please|pls|kindly)[, ]+/u, "")
     .replace(/[.!?।]+$/u, "")
     .replace(/,?\s+please$/u, "")
+    .replace(
+      /^(?:can|could|would) you (?:please )?(?=show |list |open |say )/u,
+      "",
+    )
+    .replace(/^(?:sho|lemme see) /u, "show ")
+    .replace(/\boutstanding (?=tasks$)/u, "open ")
+    .replace(/\bupcomming (?=reminders$)/u, "upcoming ")
+    .replace(/\btaks$/u, "tasks")
+    .replace(/\bremidners$/u, "reminders")
     .trim();
 }
 
 function contentText(value: string) {
   return value
     .replace(/^(?:hey[, ]+)?ori[, ]+/iu, "")
-    .replace(/^please[, ]+/iu, "")
+    .replace(/^(?:please|pls|kindly)[, ]+/iu, "")
     .trim();
 }
 
@@ -227,22 +251,55 @@ function cleanTranscript(value: string) {
 const dateHelp =
   "Give a future time, like tomorrow at 6 pm or an ISO date and time with a timezone.";
 
+export function dictatedNote(content: string): VoiceRoute {
+  if (!content || content.length > 2000)
+    return {
+      kind: "clarify",
+      message: "Keep the note under 2,000 characters.",
+      draft: { action: "note", need: "title" },
+    };
+  const title =
+    content
+      .split(/[,\n.!?।]/u, 1)[0]
+      .trim()
+      .slice(0, 70) || "Voice note";
+  return { kind: "preview", action: "note", title, content };
+}
+
 function parsePreview(value: string, now: Date): VoiceRoute | undefined {
+  value = value
+    .replace(/^remid (?=me to )/iu, "remind ")
+    .replace(/^((?:add|create|make) (?:a )?)taks\b/iu, "$1task");
   const reminder =
-    /^(?:remind me to |(?:set|schedule|add|create) (?:a )?reminder(?: called| named| to)?(?:\s+|$))(.*)$/iu.exec(
+    /^(?:remind me to |(?:set|schedule|add|create|put) (?:a )?reminder(?: called| named| to)?(?:\s+|$))(.*)$/iu.exec(
       value,
     );
   const create =
-    /^(?:add|create|make|save) (?:a |new |a new )?(task|goal|note)(?: called| named| titled)?(?:\s+|$)(.*)$/iu.exec(
+    /^(?:add|create|make|save) (?:me )?(?:a new |a |new )?(task|goal|note)(?: called| named| titled)?(?:\s+|$)(.*)$/iu.exec(
       value,
     );
   if (!reminder && !create) return undefined;
   const action = reminder ? "reminder" : create?.[1].toLowerCase();
   const input = reminder ? reminder[1] : (create?.[2] ?? "");
+  if (action === "note") {
+    const dictation =
+      /^(?:saying|with (?:the )?(?:content|text))\s+(.+)$/isu.exec(input);
+    if (dictation) return dictatedNote(dictation[1].trim());
+  }
   const body = input
     .replace(/[!?]+$/u, "")
     .replace(/\s+please\.?$/iu, "")
     .trim();
+  if (
+    action !== "note" &&
+    /\b(?:and|or)\s+(?:(?:then|also)\s+)?(?:(?:set|create|add|make|schedule)\s+)?(?:a |an |another )(?:new )?(?:task|goal|note|reminder)\b/iu.test(
+      body,
+    )
+  )
+    return {
+      kind: "clarify",
+      message: "Give one action at a time so I can preview it.",
+    };
   if (action === "note") {
     const note =
       /^(.+?)\s+(?:with content|with the text|saying):?\s+(.+)$/iu.exec(body);
@@ -279,11 +336,19 @@ function parsePreview(value: string, now: Date): VoiceRoute | undefined {
   if (action !== "task" && action !== "goal" && action !== "reminder")
     return undefined;
   const timedBody = scheduleStart.exec(body);
+  const unclearDate =
+    /(?:^|\s)(?:(?:on|by|for)\s+\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|(?:this|next) (?:week|month|year))$/iu.exec(
+      body,
+    );
+  const dateSuffix = timedBody ?? unclearDate;
   const when = timedBody
     ? parseVoiceWhen(timedBody[1].replace(/\.$/u, ""), now)
     : undefined;
+  const rawTitle = (
+    dateSuffix ? body.slice(0, dateSuffix.index) : body
+  ).replace(/\.$/u, "");
   const title = unquote(
-    (timedBody ? body.slice(0, timedBody.index) : body).replace(/\.$/u, ""),
+    action === "goal" ? rawTitle.replace(/^to\s+/iu, "") : rawTitle,
   );
   if (!title || title.length > 200)
     return {
@@ -301,7 +366,7 @@ function parsePreview(value: string, now: Date): VoiceRoute | undefined {
       draft: { action, need: "when", title },
     };
   }
-  if (timedBody && !when)
+  if ((timedBody || unclearDate) && !when)
     return {
       kind: "clarify",
       message: dateHelp,
@@ -330,6 +395,20 @@ export function routeVoiceTranscript(
     };
   const local = localCommands.find(([pattern]) => pattern.test(control));
   if (local) return { kind: "local", action: local[1] };
+  if (/^(?:what tasks have i finished|any jobs left to do)$/u.test(control))
+    return {
+      kind: "read",
+      collection: "tasks",
+      filter: control.startsWith("what") ? "completed" : "open",
+    };
+  if (/^which reminders will fire today$/u.test(control))
+    return { kind: "read", collection: "reminders", filter: "today" };
+  if (/^(?:today|tomorrow)(?: only)?,\s+remind me to\b/u.test(control)) {
+    const prefix = /^(today|tomorrow)(?: only)?,\s+(.+)$/iu.exec(
+      contentText(original),
+    );
+    if (prefix) return routeVoiceTranscript(`${prefix[2]} ${prefix[1]}`, now);
+  }
 
   if (/^(?:what can (?:you|ori) do|what do you do)$/u.test(control))
     return { kind: "local", action: "help" };
@@ -346,7 +425,7 @@ export function routeVoiceTranscript(
   )
     return { kind: "read", collection: "goals", goalProgress: true };
   const week =
-    /^(?:show(?: me)?|list|what are) (?:my )?(tasks|goals)(?: due)? this week$/u.exec(
+    /^(?:show(?: me)?|list|what(?: are)?) (?:my )?(tasks|goals)(?: are)?(?: due)? this week$/u.exec(
       control,
     );
   if (week)
@@ -384,7 +463,9 @@ export function routeVoiceTranscript(
     };
   }
 
-  const list = listPattern.exec(control);
+  const list = listPattern.exec(
+    control.replace(/^(which) of /u, "$1 ").replace(/ are mine$/u, ""),
+  );
   const collection = list && collectionNames.get(list[2]);
   if (collection && list) {
     const requested = list[1] ?? list[3] ?? list[4];
@@ -439,7 +520,7 @@ export function routeVoiceTranscript(
     );
   }
   if (
-    /^(?:(?:can|could|would) you (?:please )?)?(?:add|create|make|save|set|schedule|remind|delete|remove|archive|clear|complete|update|edit|change|rename|mark|move|send|share|publish|cancel)\b/u.test(
+    /^(?:(?:can|could|would) you (?:please )?)?(?:add|create|make|save|set|schedule|remind|delete|remove|archive|clear|complete|update|edit|change|rename|mark|move|send|share|publish|cancel|email|forward|pay|confirm)\b/u.test(
       control,
     )
   ) {

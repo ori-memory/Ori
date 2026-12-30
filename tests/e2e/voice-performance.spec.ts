@@ -293,6 +293,9 @@ test("measures simulated recognition and playback, and bounds hands-free capture
   });
   const trace =
     /Speech end to transcript (\d+) ms · routing (\d+) ms · processing (\d+) ms\s*First AI delta (\d+) ms · playback startup (\d+) ms · total (\d+) ms/u;
+  const backendTrace =
+    /AI response started \+\d+ ms · finished \+\d+ ms · duration (\d+) ms/u;
+  const roundTrip = /speech end to playback end (\d+) ms/u;
   const stages = [
     "syntheticRecognition",
     "routing",
@@ -300,6 +303,8 @@ test("measures simulated recognition and playback, and bounds hands-free capture
     "scriptedFirstDelta",
     "syntheticPlaybackStart",
     "total",
+    "scriptedBackend",
+    "syntheticVoiceRoundTrip",
   ];
   const samples = stages.map(() => [] as number[]);
   for (let index = 1; index <= 5; index++) {
@@ -308,11 +313,15 @@ test("measures simulated recognition and playback, and bounds hands-free capture
       `final Give study tip number ${index}`,
     );
     await expect(diagnostic).toContainText(trace);
-    const match = trace.exec(await diagnostic.innerText());
-    if (!match) throw new Error("Missing completed diagnostics");
-    match
-      .slice(1)
-      .forEach((value, position) => samples[position].push(Number(value)));
+    const diagnosticText = await diagnostic.innerText();
+    const match = trace.exec(diagnosticText);
+    const backend = backendTrace.exec(diagnosticText);
+    const voice = roundTrip.exec(diagnosticText);
+    if (!match || !backend || !voice)
+      throw new Error("Missing completed diagnostics");
+    [...match.slice(1), backend[1], voice[1]].forEach((value, position) =>
+      samples[position].push(Number(value)),
+    );
   }
 
   const state = () =>

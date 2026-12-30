@@ -50,7 +50,12 @@ async function streamReply(
     },
     onEvent(frame) {
       if (complete) throw invalid();
-      const value: unknown = JSON.parse(frame.data);
+      let value: unknown;
+      try {
+        value = JSON.parse(frame.data);
+      } catch {
+        throw invalid();
+      }
       if (
         frame.event === "delta" &&
         typeof value === "string" &&

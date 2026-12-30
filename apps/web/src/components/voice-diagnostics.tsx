@@ -64,6 +64,10 @@ export function VoiceDiagnostics({
     trace?.completed !== undefined
       ? trace.completed - trace.started
       : undefined;
+  const voiceRoundTrip =
+    trace?.speechEnd !== undefined && trace.playbackFinished !== undefined
+      ? trace.playbackFinished - trace.speechEnd
+      : undefined;
   return (
     <section
       className={styles.preview}
@@ -91,6 +95,26 @@ export function VoiceDiagnostics({
       <div>
         First AI delta {ms(trace?.firstAiDeltaMs)} · playback startup{" "}
         {ms(trace?.ttsStartMs)} · total {ms(total)}
+      </div>
+      {trace?.backend?.map(({ operation, started, finished }, index) => (
+        <div key={index}>
+          {operation} started +{ms(started - trace.started)} · finished{" "}
+          {finished === undefined
+            ? "Unavailable"
+            : `+${ms(finished - trace.started)}`}{" "}
+          · duration{" "}
+          {ms(finished === undefined ? undefined : finished - started)}
+        </div>
+      ))}
+      <div>
+        Routing finished{" "}
+        {ms(
+          trace?.routedAt === undefined
+            ? undefined
+            : trace.routedAt - trace.started,
+        )}{" "}
+        into turn · speech end to playback end {ms(voiceRoundTrip)} · audible
+        onset requires listening
       </div>
       {trace?.error && <div>Error {trace.error}</div>}
     </section>
