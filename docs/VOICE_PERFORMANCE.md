@@ -1,11 +1,42 @@
 # Ori Voice performance
 
-The workspace lazy-loads the panel. The browser downloads no models. The fallback samples only an explicitly requested recording, stops the microphone after each utterance, and uses a bounded 16 kHz PCM buffer. A real signal meter appears only when the fallback supplies an audio level. The panel bounds display history, provider history, input size, playback length, and continuous turns.
+The workspace lazy-loads the panel. The browser downloads no models. Cloud fallback records on explicit request and uses a bounded 16 kHz PCM buffer. Experimental barge-in samples a short analyzer frame locally and releases its microphone before recognition. The panel bounds display history, provider history, input size, playback length, and continuous turns.
 
 The routing evaluation measures deterministic parser latency with `performance.now()` and classifies routes that avoid an LLM. Those synthetic measurements exclude rendering, ASR, server round trips, Groq and TTS. In-panel session activity reports completed routing, direct operations, and AI attempts. It does not estimate billable provider requests, because the provider may retry a failed connection.
 
-The recorded native run classified 73/73 authored requests and chose 55/55 expected tools or controls. It rejected all five unsupported action examples. There were 28 local/navigation cases, 18 direct reads, nine confirmation previews and four reasoning candidates. The harness counted 68 nonempty requests that avoided reasoning. Parser mean was 0.55 ms and nearest-rank P95 was 3.68 ms, measured under Vitest. These figures are specific to the fixture and host.
+The original English corpus stayed at 73/73 routes, 55/55 selected tools or controls, and 68 nonempty requests that avoided reasoning. The historical mean/P95 were 0.55/3.68 ms. The fresh archived baseline measured 0.033/0.094 ms, and the follow-up measured 0.031/0.091 ms. Test ordering and warm-up were uncontrolled for cross-run comparisons. The 120-prompt multilingual corpus measured 0.117 ms mean, 0.044 ms median and 0.448 ms P95, with 114 routes avoiding reasoning. These fixtures overlap in intent and describe authored sample behavior.
+
+## Chromium benchmark
+
+Windows 11 host with eight logical CPUs and 15.8 GiB RAM, headless Chromium 151.0.7922.34, production web build, loopback API and native PostgreSQL. CPU throttling affects the browser and the slow-network profile uses 400 ms latency with 50/30 KB/s download/upload. Browser timings cover the Playwright click through the first visible usable result, including automation and rendering.
+
+| Profile | Panel mean / median / P95 (ms) | Workspace response mean / median / P95 (ms) |
+| --- | --- | --- |
+| Normal, five warm opens and reads | 113.18 / 108.57 / 138.54 | 116.57 / 107.82 / 157.21 |
+| 4× CPU, five warm opens and reads | 270.82 / 263.17 / 330.31 | 263.25 / 276.21 / 305.53 |
+| 6× CPU, five warm opens and reads | 636.05 / 677.91 / 961.10 | 1,274.89 / 1,326.87 / 2,116.36 |
+| Slow network, five warm opens and reads | 947.67 / 958.74 / 971.68 | 584.21 / 598.07 / 621.98 |
+| 30 consecutive workspace turns | — | 127.18 / 122.21 / 194.56 |
+
+Cold panel startup was 1,282.82 ms once. The offline failure appeared after 187.73 ms, and a new request succeeded after 95.45 ms once network access was restored. The transcript remained at 30 lines. JavaScript heap after forced collection moved from 4,080,444 to 4,911,188 bytes, an increase of 830,744 bytes. Chromium reported 2,464.84 ms of cumulative main-thread task time for the 30-turn interval and 201,897 bytes of observed Next JavaScript transfer for the page. These are short-run measurements. They cannot establish long-session stability, peak audio memory, or physical 4 GB device behavior.
+
+The minified lazy panel chunk containing `Type a voice message` grew from 32,712 to 48,441 bytes, or from 11,738 to 17,004 bytes with Node gzip. This measures that chunk alone. To repeat, locate it with `rg -l --fixed-strings 'Type a voice message' apps/web/.next/static/chunks` after an enabled production build, then measure file and gzip sizes.
+
+## Development speech fixture
+
+Chromium ran five synthetic recognition and playback turns. The fixture schedules a recognition result after 25 ms, scripts the SSE body, and schedules the synthesis start callback after 15 ms. The resulting values include browser scheduling and app processing. They do not measure an acoustic signal or a live model.
+
+| Stage | Mean / median / P95 (ms) |
+| --- | --- |
+| Simulated speech end to transcript | 26.8 / 27 / 28 |
+| Intent routing | 4 / 1 / 17 |
+| App response processing | 45.6 / 39 / 75 |
+| Scripted first AI delta | 40.8 / 38 / 57 |
+| Simulated playback startup | 22.8 / 21 / 28 |
+| Total through simulated playback completion | 111.6 / 108 / 148 |
+
+The test observed six hands-free turns before capture stopped. One manual interruption took 109 ms from the automation's clock sample to the synthesis cancellation callback. That single observation includes automation overhead.
 
 The server caps external requests at 4 per user per minute, 30 per user per day, 8 per process per minute and 90 per process per day, separately for transcription and reasoning. A 429 applies the provider's retry delay without an automatic replay. JSON calls allow two connection attempts in the 15-second total bound. SSE replies use one connection and never replay partial output. Three upstream availability failures open a temporary circuit.
 
-Physical microphone latency, first live token and spoken-response timing, 4 GB device performance, and sustained browser memory across 30 physical turns require actual-device and authorized-provider testing. Browser simulation and routing benchmarks cannot establish these targets.
+Physical microphone timing, speech recognition accuracy, first live token, audible playback quality, and auto-interruption reliability still require actual-device and authorized-provider testing. The 6× simulation cannot establish physical device support.

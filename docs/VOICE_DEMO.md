@@ -4,8 +4,8 @@
 
 1. **0:00–0:30.** Open Ori Voice from the workspace. Show the language and playback controls. Explain that the app can route text even if microphone access fails.
 2. **0:30–1:15.** Say **Show my open tasks**, then **Open notes**. Show that these use workspace APIs. Try **Repeat that** and **Stop speaking**. Point to session activity.
-3. **1:15–2:00.** Say **Create a task called Review slides**. Read the preview, then say **Actually, create a task called Review demo slides**. Confirm the replacement and open Tasks to check the created record.
-4. **2:00–2:40.** Ask **Remind me to bring my charger**. Explain the missing time. Try **Remind me to bring my charger tomorrow at 6 pm**, then cancel the preview.
+3. **1:15–2:00.** Say or type **Create a task**, **Complete my machine learning assignment**, and **Tomorrow evening**. Read the preview. Say **Actually, make it Friday at 6 PM**, then **Confirm**. Open Tasks and inspect the new record.
+4. **2:00–2:40.** Type **Kal subah 9 baje meeting ka reminder lagao**, inspect the date, and cancel the preview. Try **Ee week goals enti?** and **Show my goal progress** for direct workspace reads.
 5. **2:40–3:00.** Switch to full screen and back, type a message, and end the session. If a free-plan provider is configured, ask a concise reasoning question and show how the assistant falls back when that provider is unavailable.
 
 ## Example commands

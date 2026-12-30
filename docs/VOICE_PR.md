@@ -8,4 +8,12 @@ Base branch `nikhil/ori-production-ready`. Head branch `nikhil/ori-voice-agent`.
 - Add a confirmation migration, generated OpenAPI and client contracts, playback and routing tests, and an enabled/disabled browser fixture.
 - Repair upstream type/build blockers discovered in the baseline, and update affected PDF-parser and semver dependencies.
 
-Verification and reproduction commands are in [VOICE_TESTING.md](VOICE_TESTING.md). See [VOICE_SETUP.md](VOICE_SETUP.md) for migration, deployment and rollback. Real microphone and locale support, live Groq streaming and automatic full-duplex interruption remain review limits. Browser and provider simulation evidence is labeled separately.
+## Follow-up from `f728fdf`
+
+- Collect missing titles, times and dictated note text in transient drafts. Cancel the prior receipt before previewing a schedule correction. Use local timezone for relative dates and report goal status from existing records.
+- Match common Hindi, Telugu, Hinglish and Telugu-English commands deterministically. Add system voice selection, preview, rate and pitch, concise sentence playback, and development diagnostics.
+- Keep hands-free and the experimental local interruption monitor behind separate opt-ins. Add explicit stop controls and bounded capture.
+- Close upstream streams on interruption. Exercise expired receipts, concurrent confirmation, provider timeouts, and microphone track revocation.
+- Add a 120-prompt text corpus, authenticated Chromium workflows, a multi-engine browser matrix, and a reproducible throttling and offline benchmark.
+
+See [VOICE_TESTING.md](VOICE_TESTING.md), [VOICE_PERFORMANCE.md](VOICE_PERFORMANCE.md) and [VOICE_SETUP.md](VOICE_SETUP.md) for results, reproduction and setup. Real microphone recognition, live Groq, physical low-end devices and automatic interruption reliability remain open verification items.
