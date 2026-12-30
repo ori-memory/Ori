@@ -61,3 +61,5 @@ Uploads are limited to 20 MiB. PDF indexing extracts text by page, rejects encry
 ## Verification and contribution reports
 
 The verified local release state is `LOCAL_PRODUCTION_BUILD_VERIFIED`; live identity, live Gemini, managed storage, hosted CI, and staging are still pending. See the [baseline tests](docs/testing/BASELINE_TEST_REPORT.md), [final tests](docs/testing/TEST_REPORT.md), [security audit](docs/security/SECURITY_AUDIT.md), [retrieval evaluation](docs/evaluation/RAG_EVALUATION.md), [performance measurements](docs/performance/PERFORMANCE_REPORT.md), [release audit](docs/audit/FINAL_AUDIT.md), and [personal contribution history](docs/development/CONTRIBUTION_REPORT.md).
+
+For this feature branch, [set up Ori Voice](docs/VOICE_SETUP.md) to use browser speech or type in the panel, open workspaces, read your records, and create records after confirmation. Optional Groq transcription and reasoning are configured separately from text chat.

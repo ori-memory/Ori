@@ -212,12 +212,12 @@ Before implementation, decide from observed use whether a goal, situation, or pl
 **Starts after:** The text, source, and memory contracts are stable.
 
 - Image processing implements `DocumentProcessor` and produces the same source-locator contract.
-- Voice produces the same persisted conversation messages and turn events as text.
-- Soma owns Content Understanding/vision and Voice Live intelligence integration.
+- Ori Voice uses browser recognition and synthesis, typed workspace operations, and optional Groq on an explicitly configured free-plan account. Voice panel history stays in the current browser session. Existing text conversation persistence remains available in the chat workspace.
+- Soma owns Content Understanding/vision and the voice reasoning provider boundary.
 - Krishna owns upload/session authorization, persistence, limits, and operational status.
 - Nikhil owns image capture/preview and voice permission, listening, speaking, interruption, and fallback states.
 
-Voice and image work must not create separate memory or conversation stores.
+Voice and image work must not create separate persistent memory or conversation stores. Voice action confirmations reuse the application's database and business services.
 
 ## 9. Milestone 6 — Connected services and controlled actions
 

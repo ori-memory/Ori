@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 
 
-def test_openapi_exposes_only_m0_product_resources(client: TestClient) -> None:
+def test_openapi_exposes_only_supported_product_resources(client: TestClient) -> None:
     openapi = client.get("/openapi.json").json()
     paths = set(openapi["paths"])
 
@@ -27,6 +27,12 @@ def test_openapi_exposes_only_m0_product_resources(client: TestClient) -> None:
         "/v1/notes/{note_id}",
         "/v1/reminders",
         "/v1/reminders/{reminder_id}",
+        "/v1/voice/config",
+        "/v1/voice/transcribe",
+        "/v1/voice/reply",
+        "/v1/voice/actions",
+        "/v1/voice/actions/{action_id}",
+        "/v1/voice/actions/{action_id}/confirm",
     }
     assert "StreamEventEnvelope" in openapi["components"]["schemas"]
     assert "GoalResponse" in openapi["components"]["schemas"]

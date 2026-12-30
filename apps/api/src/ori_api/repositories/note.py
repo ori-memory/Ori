@@ -12,6 +12,8 @@ def create_note(
     user_id: UUID,
     title: str,
     content: str,
+    *,
+    commit: bool = True,
 ) -> Note:
     """Create a new note record for a specific user."""
     note = Note(
@@ -21,8 +23,11 @@ def create_note(
         content=content,
     )
     session.add(note)
-    session.commit()
-    session.refresh(note)
+    if commit:
+        session.commit()
+        session.refresh(note)
+    else:
+        session.flush()
     return note
 
 

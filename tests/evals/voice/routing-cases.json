@@ -1,0 +1,307 @@
+[
+  {
+    "prompt": "Stop speaking",
+    "expect": { "kind": "local", "action": "stopSpeaking" }
+  },
+  {
+    "prompt": "Hey Ori, be quiet.",
+    "expect": { "kind": "local", "action": "stopSpeaking" }
+  },
+  {
+    "prompt": "Say that again, please",
+    "expect": { "kind": "local", "action": "repeat" }
+  },
+  {
+    "prompt": "Say that again please",
+    "expect": { "kind": "local", "action": "repeat" }
+  },
+  { "prompt": "Go back", "expect": { "kind": "local", "action": "back" } },
+  {
+    "prompt": "Open voice settings",
+    "expect": { "kind": "local", "action": "settings" }
+  },
+  {
+    "prompt": "Change the language",
+    "expect": { "kind": "local", "action": "settings" }
+  },
+  {
+    "prompt": "Clear this voice conversation",
+    "expect": { "kind": "local", "action": "clear" }
+  },
+  {
+    "prompt": "End the voice session",
+    "expect": { "kind": "local", "action": "end" }
+  },
+  {
+    "prompt": "Speak faster",
+    "expect": { "kind": "local", "action": "faster" }
+  },
+  {
+    "prompt": "Decrease the speaking speed",
+    "expect": { "kind": "local", "action": "slower" }
+  },
+  {
+    "prompt": "What can I say?",
+    "expect": { "kind": "local", "action": "help" }
+  },
+  {
+    "prompt": "Show available commands",
+    "expect": { "kind": "local", "action": "help" }
+  },
+  {
+    "prompt": "Stop listening",
+    "expect": { "kind": "local", "action": "stopListening" }
+  },
+  {
+    "prompt": "Confirm the action",
+    "expect": { "kind": "local", "action": "confirm" }
+  },
+  {
+    "prompt": "Cancel this action",
+    "expect": { "kind": "local", "action": "cancel" }
+  },
+  { "prompt": "Mute the mic", "expect": { "kind": "local", "action": "mute" } },
+  {
+    "prompt": "Unmute the microphone",
+    "expect": { "kind": "local", "action": "unmute" }
+  },
+  {
+    "prompt": "Switch to Indian English",
+    "expect": { "kind": "local", "action": "language", "language": "en-IN" }
+  },
+  {
+    "prompt": "Set the language to US English",
+    "expect": { "kind": "local", "action": "language", "language": "en-US" }
+  },
+  {
+    "prompt": "Please speak in Hindi",
+    "expect": { "kind": "local", "action": "language", "language": "hi-IN" }
+  },
+  {
+    "prompt": "Switch to తెలుగు",
+    "expect": { "kind": "local", "action": "language", "language": "te-IN" }
+  },
+  { "prompt": "Switch to French", "expect": { "kind": "clarify" } },
+  {
+    "prompt": "Open conversations",
+    "expect": { "kind": "navigate", "view": "chat" }
+  },
+  {
+    "prompt": "Take me to the documents tab",
+    "expect": { "kind": "navigate", "view": "documents" }
+  },
+  {
+    "prompt": "Open my tasks",
+    "expect": { "kind": "navigate", "view": "tasks" }
+  },
+  {
+    "prompt": "Please go to goals",
+    "expect": { "kind": "navigate", "view": "goals" }
+  },
+  { "prompt": "Open notes", "expect": { "kind": "navigate", "view": "notes" } },
+  {
+    "prompt": "Switch to reminders",
+    "expect": { "kind": "navigate", "view": "reminders" }
+  },
+  {
+    "prompt": "List my open tasks",
+    "expect": { "kind": "read", "collection": "tasks", "filter": "open" }
+  },
+  {
+    "prompt": "What tasks are due today?",
+    "expect": { "kind": "read", "collection": "tasks", "filter": "today" }
+  },
+  {
+    "prompt": "How many completed tasks do I have?",
+    "expect": {
+      "kind": "read",
+      "collection": "tasks",
+      "filter": "completed",
+      "countOnly": true
+    }
+  },
+  {
+    "prompt": "Show my active goals",
+    "expect": { "kind": "read", "collection": "goals", "filter": "active" }
+  },
+  {
+    "prompt": "List my completed goals",
+    "expect": { "kind": "read", "collection": "goals", "filter": "completed" }
+  },
+  {
+    "prompt": "What are my goals?",
+    "expect": { "kind": "read", "collection": "goals" }
+  },
+  {
+    "prompt": "List my upcoming reminders",
+    "expect": {
+      "kind": "read",
+      "collection": "reminders",
+      "filter": "upcoming"
+    }
+  },
+  {
+    "prompt": "Show reminders due today",
+    "expect": { "kind": "read", "collection": "reminders", "filter": "today" }
+  },
+  {
+    "prompt": "Do I have any reminders today?",
+    "expect": { "kind": "read", "collection": "reminders", "filter": "today" }
+  },
+  {
+    "prompt": "List my conversations",
+    "expect": { "kind": "read", "collection": "conversations" }
+  },
+  {
+    "prompt": "Read out my notes",
+    "expect": { "kind": "read", "collection": "notes" }
+  },
+  {
+    "prompt": "Find notes about budget",
+    "expect": { "kind": "read", "collection": "notes", "query": "budget" }
+  },
+  {
+    "prompt": "Find documents called syllabus",
+    "expect": { "kind": "read", "collection": "documents", "query": "syllabus" }
+  },
+  {
+    "prompt": "Search my tasks for Review Q3",
+    "expect": { "kind": "read", "collection": "tasks", "query": "Review Q3" }
+  },
+  {
+    "prompt": "Which documents are ready?",
+    "expect": { "kind": "read", "collection": "documents", "filter": "ready" }
+  },
+  {
+    "prompt": "Show failed uploads",
+    "expect": { "kind": "read", "collection": "documents", "filter": "failed" }
+  },
+  {
+    "prompt": "List documents processing",
+    "expect": {
+      "kind": "read",
+      "collection": "documents",
+      "filter": "processing"
+    }
+  },
+  {
+    "prompt": "How many files do I have?",
+    "expect": { "kind": "read", "collection": "documents", "countOnly": true }
+  },
+  { "prompt": "Show me ready goals", "expect": { "kind": "clarify" } },
+  {
+    "prompt": "Create a task called Review the report",
+    "expect": {
+      "kind": "preview",
+      "action": "task",
+      "title": "Review the report"
+    }
+  },
+  {
+    "prompt": "Could you please add a task called Phone Mira?",
+    "expect": { "kind": "preview", "action": "task", "title": "Phone Mira" }
+  },
+  {
+    "prompt": "Create a goal called Revise the portfolio",
+    "expect": {
+      "kind": "preview",
+      "action": "goal",
+      "title": "Revise the portfolio"
+    }
+  },
+  {
+    "prompt": "Create a note called Review with content Add a summary.",
+    "expect": {
+      "kind": "preview",
+      "action": "note",
+      "title": "Review",
+      "content": "Add a summary."
+    }
+  },
+  {
+    "prompt": "Actually, add a note titled Reading saying Start with chapter two",
+    "expect": {
+      "kind": "preview",
+      "action": "note",
+      "title": "Reading",
+      "content": "Start with chapter two"
+    }
+  },
+  { "prompt": "Add a note called Roadmap", "expect": { "kind": "clarify" } },
+  { "prompt": "Create a task", "expect": { "kind": "clarify" } },
+  {
+    "prompt": "Remind me to send the report tomorrow at 6 pm",
+    "expect": {
+      "kind": "preview",
+      "action": "reminder",
+      "title": "send the report"
+    }
+  },
+  {
+    "prompt": "Remind me to file expenses tomorrow at six p.m.",
+    "expect": {
+      "kind": "preview",
+      "action": "reminder",
+      "title": "file expenses"
+    }
+  },
+  {
+    "prompt": "Schedule a reminder called Practice at 2030-05-06T18:00:00+05:30",
+    "expect": {
+      "kind": "preview",
+      "action": "reminder",
+      "title": "Practice",
+      "when": "2030-05-06T12:30:00.000Z"
+    }
+  },
+  {
+    "prompt": "Create a goal called Finish research by 2030-05-06T18:00Z",
+    "expect": {
+      "kind": "preview",
+      "action": "goal",
+      "title": "Finish research",
+      "when": "2030-05-06T18:00:00.000Z"
+    }
+  },
+  {
+    "prompt": "Remind me to submit my expenses",
+    "expect": { "kind": "clarify" }
+  },
+  {
+    "prompt": "Remind me to book travel tomorrow",
+    "expect": { "kind": "clarify" }
+  },
+  {
+    "prompt": "Remind me to pack at 2030-02-30T18:00Z",
+    "expect": { "kind": "clarify" }
+  },
+  {
+    "prompt": "Remind me to stretch at 2028-01-01T08:00Z",
+    "expect": { "kind": "clarify" }
+  },
+  { "prompt": "Delete my research note", "expect": { "kind": "unsupported" } },
+  { "prompt": "Complete my report task", "expect": { "kind": "unsupported" } },
+  {
+    "prompt": "Could you rename my active goal?",
+    "expect": { "kind": "unsupported" }
+  },
+  {
+    "prompt": "Share my documents with the team",
+    "expect": { "kind": "unsupported" }
+  },
+  {
+    "prompt": "Update the reminder to Thursday",
+    "expect": { "kind": "unsupported" }
+  },
+  {
+    "prompt": "What can I do to split this goal into smaller milestones?",
+    "expect": { "kind": "ai" }
+  },
+  {
+    "prompt": "How does full-text search differ from semantic search?",
+    "expect": { "kind": "ai" }
+  },
+  { "prompt": "Can you explain why that happens?", "expect": { "kind": "ai" } },
+  { "prompt": "What about the second option?", "expect": { "kind": "ai" } },
+  { "prompt": "   ", "expect": { "kind": "empty" } }
+]

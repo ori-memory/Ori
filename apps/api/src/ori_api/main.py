@@ -90,6 +90,7 @@ from ori_api.services import (
 from ori_api.services.conversation import _user_for_subject
 from ori_api.services.document import purge_document, store_document_upload
 from ori_api.services.embedding import get_embedding_provider
+from ori_api.voice_routes import router as voice_router
 
 logger = logging.getLogger(__name__)
 
@@ -154,6 +155,7 @@ def create_app() -> FastAPI:
     )
     application.add_exception_handler(ApiError, api_error_handler)  # type: ignore[arg-type]
     application.add_exception_handler(RequestValidationError, validation_error_handler)  # type: ignore[arg-type]
+    application.include_router(voice_router)
 
     @application.middleware("http")
     async def add_request_id(request: Request, call_next: RequestResponseEndpoint) -> Response:

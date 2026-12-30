@@ -53,6 +53,27 @@ class User(Base):
     )
 
 
+class VoiceAction(Base):
+    __tablename__ = "voice_actions"
+    __table_args__ = (
+        UniqueConstraint("user_id", "request_id", name="uq_voice_actions_user_request"),
+        CheckConstraint(
+            "status IN ('pending','confirmed','cancelled','expired')", name="ck_voice_action_status"
+        ),
+        Index("ix_voice_actions_expiry", "expires_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"))
+    request_id: Mapped[UUID] = mapped_column(Uuid)
+    kind: Mapped[str] = mapped_column(String(12))
+    payload: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(12))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    record_id: Mapped[UUID | None] = mapped_column(Uuid)
+
+
 class Conversation(TimestampMixin, Base):
     __tablename__ = "conversations"
 

@@ -180,9 +180,7 @@ def purge_document(session: Session, document_id: UUID | None = None) -> bool:
     except ValueError:
         # Checksum is not a valid storage identifier; the file likely doesn't exist.
         # Proceed with removing the document row anyway.
-        logger.warning(
-            "Storage cleanup skipped invalid checksum document_id=%s", document.id
-        )
+        logger.warning("Storage cleanup skipped invalid checksum document_id=%s", document.id)
     except Exception as error:
         document.job_lease_until = datetime.now(UTC) + timedelta(minutes=1)
         session.commit()

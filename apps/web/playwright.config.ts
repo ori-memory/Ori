@@ -9,6 +9,16 @@ const workspaceRoot = path.resolve(
 const productionBuild = process.env.ORI_E2E_PRODUCTION_BUILD === "1";
 const oidc = process.env.ORI_E2E_OIDC === "1";
 const issuer = "http://127.0.0.1:43102";
+const browser = process.env.ORI_E2E_BROWSER ?? "chromium";
+const profiles = {
+  chromium: { ...devices["Desktop Chrome"] },
+  chrome: { ...devices["Desktop Chrome"], channel: "chrome" },
+  msedge: { ...devices["Desktop Edge"], channel: "msedge" },
+  firefox: { ...devices["Desktop Firefox"] },
+  webkit: { ...devices["Desktop Safari"] },
+};
+if (browser !== "all" && !Object.hasOwn(profiles, browser))
+  throw new Error(`Unsupported ORI_E2E_BROWSER: ${browser}`);
 
 export default defineConfig({
   testDir: "../../tests/e2e",
@@ -23,7 +33,9 @@ export default defineConfig({
     baseURL: "http://127.0.0.1:43100",
     trace: oidc ? "off" : "on-first-retry",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: Object.entries(profiles)
+    .filter(([name]) => browser === "all" || name === browser)
+    .map(([name, use]) => ({ name, use })),
   webServer: [
     {
       command: "uv run uvicorn ori_api.main:app --host 127.0.0.1 --port 43101",

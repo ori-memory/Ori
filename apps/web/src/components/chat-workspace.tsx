@@ -37,6 +37,7 @@ import { GoalsWorkspace } from "./goals-workspace";
 import { TasksWorkspace } from "./tasks-workspace";
 import { NotesWorkspace } from "./notes-workspace";
 import { RemindersWorkspace } from "./reminders-workspace";
+import { VoiceAssistant } from "./voice-assistant";
 import { Dialog } from "./ui/dialog";
 import { Icon, type IconName } from "./ui/icon";
 import styles from "./chat-workspace.module.css";
@@ -91,6 +92,8 @@ export function ChatWorkspace({
   onSignOut?: () => Promise<void>;
 }) {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("chat");
+  const previousTab = useRef<WorkspaceTab>("chat");
+  const [voiceRevision, setVoiceRevision] = useState(0);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [conversation, setConversation] = useState<ConversationView | null>(
     null,
@@ -123,7 +126,10 @@ export function ChatWorkspace({
     Array<TurnAttachmentInput & { previewUrl?: string }>
   >([]);
   const [sentAttachmentsByMessageId, setSentAttachmentsByMessageId] = useState<
-    Record<string, Array<{ filename: string; mime_type: string; previewUrl?: string }>>
+    Record<
+      string,
+      Array<{ filename: string; mime_type: string; previewUrl?: string }>
+    >
   >({});
   const conversationRef = useRef<HTMLElement>(null);
   const followMessagesRef = useRef(true);
@@ -551,6 +557,7 @@ export function ChatWorkspace({
   }, [mobileNavigationOpen]);
 
   function selectTab(tab: WorkspaceTab) {
+    if (tab !== activeTab) previousTab.current = activeTab;
     setActiveTab(tab);
     setMobileNavigationOpen(false);
   }
@@ -841,13 +848,13 @@ export function ChatWorkspace({
           data-chat={activeTab === "chat"}
         >
           {activeTab === "goals" ? (
-            <GoalsWorkspace />
+            <GoalsWorkspace key={voiceRevision} />
           ) : activeTab === "tasks" ? (
-            <TasksWorkspace />
+            <TasksWorkspace key={voiceRevision} />
           ) : activeTab === "notes" ? (
-            <NotesWorkspace />
+            <NotesWorkspace key={voiceRevision} />
           ) : activeTab === "reminders" ? (
-            <RemindersWorkspace />
+            <RemindersWorkspace key={voiceRevision} />
           ) : activeTab === "documents" ? (
             <section className={styles.library} aria-label="Document library">
               <div className={styles.libraryHeader}>
@@ -1152,11 +1159,13 @@ export function ChatWorkspace({
                             gap: "6px",
                             padding: "4px 8px",
                             borderRadius: "8px",
-                            background: "var(--surface-2, rgba(255,255,255,0.08))",
+                            background:
+                              "var(--surface-2, rgba(255,255,255,0.08))",
                             fontSize: "12px",
                           }}
                         >
-                          {att.previewUrl && att.mime_type.startsWith("image/") ? (
+                          {att.previewUrl &&
+                          att.mime_type.startsWith("image/") ? (
                             <img
                               src={att.previewUrl}
                               alt={att.filename}
@@ -1268,7 +1277,12 @@ export function ChatWorkspace({
                         onClick={() => chatAttachmentInputRef.current?.click()}
                         aria-label="Attach image or file to message"
                         title="Attach image or file to message"
-                        disabled={loading || !conversation || busy || pendingAttachments.length >= 5}
+                        disabled={
+                          loading ||
+                          !conversation ||
+                          busy ||
+                          pendingAttachments.length >= 5
+                        }
                       >
                         +
                       </button>
@@ -1349,6 +1363,14 @@ export function ChatWorkspace({
             &quot;{activeCitation.passage}&quot;
           </blockquote>
         </Dialog>
+      )}
+      {process.env.NEXT_PUBLIC_VOICE_ENABLED === "true" && (
+        <VoiceAssistant
+          navigate={(tab) =>
+            selectTab(tab === "back" ? previousTab.current : tab)
+          }
+          changed={() => setVoiceRevision((revision) => revision + 1)}
+        />
       )}
     </div>
   );

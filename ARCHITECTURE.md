@@ -426,7 +426,7 @@ An integration is complete only when it passes through the real contract. A dete
 ## 13. Future extension points
 
 - **Image understanding:** another `DocumentProcessor` implementation that returns the same chunk/source-locator contract.
-- **Voice:** another conversation transport producing the same persisted user and assistant messages.
+- **Voice:** opt-in browser speech and synthesis with local commands, existing owner-scoped REST reads, and authenticated voice endpoints for bounded optional Groq requests and confirmation of typed workspace actions. The panel keeps bounded transient history and drafts. Corrected actions cancel the old receipt before previewing a new one. Confirmed writes use existing workspace tables with a separate receipt for idempotency. Experimental local interruption requires a build flag, explicit user opt-in and a browser track with echo cancellation.
 - **Azure AI Search:** another `RetrievalPort` implementation if PostgreSQL no longer meets measured quality or scale.
 - **Connected accounts:** new source adapters feeding documents or memories only after explicit consent and deletion behavior exist.
 - **External actions:** a separate proposal/approval/execution boundary; never a direct model tool with unrestricted credentials.

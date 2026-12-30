@@ -9,7 +9,9 @@ from ori_api.schemas import TaskCreateRequest, TaskUpdateRequest
 from ori_api.services.conversation import _user_for_subject
 
 
-def create_task(session: Session, subject: str, request: TaskCreateRequest) -> Task:
+def create_task(
+    session: Session, subject: str, request: TaskCreateRequest, *, commit: bool = True
+) -> Task:
     user = _user_for_subject(session, subject)
     if request.goal_id is not None:
         goal_repo.get_goal(session=session, user_id=user.id, goal_id=request.goal_id)
@@ -21,6 +23,7 @@ def create_task(session: Session, subject: str, request: TaskCreateRequest) -> T
         priority=request.priority,
         goal_id=request.goal_id,
         due_at=request.due_at,
+        commit=commit,
     )
 
 

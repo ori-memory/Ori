@@ -37,7 +37,10 @@ async def api_error_handler(request: Request, exc: ApiError) -> JSONResponse:
             details=exc.details,
         )
     )
-    headers = {"WWW-Authenticate": "Bearer"} if exc.status_code == 401 else None
+    headers = {"WWW-Authenticate": "Bearer"} if exc.status_code == 401 else {}
+    retry_after = exc.details.get("retry_after_seconds")
+    if exc.status_code == 429 and isinstance(retry_after, int):
+        headers["Retry-After"] = str(retry_after)
     return JSONResponse(
         status_code=exc.status_code, content=envelope.model_dump(mode="json"), headers=headers
     )

@@ -8,13 +8,16 @@ from ori_api.schemas import NoteCreateRequest, NoteUpdateRequest
 from ori_api.services.conversation import _user_for_subject
 
 
-def create_note(session: Session, subject: str, request: NoteCreateRequest) -> Note:
+def create_note(
+    session: Session, subject: str, request: NoteCreateRequest, *, commit: bool = True
+) -> Note:
     user = _user_for_subject(session, subject)
     return note_repo.create_note(
         session=session,
         user_id=user.id,
         title=request.title,
         content=request.content,
+        commit=commit,
     )
 
 

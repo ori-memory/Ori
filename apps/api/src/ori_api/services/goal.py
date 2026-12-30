@@ -8,7 +8,9 @@ from ori_api.schemas import GoalCreateRequest, GoalUpdateRequest
 from ori_api.services.conversation import _user_for_subject
 
 
-def create_goal(session: Session, subject: str, request: GoalCreateRequest) -> Goal:
+def create_goal(
+    session: Session, subject: str, request: GoalCreateRequest, *, commit: bool = True
+) -> Goal:
     user = _user_for_subject(session, subject)
     return goal_repo.create_goal(
         session=session,
@@ -17,6 +19,7 @@ def create_goal(session: Session, subject: str, request: GoalCreateRequest) -> G
         description=request.description,
         priority=request.priority,
         deadline=request.deadline,
+        commit=commit,
     )
 
 

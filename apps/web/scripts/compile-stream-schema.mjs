@@ -13,10 +13,10 @@ const ajv = new Ajv({ code: { source: true, lines: true } });
 // resolve in Next.js client/browser bundles.
 ajv.addFormat(
   "date-time",
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/,
 );
 ajv.addFormat(
   "uuid",
-  /^(?:urn:uuid:)?[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
+  /^(?:urn:uuid:)?[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i,
 );
 writeFileSync(output, standalone.default(ajv, ajv.compile(schema)));

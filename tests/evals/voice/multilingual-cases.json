@@ -1,0 +1,602 @@
+[
+  {
+    "language": "en-US",
+    "prompt": "Show open tasks",
+    "expect": { "kind": "read", "collection": "tasks" }
+  },
+  {
+    "language": "en-US",
+    "prompt": "List my completed tasks",
+    "expect": { "kind": "read", "collection": "tasks" }
+  },
+  {
+    "language": "en-US",
+    "prompt": "Show my tasks due today",
+    "expect": { "kind": "read", "collection": "tasks" }
+  },
+  {
+    "language": "en-US",
+    "prompt": "Show my notes",
+    "expect": { "kind": "read", "collection": "notes" }
+  },
+  {
+    "language": "en-US",
+    "prompt": "Open dashboard",
+    "expect": { "kind": "unsupported" }
+  },
+  {
+    "language": "en-US",
+    "prompt": "Show my goals",
+    "expect": { "kind": "read", "collection": "goals" }
+  },
+  {
+    "language": "en-US",
+    "prompt": "What can Ori do?",
+    "expect": { "kind": "local", "action": "help" }
+  },
+  {
+    "language": "en-US",
+    "prompt": "Remind me to stretch tomorrow at 8 am",
+    "expect": { "kind": "preview", "action": "reminder" }
+  },
+  {
+    "language": "en-US",
+    "prompt": "Set a reminder to feed the cat Friday at 6 pm",
+    "expect": { "kind": "preview", "action": "reminder" }
+  },
+  {
+    "language": "en-US",
+    "prompt": "Save a note called Lab with content Use a clean flask.",
+    "expect": { "kind": "preview", "action": "note" }
+  },
+  {
+    "language": "en-US",
+    "prompt": "Create a goal called Submit thesis",
+    "expect": { "kind": "preview", "action": "goal" }
+  },
+  {
+    "language": "en-US",
+    "prompt": "Create a task for tomorrow",
+    "expect": { "kind": "clarify" }
+  },
+  {
+    "language": "en-US",
+    "prompt": "List my ready documents",
+    "expect": { "kind": "read", "collection": "documents" }
+  },
+  {
+    "language": "en-US",
+    "prompt": "Open conversations",
+    "expect": { "kind": "navigate", "view": "chat" }
+  },
+  {
+    "language": "en-US",
+    "prompt": "Confirm",
+    "expect": { "kind": "local", "action": "confirm" }
+  },
+  {
+    "language": "en-US",
+    "prompt": "Repeat that",
+    "expect": { "kind": "local", "action": "repeat" }
+  },
+  {
+    "language": "en-US",
+    "prompt": "Cancel this action",
+    "expect": { "kind": "local", "action": "cancel" }
+  },
+  {
+    "language": "en-US",
+    "prompt": "Show upcoming deadlines",
+    "expect": { "kind": "read", "collection": "tasks" }
+  },
+  {
+    "language": "en-US",
+    "prompt": "Delete my tasks",
+    "expect": { "kind": "unsupported" }
+  },
+  {
+    "language": "en-US",
+    "prompt": "Why is ice slippery?",
+    "expect": { "kind": "ai" }
+  },
+  {
+    "language": "en-IN",
+    "prompt": "Please show my pending tasks",
+    "expect": { "kind": "read", "collection": "tasks" }
+  },
+  {
+    "language": "en-IN",
+    "prompt": "Show me my tasks due this week",
+    "expect": { "kind": "read", "collection": "tasks" }
+  },
+  {
+    "language": "en-IN",
+    "prompt": "What tasks are due today?",
+    "expect": { "kind": "read", "collection": "tasks" }
+  },
+  {
+    "language": "en-IN",
+    "prompt": "Read out my notes",
+    "expect": { "kind": "read", "collection": "notes" }
+  },
+  {
+    "language": "en-IN",
+    "prompt": "Open the reminders",
+    "expect": { "kind": "navigate", "view": "reminders" }
+  },
+  {
+    "language": "en-IN",
+    "prompt": "Show my goals due this week",
+    "expect": { "kind": "read", "collection": "goals" }
+  },
+  {
+    "language": "en-IN",
+    "prompt": "What can I say?",
+    "expect": { "kind": "local", "action": "help" }
+  },
+  {
+    "language": "en-IN",
+    "prompt": "Remind me to call Ma tomorrow at 7 pm",
+    "expect": { "kind": "preview", "action": "reminder" }
+  },
+  {
+    "language": "en-IN",
+    "prompt": "Schedule a reminder to board the train Friday at 6 am",
+    "expect": { "kind": "preview", "action": "reminder" }
+  },
+  {
+    "language": "en-IN",
+    "prompt": "Make a note called Seminar with content Carry the printout.",
+    "expect": { "kind": "preview", "action": "note" }
+  },
+  {
+    "language": "en-IN",
+    "prompt": "Add a goal named Finish the semester",
+    "expect": { "kind": "preview", "action": "goal" }
+  },
+  {
+    "language": "en-IN",
+    "prompt": "Could you create a task?",
+    "expect": { "kind": "clarify" }
+  },
+  {
+    "language": "en-IN",
+    "prompt": "List my processing documents",
+    "expect": { "kind": "read", "collection": "documents" }
+  },
+  {
+    "language": "en-IN",
+    "prompt": "Take me to Goals",
+    "expect": { "kind": "navigate", "view": "goals" }
+  },
+  {
+    "language": "en-IN",
+    "prompt": "Yes confirm",
+    "expect": { "kind": "local", "action": "confirm" }
+  },
+  {
+    "language": "en-IN",
+    "prompt": "Say that again please",
+    "expect": { "kind": "local", "action": "repeat" }
+  },
+  {
+    "language": "en-IN",
+    "prompt": "Cancel action",
+    "expect": { "kind": "local", "action": "cancel" }
+  },
+  {
+    "language": "en-IN",
+    "prompt": "List my upcoming reminders",
+    "expect": { "kind": "read", "collection": "reminders" }
+  },
+  {
+    "language": "en-IN",
+    "prompt": "Send my assignment to the professor",
+    "expect": { "kind": "unsupported" }
+  },
+  {
+    "language": "en-IN",
+    "prompt": "How does a monsoon form?",
+    "expect": { "kind": "ai" }
+  },
+  {
+    "language": "hi-IN",
+    "prompt": "मेरे लंबित काम दिखाओ।",
+    "expect": { "kind": "read", "collection": "tasks" }
+  },
+  {
+    "language": "hi-IN",
+    "prompt": "मेरे काम दिखाओ",
+    "expect": { "kind": "read", "collection": "tasks" }
+  },
+  {
+    "language": "hi-IN",
+    "prompt": "आज के काम दिखाओ",
+    "expect": { "kind": "read", "collection": "tasks" }
+  },
+  {
+    "language": "hi-IN",
+    "prompt": "मेरे लक्ष्य दिखाओ",
+    "expect": { "kind": "read", "collection": "goals" }
+  },
+  {
+    "language": "hi-IN",
+    "prompt": "इस हफ्ते के लक्ष्य क्या हैं?",
+    "expect": { "kind": "read", "collection": "goals" }
+  },
+  {
+    "language": "hi-IN",
+    "prompt": "नोट्स दिखाओ",
+    "expect": { "kind": "read", "collection": "notes" }
+  },
+  {
+    "language": "hi-IN",
+    "prompt": "मेरे रिमाइंडर दिखाओ",
+    "expect": { "kind": "read", "collection": "reminders" }
+  },
+  {
+    "language": "hi-IN",
+    "prompt": "आज के रिमाइंडर दिखाओ",
+    "expect": { "kind": "read", "collection": "reminders" }
+  },
+  {
+    "language": "hi-IN",
+    "prompt": "नोट्स खोलो",
+    "expect": { "kind": "navigate", "view": "notes" }
+  },
+  {
+    "language": "hi-IN",
+    "prompt": "लक्ष्य खोलो",
+    "expect": { "kind": "navigate", "view": "goals" }
+  },
+  {
+    "language": "hi-IN",
+    "prompt": "फिर से बोलो।",
+    "expect": { "kind": "local", "action": "repeat" }
+  },
+  {
+    "language": "hi-IN",
+    "prompt": "रद्द करो",
+    "expect": { "kind": "local", "action": "cancel" }
+  },
+  {
+    "language": "hi-IN",
+    "prompt": "कार्रवाई की पुष्टि करो",
+    "expect": { "kind": "local", "action": "confirm" }
+  },
+  {
+    "language": "hi-IN",
+    "prompt": "बोलना बंद करो",
+    "expect": { "kind": "local", "action": "stopSpeaking" }
+  },
+  {
+    "language": "hi-IN",
+    "prompt": "नया काम बनाओ",
+    "expect": { "kind": "clarify" }
+  },
+  {
+    "language": "hi-IN",
+    "prompt": "कल सुबह ९ बजे बैठक का रिमाइंडर लगाओ।",
+    "expect": { "kind": "preview", "action": "reminder" }
+  },
+  {
+    "language": "hi-IN",
+    "prompt": "आज शाम ७ बजे दवाई का रिमाइंडर लगाओ",
+    "expect": { "kind": "preview", "action": "reminder" }
+  },
+  {
+    "language": "hi-IN",
+    "prompt": "रसायन पढ़ने का काम बनाओ",
+    "expect": { "kind": "preview", "action": "task" }
+  },
+  {
+    "language": "hi-IN",
+    "prompt": "कल शाम ६ बजे रिपोर्ट का रिमाइंडर लगाओ",
+    "expect": { "kind": "preview", "action": "reminder" }
+  },
+  {
+    "language": "hi-IN",
+    "prompt": "बारिश कैसे होती है?",
+    "expect": { "kind": "ai" }
+  },
+  {
+    "language": "hi-Latn",
+    "prompt": "Mere pending tasks dikhao",
+    "expect": { "kind": "read", "collection": "tasks" }
+  },
+  {
+    "language": "hi-Latn",
+    "prompt": "Mere tasks dikhao!",
+    "expect": { "kind": "read", "collection": "tasks" }
+  },
+  {
+    "language": "hi-Latn",
+    "prompt": "Aaj ke tasks dikhao",
+    "expect": { "kind": "read", "collection": "tasks" }
+  },
+  {
+    "language": "hi-Latn",
+    "prompt": "Mere goals dikhao",
+    "expect": { "kind": "read", "collection": "goals" }
+  },
+  {
+    "language": "hi-Latn",
+    "prompt": "Is hafte ke goals kya hain?",
+    "expect": { "kind": "read", "collection": "goals" }
+  },
+  {
+    "language": "hi-Latn",
+    "prompt": "Notes dikhao",
+    "expect": { "kind": "read", "collection": "notes" }
+  },
+  {
+    "language": "hi-Latn",
+    "prompt": "Mere reminders dikhao",
+    "expect": { "kind": "read", "collection": "reminders" }
+  },
+  {
+    "language": "hi-Latn",
+    "prompt": "Aaj ke reminders dikhao",
+    "expect": { "kind": "read", "collection": "reminders" }
+  },
+  {
+    "language": "hi-Latn",
+    "prompt": "Notes kholo",
+    "expect": { "kind": "navigate", "view": "notes" }
+  },
+  {
+    "language": "hi-Latn",
+    "prompt": "Goals kholo",
+    "expect": { "kind": "navigate", "view": "goals" }
+  },
+  {
+    "language": "hi-Latn",
+    "prompt": "Phir se bolo",
+    "expect": { "kind": "local", "action": "repeat" }
+  },
+  {
+    "language": "hi-Latn",
+    "prompt": "Cancel karo",
+    "expect": { "kind": "local", "action": "cancel" }
+  },
+  {
+    "language": "hi-Latn",
+    "prompt": "Action confirm karo",
+    "expect": { "kind": "local", "action": "confirm" }
+  },
+  {
+    "language": "hi-Latn",
+    "prompt": "Bolna band karo",
+    "expect": { "kind": "local", "action": "stopSpeaking" }
+  },
+  {
+    "language": "hi-Latn",
+    "prompt": "Ek task banao",
+    "expect": { "kind": "clarify" }
+  },
+  {
+    "language": "hi-Latn",
+    "prompt": "Kal subah 9 baje meeting ka reminder lagao",
+    "expect": { "kind": "preview", "action": "reminder" }
+  },
+  {
+    "language": "hi-Latn",
+    "prompt": "Aaj shaam 7 baje yoga ka reminder lagao",
+    "expect": { "kind": "preview", "action": "reminder" }
+  },
+  {
+    "language": "hi-Latn",
+    "prompt": "Economics revision ka task banao",
+    "expect": { "kind": "preview", "action": "task" }
+  },
+  {
+    "language": "hi-Latn",
+    "prompt": "Kal shaam 8 baje revision ka reminder lagao",
+    "expect": { "kind": "preview", "action": "reminder" }
+  },
+  {
+    "language": "hi-Latn",
+    "prompt": "Asmaan neela kyun hai?",
+    "expect": { "kind": "ai" }
+  },
+  {
+    "language": "te-IN",
+    "prompt": "నా పెండింగ్ పనులు చూపించు",
+    "expect": { "kind": "read", "collection": "tasks" }
+  },
+  {
+    "language": "te-IN",
+    "prompt": "నా పనులు చూపించు",
+    "expect": { "kind": "read", "collection": "tasks" }
+  },
+  {
+    "language": "te-IN",
+    "prompt": "ఈరోజు పనులు చూపించు",
+    "expect": { "kind": "read", "collection": "tasks" }
+  },
+  {
+    "language": "te-IN",
+    "prompt": "నా లక్ష్యాలు చూపించు",
+    "expect": { "kind": "read", "collection": "goals" }
+  },
+  {
+    "language": "te-IN",
+    "prompt": "ఈ వారం లక్ష్యాలు ఏంటి?",
+    "expect": { "kind": "read", "collection": "goals" }
+  },
+  {
+    "language": "te-IN",
+    "prompt": "నా నోట్స్ చూపించు",
+    "expect": { "kind": "read", "collection": "notes" }
+  },
+  {
+    "language": "te-IN",
+    "prompt": "నా రిమైండర్లు చూపించు",
+    "expect": { "kind": "read", "collection": "reminders" }
+  },
+  {
+    "language": "te-IN",
+    "prompt": "ఈరోజు రిమైండర్లు చూపించు",
+    "expect": { "kind": "read", "collection": "reminders" }
+  },
+  {
+    "language": "te-IN",
+    "prompt": "నోట్స్ తెరువు",
+    "expect": { "kind": "navigate", "view": "notes" }
+  },
+  {
+    "language": "te-IN",
+    "prompt": "లక్ష్యాలు తెరువు",
+    "expect": { "kind": "navigate", "view": "goals" }
+  },
+  {
+    "language": "te-IN",
+    "prompt": "మళ్లీ చెప్పు",
+    "expect": { "kind": "local", "action": "repeat" }
+  },
+  {
+    "language": "te-IN",
+    "prompt": "రద్దు చేయి",
+    "expect": { "kind": "local", "action": "cancel" }
+  },
+  {
+    "language": "te-IN",
+    "prompt": "చర్యను నిర్ధారించు",
+    "expect": { "kind": "local", "action": "confirm" }
+  },
+  {
+    "language": "te-IN",
+    "prompt": "మాట్లాడటం ఆపు",
+    "expect": { "kind": "local", "action": "stopSpeaking" }
+  },
+  {
+    "language": "te-IN",
+    "prompt": "కొత్త పని సృష్టించు",
+    "expect": { "kind": "clarify" }
+  },
+  {
+    "language": "te-IN",
+    "prompt": "రేపు ఉదయం ౯ కి సమావేశం రిమైండర్ పెట్టు",
+    "expect": { "kind": "preview", "action": "reminder" }
+  },
+  {
+    "language": "te-IN",
+    "prompt": "ఈరోజు సాయంత్రం ౭ కి మందు రిమైండర్ పెట్టు",
+    "expect": { "kind": "preview", "action": "reminder" }
+  },
+  {
+    "language": "te-IN",
+    "prompt": "పుస్తకం చదవడం పని సృష్టించు",
+    "expect": { "kind": "preview", "action": "task" }
+  },
+  {
+    "language": "te-IN",
+    "prompt": "రేపు సాయంత్రం ౬ కి పరీక్ష రిమైండర్ పెట్టు",
+    "expect": { "kind": "preview", "action": "reminder" }
+  },
+  {
+    "language": "te-IN",
+    "prompt": "వర్షం ఎలా పడుతుంది?",
+    "expect": { "kind": "ai" }
+  },
+  {
+    "language": "te-Latn",
+    "prompt": "Na pending tasks chupinchu",
+    "expect": { "kind": "read", "collection": "tasks" }
+  },
+  {
+    "language": "te-Latn",
+    "prompt": "Na tasks chupinchu",
+    "expect": { "kind": "read", "collection": "tasks" }
+  },
+  {
+    "language": "te-Latn",
+    "prompt": "Ivala tasks chupinchu",
+    "expect": { "kind": "read", "collection": "tasks" }
+  },
+  {
+    "language": "te-Latn",
+    "prompt": "Na goals chupinchu",
+    "expect": { "kind": "read", "collection": "goals" }
+  },
+  {
+    "language": "te-Latn",
+    "prompt": "Ee week goals enti?",
+    "expect": { "kind": "read", "collection": "goals" }
+  },
+  {
+    "language": "te-Latn",
+    "prompt": "Na notes chupinchu",
+    "expect": { "kind": "read", "collection": "notes" }
+  },
+  {
+    "language": "te-Latn",
+    "prompt": "Na reminders chupinchu",
+    "expect": { "kind": "read", "collection": "reminders" }
+  },
+  {
+    "language": "te-Latn",
+    "prompt": "Ivala reminders chupinchu",
+    "expect": { "kind": "read", "collection": "reminders" }
+  },
+  {
+    "language": "te-Latn",
+    "prompt": "Notes teruvu",
+    "expect": { "kind": "navigate", "view": "notes" }
+  },
+  {
+    "language": "te-Latn",
+    "prompt": "Goals teruvu",
+    "expect": { "kind": "navigate", "view": "goals" }
+  },
+  {
+    "language": "te-Latn",
+    "prompt": "Malli cheppu",
+    "expect": { "kind": "local", "action": "repeat" }
+  },
+  {
+    "language": "te-Latn",
+    "prompt": "Cancel cheyyi",
+    "expect": { "kind": "local", "action": "cancel" }
+  },
+  {
+    "language": "te-Latn",
+    "prompt": "Action confirm cheyyi",
+    "expect": { "kind": "local", "action": "confirm" }
+  },
+  {
+    "language": "te-Latn",
+    "prompt": "Matladatam aapu",
+    "expect": { "kind": "local", "action": "stopSpeaking" }
+  },
+  {
+    "language": "te-Latn",
+    "prompt": "Oka task create cheyyi",
+    "expect": { "kind": "clarify" }
+  },
+  {
+    "language": "te-Latn",
+    "prompt": "Repu morning 9 ki meeting reminder pettu",
+    "expect": { "kind": "preview", "action": "reminder" }
+  },
+  {
+    "language": "te-Latn",
+    "prompt": "Ivala evening 7 ki call reminder pettu",
+    "expect": { "kind": "preview", "action": "reminder" }
+  },
+  {
+    "language": "te-Latn",
+    "prompt": "Assignment review task create cheyyi",
+    "expect": { "kind": "preview", "action": "task" }
+  },
+  {
+    "language": "te-Latn",
+    "prompt": "Repu evening 8 ki quiz reminder pettu",
+    "expect": { "kind": "preview", "action": "reminder" }
+  },
+  {
+    "language": "te-Latn",
+    "prompt": "Varsham ela padutundi?",
+    "expect": { "kind": "ai" }
+  }
+]

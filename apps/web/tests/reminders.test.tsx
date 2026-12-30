@@ -122,6 +122,8 @@ describe("RemindersWorkspace", () => {
         return jsonResponse(mockReminders[1], 201);
       }
       if (url.includes("/v1/reminders")) return jsonResponse([]);
+      if (url.includes("/v1/goals") || url.includes("/v1/tasks"))
+        return jsonResponse([]);
       return jsonResponse({});
     });
 
@@ -136,8 +138,14 @@ describe("RemindersWorkspace", () => {
     fireEvent.change(screen.getByTestId("create-reminder-title-input"), {
       target: { value: "Review semester grades" },
     });
+    const future = new Date(Date.now() + 86_400_000);
+    const local = new Date(
+      future.getTime() - future.getTimezoneOffset() * 60_000,
+    )
+      .toISOString()
+      .slice(0, 16);
     fireEvent.change(screen.getByTestId("create-reminder-time-input"), {
-      target: { value: "2026-11-20T14:00" },
+      target: { value: local },
     });
     fireEvent.change(screen.getByTestId("create-reminder-desc-input"), {
       target: { value: "Check portal" },
@@ -149,7 +157,9 @@ describe("RemindersWorkspace", () => {
       expect(postCalledWith).toEqual({
         title: "Review semester grades",
         description: "Check portal",
-        remind_at: new Date("2026-11-20T14:00").toISOString(),
+        remind_at: new Date(local).toISOString(),
+        goal_id: null,
+        task_id: null,
       });
     });
   });
