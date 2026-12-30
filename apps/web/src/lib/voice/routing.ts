@@ -205,7 +205,7 @@ function controlText(value: string) {
     .toLowerCase()
     .replace(/[“”]/gu, '"')
     .replace(/[’]/gu, "'")
-    .replace(/^(?:hey[, ]+)?ori[, ]+/u, "")
+    .replace(/^(?:(?:hey|hi|hello)[, ]+)?ori[, ]+/u, "")
     .replace(/^(?:please|pls|kindly)[, ]+/u, "")
     .replace(/[.!?।]+$/u, "")
     .replace(/,?\s+please$/u, "")
@@ -223,7 +223,7 @@ function controlText(value: string) {
 
 function contentText(value: string) {
   return value
-    .replace(/^(?:hey[, ]+)?ori[, ]+/iu, "")
+    .replace(/^(?:(?:hey|hi|hello)[, ]+)?ori[, ]+/iu, "")
     .replace(/^(?:please|pls|kindly)[, ]+/iu, "")
     .trim();
 }
@@ -271,7 +271,7 @@ function parsePreview(value: string, now: Date): VoiceRoute | undefined {
     .replace(/^remid (?=me to )/iu, "remind ")
     .replace(/^((?:add|create|make) (?:a )?)taks\b/iu, "$1task");
   const reminder =
-    /^(?:remind me to |(?:set|schedule|add|create|put) (?:a )?reminder(?: called| named| to)?(?:\s+|$))(.*)$/iu.exec(
+    /^(?:remind me to |(?:set|schedule|add|create|put) (?:a )?reminder(?: called| named| to| for)?(?:\s+|$))(.*)$/iu.exec(
       value,
     );
   const create =
@@ -348,7 +348,9 @@ function parsePreview(value: string, now: Date): VoiceRoute | undefined {
     dateSuffix ? body.slice(0, dateSuffix.index) : body
   ).replace(/\.$/u, "");
   const title = unquote(
-    action === "goal" ? rawTitle.replace(/^to\s+/iu, "") : rawTitle,
+    action === "task" || action === "goal"
+      ? rawTitle.replace(/^to\s+/iu, "")
+      : rawTitle,
   );
   if (!title || title.length > 200)
     return {
@@ -370,6 +372,12 @@ function parsePreview(value: string, now: Date): VoiceRoute | undefined {
     return {
       kind: "clarify",
       message: dateHelp,
+      draft: { action, need: "when", title },
+    };
+  if (action === "task" && !when && /^to\s+/iu.test(rawTitle))
+    return {
+      kind: "clarify",
+      message: "When is it due? Give a date and time, or say no deadline.",
       draft: { action, need: "when", title },
     };
   if (action === "reminder" && when)
@@ -403,6 +411,8 @@ export function routeVoiceTranscript(
     };
   if (/^which reminders will fire today$/u.test(control))
     return { kind: "read", collection: "reminders", filter: "today" };
+  if (/^what (?:tasks|to dos|todos) do i have (?:pending|open)$/u.test(control))
+    return { kind: "read", collection: "tasks", filter: "open" };
   if (/^(?:today|tomorrow)(?: only)?,\s+remind me to\b/u.test(control)) {
     const prefix = /^(today|tomorrow)(?: only)?,\s+(.+)$/iu.exec(
       contentText(original),

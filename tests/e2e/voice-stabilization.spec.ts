@@ -8,6 +8,15 @@ test.beforeEach(() =>
   test.skip(!enabled, "This journey requires the enabled voice panel"),
 );
 
+type StreamFixture = {
+  finish: () => void;
+  requests: number;
+  cancelled: number;
+  active: number;
+  peakActive: number;
+  spoken: string[];
+};
+
 async function openVoice(page: Page, configure?: () => Promise<void>) {
   const headers = { "x-dev-user": `voice-stabilization-${randomUUID()}` };
   await page.route(`${api}/v1/**`, async (route) => {
@@ -54,6 +63,189 @@ async function openVoice(page: Page, configure?: () => Promise<void>) {
     },
   };
 }
+
+test("handles the interview task, direct capabilities, reminder cancellation and single-turn note", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const voice = await openVoice(page);
+  let providerRequests = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/v1/voice/reply")) providerRequests++;
+  });
+  await voice.send("Hi Ori, what can you do?");
+  await expect(voice.log).toContainText("I can show open tasks");
+  await voice.send("Create a task to prepare for my Zeta SRE interview.");
+  await expect(voice.log).toContainText("When is it due?");
+  const initial = await voice.receipt("Tomorrow at 6 PM.");
+  const corrected = await voice.receipt("Actually make it 8 PM.");
+  expect(corrected.id).not.toBe(initial.id);
+  await voice.send("Confirm.");
+  await expect(voice.log).toContainText(
+    "Created task: prepare for my Zeta SRE interview.",
+  );
+  const dueTime = await page.evaluate(() => {
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    tomorrow.setHours(20, 0, 0, 0);
+    return tomorrow.toISOString();
+  });
+  const tasks = await voice.records("tasks");
+  expect(tasks).toHaveLength(1);
+  expect(new Date(String(tasks[0].due_at)).toISOString()).toBe(dueTime);
+  await voice.send("What tasks do I have pending?");
+  await expect(voice.log).toContainText("1. prepare for my Zeta SRE interview");
+
+  await voice.receipt(
+    "Create a reminder for my project demonstration tomorrow at 10 AM.",
+  );
+  await voice.send("Cancel it.");
+  await expect(voice.log).toContainText("Action cancelled.");
+  expect(await voice.records("reminders")).toEqual([]);
+  const note =
+    "today I completed the Groq integration and tested my voice assistant.";
+  await voice.receipt(`Create a note saying ${note}`);
+  await voice.send("Confirm.");
+  await expect(voice.log).toContainText("Created note:");
+  expect(await voice.records("notes")).toMatchObject([{ content: note }]);
+  expect(providerRequests).toBe(0);
+});
+
+test("speaks coaching before a synthetic stream completes and interrupts without stale playback", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const fixture: StreamFixture = {
+      finish() {},
+      requests: 0,
+      cancelled: 0,
+      active: 0,
+      peakActive: 0,
+      spoken: [],
+    };
+    Object.assign(window, { oriAdviceFixture: fixture });
+    const originalFetch = window.fetch.bind(window);
+    const encoder = new TextEncoder();
+    window.fetch = (request, init) => {
+      if (!String(request).endsWith("/v1/voice/reply"))
+        return originalFetch(request, init);
+      fixture.requests++;
+      const prefix = "Start by researching the interview role. Practice";
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          let settled = false;
+          controller.enqueue(
+            encoder.encode(`event: delta\ndata: ${JSON.stringify(prefix)}\n\n`),
+          );
+          fixture.finish = () => {
+            if (settled) return;
+            settled = true;
+            controller.enqueue(
+              encoder.encode(
+                'event: delta\ndata: " a short example."\n\nevent: completed\ndata: null\n\n',
+              ),
+            );
+            controller.close();
+          };
+          init?.signal?.addEventListener(
+            "abort",
+            () => {
+              if (settled) return;
+              settled = true;
+              fixture.cancelled++;
+              controller.error(
+                new DOMException("Synthetic abort", "AbortError"),
+              );
+            },
+            { once: true },
+          );
+        },
+      });
+      return Promise.resolve(
+        new Response(body, {
+          headers: { "Content-Type": "text/event-stream" },
+        }),
+      );
+    };
+    let timer: ReturnType<typeof setTimeout>;
+    Object.defineProperty(window, "speechSynthesis", {
+      configurable: true,
+      value: Object.assign(new EventTarget(), {
+        getVoices: () => [],
+        speak(utterance: SpeechSynthesisUtterance) {
+          fixture.spoken.push(utterance.text);
+          fixture.active++;
+          fixture.peakActive = Math.max(fixture.peakActive, fixture.active);
+          utterance.onstart?.(new Event("start") as SpeechSynthesisEvent);
+          timer = setTimeout(() => {
+            fixture.active--;
+            utterance.onend?.(new Event("end") as SpeechSynthesisEvent);
+          }, 65);
+        },
+        cancel() {
+          clearTimeout(timer);
+          fixture.active = 0;
+        },
+      }),
+    });
+    Object.defineProperty(window, "SpeechSynthesisUtterance", {
+      configurable: true,
+      value: class {
+        constructor(public text: string) {}
+      },
+    });
+  });
+  const voice = await openVoice(page, async () => {
+    await page.route(`${api}/v1/voice/config`, async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        json: { ...(await response.json()), reply_available: true },
+      });
+    });
+  });
+  await voice.settings.click();
+  await page.getByLabel("Speak responses").check();
+  await voice.settings.click();
+  const snapshot = () =>
+    page.evaluate(() => {
+      const { spoken, peakActive, requests, cancelled } = (
+        window as unknown as { oriAdviceFixture: StreamFixture }
+      ).oriAdviceFixture;
+      return { spoken, peakActive, requests, cancelled };
+    });
+  await voice.send(
+    "I have an interview tomorrow. Can you help me organize my preparation?",
+  );
+  await expect
+    .poll(async () => (await snapshot()).spoken)
+    .toEqual(["Start by researching the interview role."]);
+  await expect(voice.log.locator('[data-role="assistant"]')).toHaveCount(0);
+  await page.evaluate(() =>
+    (
+      window as unknown as { oriAdviceFixture: StreamFixture }
+    ).oriAdviceFixture.finish(),
+  );
+  await expect
+    .poll(async () => (await snapshot()).spoken)
+    .toEqual([
+      "Start by researching the interview role.",
+      "Practice a short example.",
+    ]);
+  await expect(voice.log.locator('[data-role="assistant"]')).toHaveCount(1);
+  await expect(page.locator("#ori-voice-panel").getByRole("status")).toHaveText(
+    "Ready",
+  );
+
+  await voice.send("What should I practice next?");
+  await expect.poll(async () => (await snapshot()).spoken.length).toBe(3);
+  await page.getByRole("button", { name: "Interrupt", exact: true }).click();
+  await expect.poll(async () => (await snapshot()).cancelled).toBe(1);
+  await expect(voice.log.locator('[data-role="assistant"]')).toHaveCount(1);
+  const result = await snapshot();
+  expect(result.requests).toBe(2);
+  expect(result.peakActive).toBe(1);
+});
 
 test("corrects task and reminder times on the same local date and invalidates old receipts", async ({
   page,

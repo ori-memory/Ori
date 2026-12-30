@@ -65,6 +65,47 @@ export function spokenSentences(input: string, language: string): string[] {
   return result.length ? result : clean ? [clean.slice(0, 200)] : [];
 }
 
+// Provider prose does not carry a confirmation receipt. Suppress common
+// confirmation wording and keep real action acknowledgements on the API path.
+const actionAcknowledgement =
+  /\b(?:(?:i|we)(?:['’]ve| have)? (?:successfully )?(?:created|scheduled|saved|updated|cancelled|canceled|deleted|sent|set|added|completed)|(?:task|goal|note|reminder) (?:is |was |has been )?(?:created|scheduled|saved|updated|cancelled|canceled|deleted|set|added|completed))\b|(?:मैंने|कर दिया|बना दिया|जोड़ दिया|सेट कर दिया)|(?:సృష్టించాను|పెట్టాను|చేశాను|సేవ్ చేశాను)/iu;
+
+export function spokenAdvice(input: string, language: string): string[] {
+  return spokenSentences(input, language).filter(
+    (sentence) =>
+      !actionAcknowledgement.test(sentence) &&
+      !/^(?:done|all set|handled)[.!]*$/iu.test(sentence),
+  );
+}
+
+/** Read at most one early coaching sentence once more prose establishes its boundary. */
+export function earlyAdviceSentence(
+  input: string,
+  language: string,
+): string | undefined {
+  if (!language.startsWith("en") || !input || /[`#\[\]]/u.test(input)) return;
+  const first = spokenSentences(input, language)[0];
+  if (
+    !first ||
+    first.length < 12 ||
+    first.length > 180 ||
+    !/[.!?]$/u.test(first)
+  )
+    return;
+  // Wait for subsequent text so that a punctuation mark in a partial word or
+  // abbreviation cannot by itself move a sentence into the synthesis queue.
+  const text = input.trimStart();
+  if (!text.startsWith(first) || !/^\s+\S/u.test(text.slice(first.length)))
+    return;
+  if (actionAcknowledgement.test(first)) return;
+  if (
+    /^(?:start by|begin by|try|review|practi[cs]e|prepare|focus on|consider|set aside|take|write|break)\s/iu.test(
+      first,
+    )
+  )
+    return first;
+}
+
 export function chooseVoice(
   voices: SpeechSynthesisVoice[],
   language: string,

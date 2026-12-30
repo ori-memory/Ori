@@ -16,9 +16,9 @@ import {
   type VoiceRead,
 } from "./routing";
 import { continueVoiceTurn } from "./dialogue";
-import { translateCommand, workspaceCount } from "./locale";
+import { inferAdviceLocale, translateCommand, workspaceCount } from "./locale";
 import { VoiceSpeech, VoiceSpeechError } from "./speech";
-import { spokenDate } from "./playback";
+import { earlyAdviceSentence, spokenAdvice, spokenDate } from "./playback";
 import {
   diagnosticsAvailable,
   timeVoiceRequest,
@@ -48,7 +48,7 @@ type Line = { id: number; role: "user" | "assistant"; text: string };
 type History = NonNullable<VoiceReply["history"]>;
 
 const help =
-  "Try ‘show open tasks’, ‘open notes’, ‘count my goals’, ‘create task Print slides’, or ‘repeat that’. Confirm previews with ‘confirm action’ or the Confirm button.";
+  "I can show open tasks, find notes, and list goals or reminders. I can draft a new task, goal, note, or reminder for you to confirm. Try ‘show open tasks’ or ‘create task Print slides’.";
 
 const speechMessages: Record<VoiceSpeechError["code"], string> = {
   unsupported:
@@ -81,7 +81,11 @@ export function useVoiceSession(
   const lastRead = useRef<VoiceRead | null>(null);
   const lastTaskIds = useRef<string[]>([]);
   const aiHistory = useRef<History>([]);
-  const lastReply = useRef("");
+  const lastReply = useRef<{
+    text: string;
+    spoken?: string;
+    locale: VoiceConfig["default_language"];
+  } | null>(null);
   const serial = useRef(0);
   const continuation = useRef(0);
   const continuationTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -174,7 +178,7 @@ export function useVoiceSession(
     measured?: VoiceTrace,
     onSpeechStart?: () => void,
   ) {
-    if (!enabled || signal.aborted) return;
+    if (!text.trim() || !enabled || signal.aborted) return;
     setPhase("speaking");
     try {
       const start = performance.now();
@@ -184,7 +188,7 @@ export function useVoiceSession(
         voiceURI,
         pitch,
         onStart: () => {
-          if (measured) {
+          if (measured && measured.playbackStarted === undefined) {
             measured.playbackStarted = performance.now();
             measured.ttsStartMs = measured.playbackStarted - start;
           }
@@ -251,10 +255,11 @@ export function useVoiceSession(
     const now = new Date();
     const saved = actionDraft.current;
     const draft = saved && saved.expires > +now ? saved.value : null;
-    const locale = translateCommand(text)?.language ?? language;
+    const translation = translateCommand(text);
+    let locale = translation?.language ?? inferAdviceLocale(text) ?? language;
     const turn = continueVoiceTurn(
       text,
-      routeVoiceTranscript(text, now),
+      routeVoiceTranscript(translation?.text ?? text, now),
       draft,
       receipt.current,
       lastRead.current,
@@ -280,6 +285,7 @@ export function useVoiceSession(
     let counter: "local" | "direct" | "ai" = "local";
     let answer = "";
     let spoken: string | undefined;
+    const audio: { early?: { text: string; playback: Promise<void> } } = {};
     let follow = true;
     let routedMs: number | null = null;
     if (routed.kind === "empty") {
@@ -324,7 +330,9 @@ export function useVoiceSession(
               follow = false;
               break;
             case "repeat":
-              answer = lastReply.current || "Nothing to replay yet.";
+              answer = lastReply.current?.text ?? "Nothing to replay yet.";
+              spoken = lastReply.current?.spoken;
+              locale = lastReply.current?.locale ?? locale;
               break;
             case "back":
               navigate("back");
@@ -339,7 +347,7 @@ export function useVoiceSession(
               aiHistory.current = [];
               lastRead.current = null;
               lastTaskIds.current = [];
-              lastReply.current = "";
+              lastReply.current = null;
               setLines([]);
               follow = false;
               break;
@@ -365,10 +373,14 @@ export function useVoiceSession(
                   : await decide(routed.action === "confirm", signal, measured);
               if (
                 routed.action === "confirm" &&
-                pendingAction?.kind === "reminder" &&
-                pendingAction.when
+                pendingAction?.when &&
+                locale.startsWith("en")
               ) {
-                spoken = `Your reminder is set for ${spokenDate(new Date(pendingAction.when), locale)}.`;
+                const date = spokenDate(new Date(pendingAction.when), locale);
+                if (pendingAction.kind === "reminder")
+                  spoken = `Your reminder is set for ${date}.`;
+                if (pendingAction.kind === "task")
+                  spoken = `Done. Your task is due ${date}.`;
               }
               break;
             }
@@ -496,11 +508,25 @@ export function useVoiceSession(
                 if (measured && partial.trim())
                   measured.firstAiDeltaMs ??= performance.now() - aiStart;
                 setReplyDraft(partial);
+                if (
+                  !audio.early &&
+                  speakAnswers &&
+                  !receipt.current &&
+                  !signal.aborted
+                ) {
+                  const sentence = earlyAdviceSentence(partial, locale);
+                  if (sentence)
+                    audio.early = {
+                      text: sentence,
+                      playback: play(sentence, signal, true, locale, measured),
+                    };
+                }
               },
             ),
           );
           if (signal.aborted) return false;
           answer = result.text;
+          spoken = spokenAdvice(answer, locale).join(" ");
           aiHistory.current = [
             ...aiHistory.current.slice(-4),
             { role: "user", content: routed.text.slice(0, 500) },
@@ -513,7 +539,7 @@ export function useVoiceSession(
       routedMs = performance.now() - startTime;
       if (answer) {
         setReplyDraft("");
-        lastReply.current = answer;
+        lastReply.current = { text: answer, spoken, locale };
         append("assistant", answer);
         const monitor =
           bargeInAvailable && bargeIn && !muted && !receipt.current
@@ -528,8 +554,14 @@ export function useVoiceSession(
                 )
             : undefined;
         try {
+          let remaining = spoken ?? answer;
+          if (audio.early) {
+            await audio.early.playback;
+            if (remaining.startsWith(audio.early.text))
+              remaining = remaining.slice(audio.early.text.length).trimStart();
+          }
           await play(
-            spoken ?? answer,
+            remaining,
             signal,
             speakAnswers,
             locale,
@@ -544,6 +576,7 @@ export function useVoiceSession(
       if (!signal.aborted) setPhase(receipt.current ? "confirmation" : "idle");
       return follow;
     } catch (error) {
+      if (audio.early && !signal.aborted) speech.stopSpeaking();
       report(error, signal);
       if (measured)
         measured.error =

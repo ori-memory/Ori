@@ -3,12 +3,63 @@ import fixture from "../../../tests/evals/voice/multilingual-cases.json";
 import { VoiceActivityGate } from "@/lib/voice/activity";
 import type { VoicePreview } from "@/lib/voice/api";
 import { continueVoiceTurn } from "@/lib/voice/dialogue";
-import { chooseVoice, spokenSentences } from "@/lib/voice/playback";
+import { inferAdviceLocale } from "@/lib/voice/locale";
+import {
+  chooseVoice,
+  earlyAdviceSentence,
+  spokenAdvice,
+  spokenSentences,
+} from "@/lib/voice/playback";
 import { routeVoiceTranscript, type ActionDraft } from "@/lib/voice/routing";
 import { parseVoiceWhen } from "@/lib/voice/schedule";
 
 const now = new Date(2029, 4, 5, 13);
 const tomorrow = new Date(2029, 4, 6, 18).toISOString();
+
+it("selects the requested conversational path and collects the task deadline", () => {
+  expect(routeVoiceTranscript("Hi Ori, what can you do?", now)).toMatchObject({
+    kind: "local",
+    action: "help",
+  });
+  expect(
+    routeVoiceTranscript("What tasks do I have pending?", now),
+  ).toMatchObject({ kind: "read", collection: "tasks", filter: "open" });
+  expect(
+    routeVoiceTranscript(
+      "Create a task to prepare for my Zeta SRE interview.",
+      now,
+    ),
+  ).toMatchObject({
+    kind: "clarify",
+    draft: { need: "when", title: "prepare for my Zeta SRE interview" },
+  });
+  expect(
+    inferAdviceLocale("Mujhe kal interview ki preparation karni hai."),
+  ).toBe("hi-IN");
+  expect(
+    inferAdviceLocale(
+      "Naku tomorrow interview undi, preparation ki help cheyyi.",
+    ),
+  ).toBe("te-IN");
+});
+
+it("starts only stable early coaching and suppresses unverified action acknowledgements", () => {
+  expect(
+    earlyAdviceSentence("Start by reviewing the role.", "en-IN"),
+  ).toBeUndefined();
+  expect(
+    earlyAdviceSentence("Start by reviewing the role. Then rehearse.", "en-IN"),
+  ).toBe("Start by reviewing the role.");
+  expect(
+    earlyAdviceSentence("I've created your task. Check the schedule.", "en-IN"),
+  ).toBeUndefined();
+  expect(
+    spokenAdvice(
+      "Done. I have scheduled your task. Practice one concise answer.",
+      "en-IN",
+    ),
+  ).toEqual(["Practice one concise answer."]);
+});
 const task = {
   id: "fixture-preview",
   kind: "task",

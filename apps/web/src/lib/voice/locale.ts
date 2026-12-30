@@ -141,3 +141,17 @@ export function workspaceCount(
   if (language === "hi-IN") return `${total} रिकॉर्ड मिले।`;
   if (language === "te-IN") return `${total} రికార్డులు దొరికాయి.`;
 }
+
+/** Select a reply locale for script and common mixed-language conversational cues. */
+export function inferAdviceLocale(input: string): Locale | undefined {
+  if (
+    /\p{Script=Telugu}/u.test(input) ||
+    /\b(?:naaku|naku)\b.*\b(?:undi|cheyyi|cheppu)\b/iu.test(input)
+  )
+    return "te-IN";
+  if (
+    /\p{Script=Devanagari}/u.test(input) ||
+    /\b(?:mujhe|mujhko)\b.*\b(?:karni|karna|chahiye|hai)\b/iu.test(input)
+  )
+    return "hi-IN";
+}
