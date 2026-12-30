@@ -321,3 +321,46 @@ async def test_provider_invalid_payload_uses_safe_failure_then_accepts_retry(
     assert await voice_provider.call_groq(settings, "synthetic", "chat", "chat/completions") == {
         "ok": True
     }
+
+
+@pytest.mark.asyncio
+async def test_provider_auth_rejection_is_redacted_and_not_retried() -> None:
+    calls = 0
+
+    def reject(_request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(401, json={"error": "synthetic private provider response"})
+
+    observation = voice_provider.ProviderObservation()
+    async with httpx.AsyncClient(transport=httpx.MockTransport(reject)) as client:
+        with pytest.raises(ApiError) as result:
+            await voice_provider.fetch_response(
+                client,
+                "https://voice.example.test/chat",
+                voice_provider.ProviderGuard(),
+                observation=observation,
+            )
+    assert calls == 1
+    assert observation.http_status == 401
+    assert result.value.code == "voice_provider_auth_rejected"
+    assert "private" not in result.value.message
+
+
+@pytest.mark.asyncio
+async def test_provider_stream_allows_bounded_sse_overhead_and_terminal_at_eof() -> None:
+    observed = voice_provider.ProviderObservation()
+    envelope = {
+        "id": "chatcmpl-synthetic",
+        "model": "openai/gpt-oss-20b",
+        "object": "chat.completion.chunk",
+        "choices": [{"index": 0, "delta": {"reasoning": "Consider the synthetic study plan."}}],
+    }
+    reasoning = f"data: {json.dumps(envelope)}\n\n"
+    visible = 'data: {"choices":[{"delta":{"content":"Review the rubric."}}]}\n\n'
+    response = httpx.Response(200, text=reasoning * 400 + visible + "data: [DONE]")
+    assert [part async for part in voice_provider.reply_deltas(response, observed)] == [
+        "Review the rubric."
+    ]
+    assert observed.stream_bytes > voice_provider.MAX_PROVIDER_BYTES
+    assert observed.stream_bytes < voice_provider.MAX_PROVIDER_STREAM_BYTES
