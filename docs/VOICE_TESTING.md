@@ -200,3 +200,29 @@ The first scheduling acceptance run compared two equivalent timestamp strings wi
 In total, these browser configurations recorded 38 passed executions and 25 expected skips. The additional skips come from the new enabled-only scenarios and the development-only diagnostics case being discovered in other configurations. All passed in their intended runs.
 
 [minimatch upstream advisory](https://github.com/advisories/GHSA-p9q2-3w37-w9wr)
+
+## Authorized live Groq verification
+
+The account holder verified the Free plan for the organization owning the key and authorized the bounded smoke run. The key was moved from the uncommitted template into the ignored server `.env`. Exact-match scans found it in none of the checked Git history, tracked source files, built browser assets, or local application logs. The development backend loaded it. Production voice switches remain false in the tracked defaults.
+
+The authenticated model catalog metadata request returned HTTP 200 in 932.37 ms. It listed `openai/gpt-oss-20b` and `whisper-large-v3-turbo`. From the repository root, the original bounded run used `ORI_RUN_LIVE_VOICE=1` and `uv run python scripts/verify_voice_provider.py --free-plan-confirmed --wav <synthetic-wav> --reference "Please show the pending study tasks." --language en-IN`. The prompt and transport changes were then checked with isolated requests. [Official model catalog](https://console.groq.com/docs/models)
+
+| Case | Result | First visible delta / total (ms) | Input / output tokens |
+| --- | --- | ---: | ---: |
+| Hindi study advice | HTTP 200, completed. The first prompt version asked for clarification. | 1,027 / 1,062 | 168 / 131 |
+| Synthetic chemistry follow-up | HTTP 200, completed. It referred to the given context and asked a clarification. | 987 / 1,022 | 214 / 187 |
+| Streaming cancellation | HTTP 200. Client closed after the first visible delta. | 1,063 / 1,065 | — |
+| Telugu-English structured advice | HTTP 200. Strict schema, Telugu text, and the no-email assertion passed. | — / 1,213 | 281 / 310 |
+| Synthetic WAV transcription | HTTP 200. All six reference words matched after normalization. Input duration 2.94 s. | — / 806 | — |
+| Authenticated Hindi and contextual retests | Both HTTP 200, completed. Returned advice directly. Some suggestions still assumed details, so the prompt was tightened. | 1,803 / 1,927 and 1,764 / 1,870 | — |
+| Native browser interview question | HTTP 200, completed. The model returned an intake checklist. | 653 / 809 through the client request span | — |
+| Subsequent interview retest | HTTP 200 with an incomplete stream. Ori reported failure and discarded the partial reply. | 1,653 / 1,897 | — |
+| Final interview retest | HTTP 200, completed. Three concrete preparation steps and an optional draft offer. | 1,159 / 1,264 | 291 / 117 |
+
+The stream parser keeps its visible response limit and now allows a separate bounded budget for SSE envelope overhead. A fixture verifies complete SSE over the old general response cap and recognizes a terminal marker at clean EOF without a newline. A stream with no terminal marker remains an error. The incomplete live response did not expose its underlying provider termination reason.
+
+Chromium's fake microphone used a 2.33-second local synthetic recording of “Show my pending tasks.” The real recording path sent one authenticated transcription request. Groq returned “Show my pending tasks,” and Ori made one authorized task read and zero chat requests. The browser interview case used a real authenticated stream and a synthetic TTS callback. Workspace sharing stayed false in these live cases. Neither browser run measured physical speech or audible latency. [Chromium fake-audio capture switch](https://chromium.googlesource.com/chromium/src/+/main/media/base/media_switches.cc)
+
+The bounded verification made one model metadata request and 11 inference attempts, comprising nine chat requests and two transcriptions. Four chat requests returned usage totaling 954 input and 745 output tokens. That is a reported subtotal, with usage unavailable for cancellation and some API/browser calls. The last observed chat headers showed 91 daily requests and 7,551 tokens remaining in the provider's token window. These are snapshots. All calls were made within the account holder's confirmed Free plan. No billing changes were made. The task used ₹0 in paid services, and the account ledger was not inspected. [Groq quota header definitions](https://console.groq.com/docs/rate-limits)
+
+Final regression totals were 140 Python tests and 290 frontend tests. Isolated browser runs passed 40 executions, with 27 expected flag/profile skips. This includes seven acceptance journeys, 21 enabled matrix executions, nine disabled regression cases, one scripted diagnostics case, and two loopback OIDC cases. Both builds, migration checks, Ruff, mypy, frontend lint/type/format checks, contract drift checks, and dependency audits passed. Physical microphone and audible output remain pending.

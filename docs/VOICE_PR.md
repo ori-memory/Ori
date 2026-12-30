@@ -23,3 +23,9 @@ See [VOICE_TESTING.md](VOICE_TESTING.md), [VOICE_PERFORMANCE.md](VOICE_PERFORMAN
 Merge with voice disabled by default. The production-ready base remains `00b545e4e` and the merge simulation reported no conflicts. The stabilized branch preserves the pending preview's local day during a time correction, supports explicit cancellations and numbered task follow-ups, and preserves the whole dictated note body. A same-receipt retry after a lost response returns the already committed record. Browser speech, direct workspace operations and provider fallback stay independent of paid services.
 
 Apply migration `0005_voice_actions` before enabling voice. Keep the browser build flag and server runtime switch off until rollout. The optional Groq credential belongs in the API environment on an authorized free-plan project. Keep experimental interruption off while physical testing is pending. For rollback, use the two voice switches and retain the compatible migration and temporary receipt cleanup. [Setup and rollback](VOICE_SETUP.md)
+
+## Live verification follow-up
+
+The authorized Free-plan run verified both Groq models, streaming, explicit cancellation, structured advice, and exact synthetic transcription. Chromium's synthetic microphone exercised live transcription and deterministic authorized reads without a chat call. Narrative prompts now prefer concrete advice, and an eligible complete coaching sentence can play before the stream ends. The missing-terminal test still rejects incomplete streams.
+
+The merge recommendation remains **ready with production voice disabled by default**. Physical microphone recognition, audible latency and automatic interruption in realistic noise remain open. [Live and regression evidence](VOICE_TESTING.md) · [Performance measurements](VOICE_PERFORMANCE.md)

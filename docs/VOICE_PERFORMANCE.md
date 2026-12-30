@@ -69,3 +69,17 @@ The development fixture recorded five turns with injected recognition and synthe
 | Speech end to playback completion | 111 / 101 / 162 |
 
 The fixture rounds individual diagnostic timings to milliseconds. A zero median for routing is below that display precision.
+
+## Live provider and browser follow-up
+
+| Measured stage | Observation |
+| --- | --- |
+| Final live interview retest | 1,159 ms to first visible delta, 1,264 ms to completion, 30,488 received SSE bytes |
+| Native browser live chat | 653 ms to first visible delta, 809 ms from request start to settlement |
+| Native browser with fake microphone and live Groq STT | 876 ms from recording stop to transcript, 6 ms routing, 99 ms authorized workspace read, 1,039 ms from recording stop to simulated playback completion |
+| Scripted utterance playback | 17.2 ms mean startup callback, 19 ms P95, five samples |
+| Scripted manual interruption | 41.6 ms from the automation timing sample to the synthetic cancellation callback |
+| Thirty consecutive Chromium workspace turns | 80.22 ms mean, 76.94 ms median, 103.87 ms P95 |
+| 6× CPU workspace response | 296.87 ms mean, 344.37 ms median, 366.54 ms P95 |
+
+The latest text routing fixture averaged 0.020 ms with a 0.050 ms P95. The 30-turn Chromium run retained 30 transcript lines and showed 959,260 bytes of post-collection heap growth. It does not meet a literal zero-growth target. Longer-session memory stability and physical first audible output remain open. Provider first-visible-delta timings exclude hidden internal tokens. A synthetic playback callback supplies no audible latency measurement.
