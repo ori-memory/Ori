@@ -5,6 +5,9 @@ import { ApiFailure } from "@/lib/api";
 import { voiceApi, type VoiceConfig } from "@/lib/voice/api";
 import type { VoiceView } from "@/lib/voice/routing";
 import { languages, useVoiceSession } from "@/lib/voice/use-voice-session";
+import { diagnosticsAvailable } from "@/lib/voice/diagnostics";
+import { VoiceDiagnostics } from "./voice-diagnostics";
+import { chooseVoice } from "@/lib/voice/playback";
 import styles from "./voice-assistant.module.css";
 
 type Props = {
@@ -193,6 +196,9 @@ function VoiceConversation({
         <p className={styles.status} role="status">
           {labels[session.phase]}
         </p>
+        {session.handsFreeActive && (
+          <p className={styles.hint}>Hands-free session active</p>
+        )}
         {session.level > 0 && (
           <span className={styles.meter} aria-hidden="true">
             <span
@@ -251,6 +257,30 @@ function VoiceConversation({
             />
           </label>
           <label>
+            Playback pitch{" "}
+            <input
+              type="range"
+              min="0.5"
+              max="1.5"
+              step="0.05"
+              value={session.pitch}
+              onChange={(event) => session.setPitch(Number(event.target.value))}
+            />
+          </label>
+          <button
+            type="button"
+            disabled={processing || listening}
+            onClick={session.previewVoice}
+          >
+            Preview playback
+          </button>
+          {voices.length > 0 && !chooseVoice(voices, session.language) && (
+            <p className={styles.hint}>
+              No system voice matches this language. Read the translated reply
+              or choose another playback voice.
+            </p>
+          )}
+          <label>
             <input
               type="checkbox"
               checked={session.speakAnswers}
@@ -271,7 +301,33 @@ function VoiceConversation({
                   session.setContinuous(event.target.checked);
                 }}
               />{" "}
-              Continue after replies
+              Hands-free after a Talk press
+            </label>
+          )}
+          {session.bargeInAvailable && (
+            <label>
+              <input
+                type="checkbox"
+                checked={session.bargeIn}
+                onChange={(event) => {
+                  session.interrupt();
+                  session.setBargeIn(event.target.checked);
+                }}
+              />
+              Experimental interruption with headphones. Microphone monitors
+              playback locally.
+            </label>
+          )}
+          {diagnosticsAvailable && (
+            <label>
+              <input
+                type="checkbox"
+                checked={session.diagnostics}
+                onChange={(event) =>
+                  session.setDiagnostics(event.target.checked)
+                }
+              />{" "}
+              Development diagnostics
             </label>
           )}
           {config.reply_available && (
@@ -287,6 +343,15 @@ function VoiceConversation({
             </label>
           )}
         </div>
+      )}
+      {diagnosticsAvailable && session.diagnostics && (
+        <VoiceDiagnostics
+          trace={session.trace}
+          interim={session.interim}
+          language={session.language}
+          level={session.level}
+          recognition={session.speech.supportsRecognition()}
+        />
       )}
       <div
         className={styles.transcript}
@@ -356,7 +421,7 @@ function VoiceConversation({
           aria-label="Type a voice message"
           placeholder="Type a message…"
           value={draft}
-          maxLength={1000}
+          maxLength={2000}
           onChange={(event) => setDraft(event.target.value)}
         />
         <button
@@ -397,10 +462,13 @@ function VoiceConversation({
         </button>
         <button
           type="button"
-          disabled={session.phase === "idle" || session.phase === "executing"}
+          disabled={
+            (session.phase === "idle" && !session.handsFreeActive) ||
+            session.phase === "executing"
+          }
           onClick={session.interrupt}
         >
-          Interrupt
+          {session.handsFreeActive ? "Stop hands-free" : "Interrupt"}
         </button>
         <button
           type="button"

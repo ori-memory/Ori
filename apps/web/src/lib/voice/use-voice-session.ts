@@ -12,8 +12,13 @@ import {
   readVoiceCollection,
   routeVoiceTranscript,
   type VoiceView,
+  type ActionDraft,
+  type VoiceRead,
 } from "./routing";
+import { continueVoiceTurn } from "./dialogue";
+import { translateCommand, workspaceCount } from "./locale";
 import { VoiceSpeech, VoiceSpeechError } from "./speech";
+import { diagnosticsAvailable, type VoiceTrace } from "./diagnostics";
 
 export const languages = {
   "en-IN": "English (India)",
@@ -65,6 +70,10 @@ export function useVoiceSession(
   const [speech] = useState(() => new VoiceSpeech());
   const current = useRef<AbortController | null>(null);
   const receipt = useRef<VoicePreview | null>(null);
+  const actionDraft = useRef<{ value: ActionDraft; expires: number } | null>(
+    null,
+  );
+  const lastRead = useRef<VoiceRead | null>(null);
   const aiHistory = useRef<History>([]);
   const lastReply = useRef("");
   const serial = useRef(0);
@@ -83,8 +92,15 @@ export function useVoiceSession(
   const [speakAnswers, setSpeakAnswers] = useState(true);
   const [language, setLanguage] = useState(config.default_language);
   const [rate, setRate] = useState(1);
+  const [pitch, setPitch] = useState(1);
   const [voiceURI, setVoiceURI] = useState("");
   const [continuous, setContinuous] = useState(false);
+  const [handsFreeActive, setHandsFreeActive] = useState(false);
+  const [bargeIn, setBargeIn] = useState(false);
+  const [diagnostics, setDiagnostics] = useState(false);
+  const [trace, setTrace] = useState<VoiceTrace | null>(null);
+  const bargeInAvailable =
+    process.env.NEXT_PUBLIC_VOICE_EXPERIMENTAL_BARGE_IN === "true";
   const [settings, setSettings] = useState(false);
   const [shareContext, setShareContextValue] = useState(false);
   const [metrics, setMetrics] = useState({ local: 0, direct: 0, ai: 0, ms: 0 });
@@ -97,6 +113,7 @@ export function useVoiceSession(
       setInterim("");
       setReplyDraft("");
       setLevel(0);
+      setHandsFreeActive(false);
       if (!busyWrite.current) setPhase("interrupted");
     }
     function cancelOnHide() {
@@ -147,13 +164,24 @@ export function useVoiceSession(
     text: string,
     signal: AbortSignal,
     enabled = speakAnswers,
+    locale = language,
+    measured?: VoiceTrace,
   ) {
     if (!enabled || signal.aborted) return;
     setPhase("speaking");
     try {
-      // Give the full answer visually and keep playback short. Never speak links aloud.
-      const clean = text.replace(/https?:\/\/\S+/g, "").replace(/[*#`]/g, "");
-      await speech.speak(clean.slice(0, 450), { language, rate, voiceURI });
+      const start = performance.now();
+      await speech.speak(text, {
+        language: locale,
+        rate,
+        voiceURI,
+        pitch,
+        onStart: measured
+          ? () => {
+              measured.ttsStartMs = performance.now() - start;
+            }
+          : undefined,
+      });
     } catch (error) {
       if (!signal.aborted) report(error, signal);
     }
@@ -181,16 +209,56 @@ export function useVoiceSession(
       await voiceApi.cancel(action.id, signal);
       if (!signal.aborted) setPreview(null);
       return "Action cancelled.";
+    } catch (error) {
+      if (
+        !signal.aborted &&
+        error instanceof ApiFailure &&
+        ["voice_action_closed", "voice_action_not_found"].includes(error.code)
+      )
+        setPreview(null);
+      throw error;
     } finally {
       busyWrite.current = false;
     }
   }
 
-  async function route(text: string, signal: AbortSignal, onClose: () => void) {
-    const routed = routeVoiceTranscript(text);
+  async function route(
+    text: string,
+    signal: AbortSignal,
+    onClose: () => void,
+    measured?: VoiceTrace,
+  ) {
     const startTime = performance.now();
+    const now = new Date();
+    const saved = actionDraft.current;
+    const draft = saved && saved.expires > +now ? saved.value : null;
+    const locale = translateCommand(text)?.language ?? language;
+    const turn = continueVoiceTurn(
+      text,
+      routeVoiceTranscript(text, now),
+      draft,
+      receipt.current,
+      lastRead.current,
+      now,
+    );
+    const routed = turn.route;
+    if (measured) {
+      measured.transcript = text;
+      measured.routingMs = performance.now() - startTime;
+      measured.intent = routed.kind;
+      measured.tool =
+        "action" in routed
+          ? routed.action
+          : "collection" in routed
+            ? routed.collection
+            : "view" in routed
+              ? routed.view
+              : undefined;
+      setTrace({ ...measured });
+    }
     let counter: "local" | "direct" | "ai" = "local";
     let answer = "";
+    let spoken: string | undefined;
     let follow = true;
     let routedMs: number | null = null;
     if (routed.kind === "empty") {
@@ -198,6 +266,19 @@ export function useVoiceSession(
       return false;
     }
     try {
+      if (turn.invalidate && receipt.current) await decide(false, signal);
+      if (signal.aborted) return false;
+      if (routed.kind === "clarify" && routed.draft) {
+        if (receipt.current) await decide(false, signal);
+        if (signal.aborted) return false;
+        actionDraft.current = { value: routed.draft, expires: +now + 120_000 };
+      } else if (
+        routed.kind !== "local" ||
+        routed.action === "cancel" ||
+        routed.action === "clear"
+      ) {
+        actionDraft.current = null;
+      }
       if (routed.kind !== "local") append("user", text);
       switch (routed.kind) {
         case "local": {
@@ -234,6 +315,7 @@ export function useVoiceSession(
               if (receipt.current) await decide(false, signal);
               if (signal.aborted) return false;
               aiHistory.current = [];
+              lastRead.current = null;
               lastReply.current = "";
               setLines([]);
               follow = false;
@@ -253,7 +335,10 @@ export function useVoiceSession(
             case "confirm":
             case "cancel":
               counter = "direct";
-              answer = await decide(routed.action === "confirm", signal);
+              answer =
+                routed.action === "cancel" && draft && !receipt.current
+                  ? "Draft cancelled."
+                  : await decide(routed.action === "confirm", signal);
               break;
             case "mute":
               setMuted(true);
@@ -270,6 +355,7 @@ export function useVoiceSession(
           break;
         }
         case "navigate":
+          lastRead.current = null;
           navigate(routed.view);
           answer = `Opened ${routed.view}.`;
           break;
@@ -277,10 +363,21 @@ export function useVoiceSession(
           counter = "direct";
           setPhase("executing");
           const result = await readVoiceCollection(routed, signal);
+          if (signal.aborted) return false;
+          lastRead.current = routed;
+          const localized = routed.goalProgress
+            ? undefined
+            : workspaceCount(locale, result.total);
           answer = [
-            result.summary,
+            localized ?? result.summary,
             ...result.items.map((item) => item.label),
           ].join("\n");
+          spoken = localized
+            ? `${localized} ${result.items
+                .slice(0, 3)
+                .map((item) => item.label)
+                .join(", ")}`
+            : result.summary;
           break;
         }
         case "preview":
@@ -302,13 +399,18 @@ export function useVoiceSession(
           );
           if (signal.aborted) return false;
           setPreview(preview);
-          answer = `Review the ${preview.kind} preview and confirm when ready.`;
+          answer =
+            locale === "hi-IN"
+              ? "पूर्वावलोकन देखें और तैयार होने पर पुष्टि करें।"
+              : locale === "te-IN"
+                ? "ప్రివ్యూ చూసి, సిద్ధంగా ఉన్నప్పుడు నిర్ధారించండి."
+                : `Review the ${preview.kind} preview and confirm when ready.`;
           follow = false;
           break;
         case "clarify":
         case "unsupported":
           answer = routed.message;
-          follow = false;
+          follow = routed.kind === "clarify" && Boolean(routed.draft);
           break;
         case "ai": {
           if (!config.reply_available) {
@@ -319,15 +421,20 @@ export function useVoiceSession(
           }
           counter = "ai";
           setPhase("thinking");
+          const aiStart = performance.now();
           const result = await voiceApi.reply(
             {
               message: routed.text,
               history: aiHistory.current,
-              language,
+              language: locale,
               share_context: shareContext,
             },
             signal,
-            setReplyDraft,
+            (partial) => {
+              if (measured)
+                measured.firstAiDeltaMs ??= performance.now() - aiStart;
+              setReplyDraft(partial);
+            },
           );
           if (signal.aborted) return false;
           answer = result.text;
@@ -345,17 +452,49 @@ export function useVoiceSession(
         setReplyDraft("");
         lastReply.current = answer;
         append("assistant", answer);
-        await play(answer, signal);
+        if (
+          speakAnswers &&
+          bargeInAvailable &&
+          bargeIn &&
+          !muted &&
+          !receipt.current
+        ) {
+          speech.monitorForInterruption(
+            () => {
+              if (!signal.aborted) void listen(false, onClose);
+            },
+            (value) => {
+              if (!signal.aborted) setLevel(value);
+            },
+          );
+        }
+        try {
+          await play(spoken ?? answer, signal, speakAnswers, locale, measured);
+        } finally {
+          // A detection-triggered turn already disposed its own monitor.
+          if (!signal.aborted) speech.endInterruptionMonitor();
+        }
       }
       if (!signal.aborted) setPhase(receipt.current ? "confirmation" : "idle");
       return follow;
     } catch (error) {
       report(error, signal);
+      if (measured)
+        measured.error =
+          error instanceof ApiFailure || error instanceof VoiceSpeechError
+            ? error.code
+            : "request_failed";
       return false;
     } finally {
       if (!signal.aborted) {
         setReplyDraft("");
         const elapsed = routedMs ?? performance.now() - startTime;
+        if (measured)
+          setTrace({
+            ...measured,
+            processingMs: elapsed,
+            completed: performance.now(),
+          });
         setMetrics((old) => ({
           ...old,
           [counter]: old[counter] + 1,
@@ -367,14 +506,29 @@ export function useVoiceSession(
 
   async function submit(text: string, onClose: () => void) {
     if (!text.trim() || busyWrite.current) return;
+    setHandsFreeActive(false);
     const request = start();
-    await route(text.trim().slice(0, 1000), request.signal, onClose);
+    const measured: VoiceTrace | undefined =
+      diagnosticsAvailable && diagnostics
+        ? { provider: "typed", started: performance.now() }
+        : undefined;
+    await route(text.trim().slice(0, 2000), request.signal, onClose, measured);
   }
 
   async function listen(cloud: boolean, onClose: () => void, resume = false) {
     if (muted || busyWrite.current) return;
     if (!resume) continuation.current = 0;
     const { signal } = start();
+    const keepListening = !cloud && config.continuous_enabled && continuous;
+    setHandsFreeActive(keepListening);
+    const measured: VoiceTrace | undefined =
+      diagnosticsAvailable && diagnostics
+        ? {
+            provider: cloud ? "groq-wav" : "browser",
+            started: performance.now(),
+          }
+        : undefined;
+    if (measured) setTrace(measured);
     setPhase("requesting");
     try {
       let text: string;
@@ -391,6 +545,7 @@ export function useVoiceSession(
         if (signal.aborted) return;
         setLevel(0);
         setPhase("transcribing");
+        if (measured) measured.speechEnd = performance.now();
         text = (await voiceApi.transcribe(audio, language, signal)).text;
       } else {
         text = await speech.recognize({
@@ -402,24 +557,29 @@ export function useVoiceSession(
           onSpeaking: () => {
             if (!signal.aborted) setPhase("userSpeaking");
           },
+          onSpeechEnd: () => {
+            if (measured) measured.speechEnd = performance.now();
+          },
           onInterim: (value) => {
             if (!signal.aborted) setInterim(value);
           },
         });
       }
       if (signal.aborted) return;
+      if (measured) measured.recognized = performance.now();
       setInterim("");
-      const transcript = text.trim().slice(0, 1000);
+      const transcript = text.trim().slice(0, 2000);
       const now = performance.now();
       if (
         lastTranscript.current.text === transcript &&
         now - lastTranscript.current.at < 1500
       ) {
         setPhase(receipt.current ? "confirmation" : "idle");
+        setHandsFreeActive(false);
         return;
       }
       lastTranscript.current = { text: transcript, at: now };
-      const follow = await route(transcript, signal, onClose);
+      const follow = await route(transcript, signal, onClose, measured);
       if (
         follow &&
         !signal.aborted &&
@@ -433,11 +593,21 @@ export function useVoiceSession(
           () => void listen(false, onClose, true),
           300,
         );
-      }
+      } else if (!signal.aborted) setHandsFreeActive(false);
     } catch (error) {
       if (signal.aborted) return;
       setInterim("");
       setLevel(0);
+      setHandsFreeActive(false);
+      if (measured)
+        setTrace({
+          ...measured,
+          error:
+            error instanceof VoiceSpeechError || error instanceof ApiFailure
+              ? error.code
+              : "capture_failed",
+          completed: performance.now(),
+        });
       report(error, signal);
     }
   }
@@ -445,6 +615,7 @@ export function useVoiceSession(
   function interrupt() {
     if (busyWrite.current) return;
     start();
+    setHandsFreeActive(false);
     setPhase(receipt.current ? "confirmation" : "interrupted");
   }
 
@@ -458,6 +629,20 @@ export function useVoiceSession(
     aiHistory.current = [];
     if (!busyWrite.current) interrupt();
     setShareContextValue(value);
+  }
+
+  function previewVoice() {
+    if (busyWrite.current) return;
+    const { signal } = start();
+    const example =
+      language === "hi-IN"
+        ? "नमस्ते, मैं आपकी सहायता के लिए तैयार हूँ।"
+        : language === "te-IN"
+          ? "నమస్కారం, నేను మీకు సహాయం చేయడానికి సిద్ధంగా ఉన్నాను."
+          : "Hello, I’m Ori. What are we working on today?";
+    void play(example, signal, true).then(() => {
+      if (!signal.aborted) setPhase(receipt.current ? "confirmation" : "idle");
+    });
   }
 
   return {
@@ -475,10 +660,20 @@ export function useVoiceSession(
     setLanguage,
     rate,
     setRate,
+    pitch,
+    setPitch,
+    previewVoice,
     voiceURI,
     setVoiceURI,
     continuous,
     setContinuous,
+    handsFreeActive,
+    bargeIn,
+    setBargeIn,
+    bargeInAvailable,
+    trace,
+    diagnostics,
+    setDiagnostics,
     settings,
     setSettings,
     shareContext,

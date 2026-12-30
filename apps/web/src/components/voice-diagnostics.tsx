@@ -1,0 +1,98 @@
+import { useEffect, useState } from "react";
+import type { VoiceTrace } from "@/lib/voice/diagnostics";
+import styles from "./voice-assistant.module.css";
+
+const ms = (value?: number) =>
+  value === undefined ? "Unavailable" : `${Math.round(value)} ms`;
+
+export function VoiceDiagnostics({
+  trace,
+  interim,
+  language,
+  level,
+  recognition,
+}: {
+  trace: VoiceTrace | null;
+  interim: string;
+  language: string;
+  level: number;
+  recognition: boolean;
+}) {
+  const [permission, setPermission] = useState("Unavailable");
+  const [input, setInput] = useState("Unknown");
+  useEffect(() => {
+    let active = true;
+    let status: PermissionStatus | undefined;
+    const update = () => {
+      if (active && status) setPermission(status.state);
+    };
+    const devices = navigator.mediaDevices;
+    const enumerate = () =>
+      void devices
+        ?.enumerateDevices?.()
+        .then((available) => {
+          if (active)
+            setInput(
+              available.some((device) => device.kind === "audioinput")
+                ? "Input listed"
+                : "No input listed",
+            );
+        })
+        .catch(() => undefined);
+    enumerate();
+    devices?.addEventListener?.("devicechange", enumerate);
+    void navigator.permissions
+      ?.query({ name: "microphone" as PermissionName })
+      .then((value) => {
+        if (!active) return;
+        status = value;
+        update();
+        status.addEventListener("change", update);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+      status?.removeEventListener("change", update);
+      devices?.removeEventListener?.("devicechange", enumerate);
+    };
+  }, []);
+  const detection =
+    trace?.recognized !== undefined && trace.speechEnd !== undefined
+      ? trace.recognized - trace.speechEnd
+      : undefined;
+  const total =
+    trace?.completed !== undefined
+      ? trace.completed - trace.started
+      : undefined;
+  return (
+    <section
+      className={styles.preview}
+      aria-label="Development voice diagnostics"
+    >
+      <strong>Development diagnostics</strong>
+      <div>
+        Microphone {input} · permission {permission} · level{" "}
+        {Math.round(level * 100)}%
+      </div>
+      <div>
+        Recognition {recognition ? "available" : "unavailable"} · language{" "}
+        {language} · provider {trace?.provider ?? "idle"}
+      </div>
+      <div>
+        Interim {interim || "—"} · final {trace?.transcript || "—"}
+      </div>
+      <div>
+        Intent {trace?.intent ?? "—"} · tool {trace?.tool ?? "—"}
+      </div>
+      <div>
+        Speech end to transcript {ms(detection)} · routing{" "}
+        {ms(trace?.routingMs)} · processing {ms(trace?.processingMs)}
+      </div>
+      <div>
+        First AI delta {ms(trace?.firstAiDeltaMs)} · playback startup{" "}
+        {ms(trace?.ttsStartMs)} · total {ms(total)}
+      </div>
+      {trace?.error && <div>Error {trace.error}</div>}
+    </section>
+  );
+}

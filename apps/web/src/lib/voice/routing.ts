@@ -6,6 +6,8 @@ import {
   listReminders,
   listTasks,
 } from "@/lib/api";
+import { translateCommand } from "./locale";
+import { parseVoiceWhen, scheduleStart } from "./schedule";
 
 export const VOICE_LANGUAGES = ["en-IN", "en-US", "hi-IN", "te-IN"] as const;
 export type VoiceLanguage = (typeof VOICE_LANGUAGES)[number];
@@ -32,6 +34,7 @@ type VoiceFilter =
   | "completed"
   | "active"
   | "upcoming"
+  | "week"
   | "today"
   | "ready"
   | "processing"
@@ -43,6 +46,7 @@ export type VoiceRead = {
   filter?: VoiceFilter;
   query?: string;
   countOnly?: boolean;
+  goalProgress?: boolean;
 };
 
 export type VoicePreview = { kind: "preview"; title: string } & (
@@ -51,6 +55,14 @@ export type VoicePreview = { kind: "preview"; title: string } & (
   | { action: "reminder"; when: string }
 );
 
+export type ActionDraft = {
+  action: VoicePreview["action"];
+  need: "title" | "when" | "content";
+  title?: string;
+  when?: string;
+  content?: string;
+};
+
 export type VoiceRoute =
   | { kind: "empty" }
   | { kind: "local"; action: VoiceLocalAction }
@@ -58,7 +70,8 @@ export type VoiceRoute =
   | { kind: "navigate"; view: VoiceView }
   | VoiceRead
   | VoicePreview
-  | { kind: "clarify" | "unsupported"; message: string }
+  | { kind: "clarify"; message: string; draft?: ActionDraft }
+  | { kind: "unsupported"; message: string }
   | { kind: "ai"; text: string };
 
 export const VOICE_COMMAND_EXAMPLES = [
@@ -115,7 +128,7 @@ const localCommands: ReadonlyArray<readonly [RegExp, VoiceLocalAction]> = [
     "help",
   ],
   [/^(?:stop listening|stop recording)$/u, "stopListening"],
-  [/^(?:confirm (?:this |the )?action|yes confirm)$/u, "confirm"],
+  [/^(?:confirm(?: (?:this |the )?action)?|yes confirm)$/u, "confirm"],
   [/^(?:cancel(?: (?:this|the) action| action)?|no|never mind)$/u, "cancel"],
   [/^mute(?: (?:the )?(?:mic|microphone))?$/u, "mute"],
   [/^unmute(?: (?:the )?(?:mic|microphone))?$/u, "unmute"],
@@ -154,8 +167,8 @@ const collections =
 const filterChoices: Record<VoiceCollection, readonly VoiceFilter[]> = {
   conversations: [],
   documents: ["ready", "processing", "failed"],
-  tasks: ["open", "completed", "today"],
-  goals: ["active", "completed", "today"],
+  tasks: ["open", "completed", "today", "upcoming", "week"],
+  goals: ["active", "completed", "today", "week"],
   notes: [],
   reminders: ["upcoming", "today"],
 };
@@ -211,66 +224,6 @@ function cleanTranscript(value: string) {
     .trim();
 }
 
-const hourWords = [
-  "",
-  "one",
-  "two",
-  "three",
-  "four",
-  "five",
-  "six",
-  "seven",
-  "eight",
-  "nine",
-  "ten",
-  "eleven",
-  "twelve",
-];
-
-function parseWhen(value: string, now: Date): string | undefined {
-  const iso =
-    /^(\d{4})-(\d{2})-(\d{2})t(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?:z|[+-](?:0\d|1[0-4]):[0-5]\d)$/iu.exec(
-      value,
-    );
-  if (iso) {
-    const [, year, month, day] = iso;
-    const check = new Date(`${year}-${month}-${day}T00:00:00Z`);
-    const date = new Date(value.toUpperCase());
-    if (
-      Number.isFinite(+date) &&
-      check.getUTCDate() === Number(day) &&
-      date > now
-    ) {
-      return date.toISOString();
-    }
-    return undefined;
-  }
-  const relative =
-    /^(today|tomorrow)(?: at)? (?:(noon|midnight)|(\d{1,2}|[a-z]+)(?::([0-5]\d))?\s*(a\.?m\.?|p\.?m\.?)?)$/iu.exec(
-      value,
-    );
-  if (!relative) return undefined;
-  const [, day, special, hour, minute, meridiem] = relative;
-  let hours = special
-    ? special.toLowerCase() === "noon"
-      ? 12
-      : 0
-    : /^\d+$/u.test(hour)
-      ? Number(hour)
-      : hourWords.indexOf(hour.toLowerCase());
-  if (meridiem) {
-    if (hours < 1 || hours > 12) return undefined;
-    hours = (hours % 12) + (meridiem.toLowerCase().startsWith("p") ? 12 : 0);
-  }
-  if (hours < 0 || hours > 23) return undefined;
-  const date = new Date(now);
-  date.setDate(date.getDate() + (day.toLowerCase() === "tomorrow" ? 1 : 0));
-  date.setHours(hours, Number(minute ?? 0), 0, 0);
-  return date.getHours() === hours && date > now
-    ? date.toISOString()
-    : undefined;
-}
-
 const dateHelp =
   "Give a future time, like tomorrow at 6 pm or an ISO date and time with a timezone.";
 
@@ -297,7 +250,19 @@ function parsePreview(value: string, now: Date): VoiceRoute | undefined {
       return {
         kind: "clarify",
         message:
-          "Give a title and the note text. Say “Create a note called Review with content Add a summary.”",
+          body.length > 200
+            ? "Give the note a title up to 200 characters."
+            : body
+              ? "What should the note say?"
+              : "What would you like to call the note?",
+        draft:
+          body && body.length <= 200
+            ? {
+                action: "note",
+                need: "content",
+                title: unquote(body),
+              }
+            : { action: "note", need: "title" },
       };
     const title = unquote(note[1]);
     const content = unquote(note[2]);
@@ -311,26 +276,37 @@ function parsePreview(value: string, now: Date): VoiceRoute | undefined {
     };
   }
 
-  const timedBody =
-    /^(.*?)(?:(?:\s+(?:due|by|at|on|for))?\s+)((?:today|tomorrow)\b.*|\d{4}-\d{2}-\d{2}t.*)$/iu.exec(
-      body,
-    );
-  const title = unquote((timedBody?.[1] ?? body).replace(/\.$/u, ""));
+  if (action !== "task" && action !== "goal" && action !== "reminder")
+    return undefined;
+  const timedBody = scheduleStart.exec(body);
+  const when = timedBody
+    ? parseVoiceWhen(timedBody[1].replace(/\.$/u, ""), now)
+    : undefined;
+  const title = unquote(
+    (timedBody ? body.slice(0, timedBody.index) : body).replace(/\.$/u, ""),
+  );
   if (!title || title.length > 200)
     return {
       kind: "clarify",
-      message: "Give the record a title up to 200 characters.",
+      message: `What would you like to call the ${action}?`,
+      draft: { action, need: "title", when },
     };
   if (
     !timedBody &&
     (action === "reminder" || /\s(?:due|by)\s/u.test(body.toLowerCase()))
   ) {
-    return { kind: "clarify", message: dateHelp };
+    return {
+      kind: "clarify",
+      message: dateHelp,
+      draft: { action, need: "when", title },
+    };
   }
-  const when = timedBody
-    ? parseWhen(timedBody[2].replace(/\.$/u, ""), now)
-    : undefined;
-  if (timedBody && !when) return { kind: "clarify", message: dateHelp };
+  if (timedBody && !when)
+    return {
+      kind: "clarify",
+      message: dateHelp,
+      draft: { action, need: "when", title },
+    };
   if (action === "reminder" && when)
     return { kind: "preview", action, title, when };
   if (action === "task" || action === "goal")
@@ -343,6 +319,8 @@ export function routeVoiceTranscript(
   now = new Date(),
 ): VoiceRoute {
   const original = cleanTranscript(input);
+  const translated = translateCommand(original);
+  if (translated) return routeVoiceTranscript(translated.text, now);
   const control = controlText(original);
   if (!control) return { kind: "empty" };
   if (original.length > 2000)
@@ -353,7 +331,37 @@ export function routeVoiceTranscript(
   const local = localCommands.find(([pattern]) => pattern.test(control));
   if (local) return { kind: "local", action: local[1] };
 
+  if (/^(?:what can (?:you|ori) do|what do you do)$/u.test(control))
+    return { kind: "local", action: "help" };
+  if (
+    /^(?:(?:show|list) (?:my )?|what are (?:my )?)upcoming deadlines$/u.test(
+      control,
+    )
+  )
+    return { kind: "read", collection: "tasks", filter: "upcoming" };
+  if (
+    /^(?:(?:show(?: me)? )?(?:my )?goal progress|how are my goals doing)$/u.test(
+      control,
+    )
+  )
+    return { kind: "read", collection: "goals", goalProgress: true };
+  const week =
+    /^(?:show(?: me)?|list|what are) (?:my )?(tasks|goals)(?: due)? this week$/u.exec(
+      control,
+    );
+  if (week)
+    return {
+      kind: "read",
+      collection: week[1] === "tasks" ? "tasks" : "goals",
+      filter: "week",
+    };
+
   const navigation = navigationPattern.exec(control);
+  if (/^(?:open|go to|take me to) (?:the )?dashboard$/u.test(control))
+    return {
+      kind: "unsupported",
+      message: "There is no dashboard in this workspace.",
+    };
   const page =
     navigation &&
     (navigation[1] === "chat"
@@ -409,7 +417,10 @@ export function routeVoiceTranscript(
   }
 
   const preview = parsePreview(
-    contentText(original.replace(/^(?:actually|instead)[, ]+/iu, "")),
+    contentText(original.replace(/^(?:actually|instead)[, ]+/iu, "")).replace(
+      /^(.*\b(?:task|goal|note|reminder))[.!?]+$/iu,
+      "$1",
+    ),
     now,
   );
   if (preview) return preview;
@@ -521,9 +532,17 @@ function matchesFilter(
       return item.status === "pending" || item.status === "in_progress";
     case "upcoming":
       return (
-        item.status === "pending" &&
+        (item.status === "pending" || item.status === "in_progress") &&
         Boolean(item.date && new Date(item.date) > now)
       );
+    case "week": {
+      if (!item.date) return false;
+      const end = new Date(now);
+      end.setHours(0, 0, 0, 0);
+      end.setDate(end.getDate() + (7 - ((end.getDay() + 6) % 7)));
+      const date = new Date(item.date);
+      return date >= now && date < end;
+    }
     case "today":
       return Boolean(
         item.date && new Date(item.date).toDateString() === now.toDateString(),
@@ -549,10 +568,23 @@ export async function readVoiceCollection(
     );
   });
   const total = matches.length;
+  if (route.goalProgress) {
+    const counts = ["active", "completed", "paused", "cancelled"].map(
+      (status) =>
+        `${matches.filter((record) => record.status === status).length} ${status}`,
+    );
+    return {
+      total,
+      items: [],
+      summary: `Goal statuses: ${counts.join(", ")}.`,
+    };
+  }
   const category =
     route.filter === "today"
       ? `${route.collection} due today`
-      : [route.filter, route.collection].filter(Boolean).join(" ");
+      : route.filter === "week"
+        ? `${route.collection} due this week`
+        : [route.filter, route.collection].filter(Boolean).join(" ");
   const scope = route.query ? " matching your search" : "";
   const items = route.countOnly
     ? []

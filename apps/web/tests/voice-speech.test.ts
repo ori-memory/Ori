@@ -259,7 +259,8 @@ describe("Browser synthesis", () => {
 
 describe("Opt-in recording", () => {
   const stop = vi.fn();
-  const stream = { getTracks: () => [{ stop }] };
+  const track = { stop, onended: null as (() => void) | null };
+  const stream = { getTracks: () => [track], getAudioTracks: () => [track] };
 
   function stubRecording(getUserMedia = vi.fn(async () => stream)) {
     stop.mockClear();
@@ -314,6 +315,21 @@ describe("Opt-in recording", () => {
       code: "permission",
     });
     expect(FakeAudioContext.last.close).toHaveBeenCalledOnce();
+  });
+
+  it("releases the worklet and buffers when permission is revoked during capture", async () => {
+    stubRecording();
+    const onListening = vi.fn();
+    const result = speech.record({ onListening });
+    await vi.waitFor(() => expect(onListening).toHaveBeenCalledOnce());
+    const rejection = expect(result).rejects.toMatchObject({
+      code: "microphone",
+    });
+    track.onended?.();
+    await rejection;
+    expect(stop).toHaveBeenCalledOnce();
+    expect(FakeAudioContext.last.close).toHaveBeenCalledOnce();
+    expect(FakeAudioWorklet.current.port.close).toHaveBeenCalledOnce();
   });
 
   it("discards a device stream when permission arrives after cancellation", async () => {

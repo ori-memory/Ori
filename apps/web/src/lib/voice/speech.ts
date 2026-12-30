@@ -1,3 +1,6 @@
+import { chooseVoice, spokenSentences } from "./playback";
+import { VoiceActivityGate } from "./activity";
+
 const SAMPLE_RATE = 16_000;
 const NO_SPEECH_MS = 8_000;
 const FINISH_GRACE_MS = 700;
@@ -44,6 +47,7 @@ export type RecognitionOptions = {
   maxSeconds?: number;
   onListening?: () => void;
   onSpeaking?: () => void;
+  onSpeechEnd?: () => void;
   onInterim?: (text: string) => void;
 };
 
@@ -57,6 +61,8 @@ export type SynthesisOptions = {
   language: string;
   rate: number;
   voiceURI?: string;
+  pitch?: number;
+  onStart?: () => void;
 };
 
 type ResultEvent = {
@@ -199,6 +205,9 @@ export class VoiceSpeech {
   private readonly microphoneToken = Symbol("voice-input");
   private capture: Capture | null = null;
   private interruptSpeech: (() => void) | null = null;
+  private playback = 0;
+  private interruptionToken: symbol | null = null;
+  private stopMonitoring: (() => void) | null = null;
 
   supportsRecognition(): boolean {
     return Boolean(browserRecognition());
@@ -222,6 +231,99 @@ export class VoiceSpeech {
     const synth = synthesizer();
     synth?.addEventListener("voiceschanged", listener);
     return () => synth?.removeEventListener("voiceschanged", listener);
+  }
+
+  monitorForInterruption(
+    onSpeech: () => void,
+    onLevel: (level: number) => void,
+  ): void {
+    if (
+      microphoneOwner ||
+      !this.supportsRecognition() ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof AudioContext === "undefined"
+    )
+      return;
+    const token = Symbol("interruption-monitor");
+    microphoneOwner = this.interruptionToken = token;
+    let stream: MediaStream | undefined;
+    let context: AudioContext | undefined;
+    let source: MediaStreamAudioSourceNode | undefined;
+    let frame = 0;
+    let stopped = false;
+    let awaitingPermission = true;
+    const release = () => {
+      if (microphoneOwner === token) microphoneOwner = null;
+    };
+    const stop = () => {
+      if (stopped) return;
+      stopped = true;
+      cancelAnimationFrame(frame);
+      source?.disconnect();
+      stream?.getTracks().forEach((track) => {
+        track.onended = null;
+        track.stop();
+      });
+      if (context) void context.close().catch(() => undefined);
+      if (!awaitingPermission) release();
+      this.interruptionToken = null;
+      this.stopMonitoring = null;
+      onLevel(0);
+    };
+    this.stopMonitoring = stop;
+    void (async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true },
+        });
+        awaitingPermission = false;
+        if (stopped) {
+          stream.getTracks().forEach((track) => track.stop());
+          release();
+          return;
+        }
+        const track = stream.getAudioTracks()[0];
+        if (!track?.getSettings().echoCancellation) {
+          stop();
+          return;
+        }
+        track.onended = stop;
+        context = recordingContext();
+        const analyser = context.createAnalyser();
+        analyser.fftSize = 1024;
+        source = context.createMediaStreamSource(stream);
+        source.connect(analyser);
+        await context.resume();
+        if (stopped) return;
+        const buffer = new Float32Array(analyser.fftSize);
+        const gate = new VoiceActivityGate();
+        let last = 0;
+        const tick = (at: number) => {
+          if (stopped) return;
+          if (at - last >= 40) {
+            last = at;
+            analyser.getFloatTimeDomainData(buffer);
+            const sample = gate.sample(buffer, at);
+            onLevel(sample.level);
+            if (sample.detected) {
+              stop();
+              onSpeech();
+              return;
+            }
+          }
+          frame = requestAnimationFrame(tick);
+        };
+        frame = requestAnimationFrame(tick);
+      } catch {
+        awaitingPermission = false;
+        stop();
+        release();
+      }
+    })();
+  }
+
+  endInterruptionMonitor(): void {
+    this.stopMonitoring?.();
   }
 
   private claimMicrophone() {
@@ -307,7 +409,10 @@ export class VoiceSpeech {
         clearTimeout(quietTimer);
         options.onSpeaking?.();
       };
-      recognition.onspeechend = finish;
+      recognition.onspeechend = () => {
+        options.onSpeechEnd?.();
+        finish();
+      };
       recognition.onresult = ({ resultIndex, results }) => {
         const interim: string[] = [];
         for (let i = resultIndex; i < results.length; i++) {
@@ -371,7 +476,10 @@ export class VoiceSpeech {
       let permissionPending = true;
 
       const stopTracks = () =>
-        recording?.getTracks().forEach((track) => track.stop());
+        recording?.getTracks().forEach((track) => {
+          track.onended = null;
+          track.stop();
+        });
       const complete = (error?: VoiceSpeechError) => {
         if (closed) return;
         closed = true;
@@ -420,7 +528,7 @@ export class VoiceSpeech {
       const start = async () => {
         try {
           recording = await navigator.mediaDevices.getUserMedia({
-            audio: true,
+            audio: { echoCancellation: true, noiseSuppression: true },
           });
         } catch (error) {
           permissionPending = false;
@@ -434,6 +542,9 @@ export class VoiceSpeech {
           this.releaseMicrophone();
           return;
         }
+        recording.getAudioTracks().forEach((track) => {
+          track.onended = () => complete(new VoiceSpeechError("microphone"));
+        });
         try {
           await resume;
           await context.audioWorklet.addModule("/ori-voice-pcm.js");
@@ -482,8 +593,23 @@ export class VoiceSpeech {
     if (!synth || typeof SpeechSynthesisUtterance === "undefined") {
       throw new VoiceSpeechError("unsupported");
     }
-    if (microphoneOwner) throw new VoiceSpeechError("busy");
+    if (microphoneOwner && microphoneOwner !== this.interruptionToken)
+      throw new VoiceSpeechError("busy");
     this.stopSpeaking();
+    const generation = this.playback;
+    const sentences = spokenSentences(text, options.language);
+    for (let index = 0; index < sentences.length; index++) {
+      if (generation !== this.playback) throw new VoiceSpeechError("aborted");
+      await this.speakSentence(synth, sentences[index], options, index === 0);
+    }
+  }
+
+  private speakSentence(
+    synth: SpeechSynthesis,
+    text: string,
+    options: SynthesisOptions,
+    first: boolean,
+  ): Promise<void> {
     return new Promise((resolve, reject) => {
       let done = false;
       const utterance = new SpeechSynthesisUtterance(text.slice(0, 1_500));
@@ -491,14 +617,15 @@ export class VoiceSpeech {
       utterance.rate = Number.isFinite(options.rate)
         ? Math.min(2, Math.max(0.5, options.rate))
         : 1;
-      const voices = this.voices();
-      const locale = options.language.toLowerCase();
-      const voice =
-        voices.find((item) => item.voiceURI === options.voiceURI) ??
-        voices.find((item) => item.lang.toLowerCase() === locale) ??
-        voices.find((item) =>
-          item.lang.toLowerCase().startsWith(`${locale.split("-")[0]}-`),
-        );
+      utterance.pitch =
+        options.pitch !== undefined && Number.isFinite(options.pitch)
+          ? Math.max(0.5, Math.min(1.5, options.pitch))
+          : 1;
+      const voice = chooseVoice(
+        this.voices(),
+        options.language,
+        options.voiceURI,
+      );
       if (voice) utterance.voice = voice;
       const timer = setTimeout(
         () => settle(new VoiceSpeechError("timeout"), true),
@@ -508,7 +635,7 @@ export class VoiceSpeech {
         if (done) return;
         done = true;
         clearTimeout(timer);
-        utterance.onend = utterance.onerror = null;
+        utterance.onstart = utterance.onend = utterance.onerror = null;
         this.interruptSpeech = null;
         if (cancel) synth.cancel();
         if (error) reject(error);
@@ -517,6 +644,7 @@ export class VoiceSpeech {
 
       this.interruptSpeech = () =>
         settle(new VoiceSpeechError("aborted"), true);
+      utterance.onstart = first && options.onStart ? options.onStart : null;
       utterance.onend = () => settle();
       utterance.onerror = () => settle(new VoiceSpeechError("synthesis"));
       try {
@@ -532,10 +660,12 @@ export class VoiceSpeech {
   }
 
   stopSpeaking(): void {
+    this.playback++;
     this.interruptSpeech?.();
   }
 
   cancel(): void {
+    this.endInterruptionMonitor();
     this.capture?.abort();
     this.stopSpeaking();
   }
