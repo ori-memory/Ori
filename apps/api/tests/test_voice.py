@@ -1,15 +1,26 @@
+from collections.abc import AsyncGenerator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
-from uuid import uuid4
+from threading import Barrier
+from typing import cast
+from uuid import UUID, uuid4
 from wave import open as wav_open
 
 import httpx
 import ori_api.voice_routes as voice_routes
 import pytest
+from fastapi import Request
+from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
 from ori_api.config import get_settings
+from ori_api.database import SessionLocal
 from ori_api.errors import ApiError
+from ori_api.identity import Identity
+from ori_api.models import VoiceAction
 from ori_api.services import voice_provider
+from ori_api.voice_models import VoiceReplyRequest
+from pydantic import SecretStr
 
 
 @pytest.fixture
@@ -150,3 +161,103 @@ async def test_upstream_deltas_keep_spaces_and_require_terminal_event() -> None:
     assert [part async for part in stream] == ["Hello", " World"]
     with pytest.raises(ValueError, match="Incomplete provider stream"):
         _ = [part async for part in voice_provider.reply_deltas(httpx.Response(200, text=data))]
+
+
+@pytest.mark.asyncio
+async def test_closing_voice_reply_closes_upstream_stream(monkeypatch: pytest.MonkeyPatch) -> None:
+    closed = False
+
+    async def scripted_reply(*args):
+        nonlocal closed
+        try:
+            yield "First synthetic delta"
+            yield "Unsent synthetic delta"
+        finally:
+            closed = True
+
+    monkeypatch.setattr(voice_routes, "stream_reply", scripted_reply)
+    settings = get_settings().model_copy(
+        update={
+            "voice_enabled": True,
+            "voice_groq_free_tier": True,
+            "groq_api_key": SecretStr("fixture-only"),
+        }
+    )
+    request = Request({"type": "http", "headers": [(b"accept", b"text/event-stream")]})
+    reply = await voice_routes.voice_reply(
+        request, VoiceReplyRequest(message="A synthetic question"), Identity("fixture"), settings
+    )
+    assert isinstance(reply, StreamingResponse)
+    body = cast(AsyncGenerator[str, None], reply.body_iterator)
+    try:
+        assert "First synthetic delta" in await anext(body)
+    finally:
+        await body.aclose()
+    assert closed
+
+
+def test_voice_expiration_rejects_confirmation(client: TestClient, enabled: None) -> None:
+    headers = {"X-Dev-User": f"voice-expiry-{uuid4()}", "Idempotency-Key": str(uuid4())}
+    response = client.post(
+        "/v1/voice/actions", headers=headers, json={"kind": "task", "title": "Expired fixture"}
+    )
+    assert response.status_code == 201
+    action_id = UUID(response.json()["id"])
+    with SessionLocal() as session:
+        action = session.get(VoiceAction, action_id)
+        assert action is not None
+        action.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+        session.commit()
+    result = client.post(f"/v1/voice/actions/{action_id}/confirm", headers=headers)
+    assert result.status_code == 409
+    assert result.json()["error"]["code"] == "voice_action_closed"
+    assert client.get("/v1/tasks", headers=headers).json() == []
+
+
+def test_simultaneous_voice_confirms_create_one_record(client: TestClient, enabled: None) -> None:
+    headers = {"X-Dev-User": f"voice-concurrent-{uuid4()}", "Idempotency-Key": str(uuid4())}
+    preview = client.post(
+        "/v1/voice/actions", headers=headers, json={"kind": "task", "title": "Concurrent fixture"}
+    )
+    assert preview.status_code == 201
+    endpoint = f"/v1/voice/actions/{preview.json()['id']}/confirm"
+    start = Barrier(2, timeout=5)
+
+    def confirm() -> httpx.Response:
+        start.wait()
+        return client.post(endpoint, headers=headers)
+
+    with ThreadPoolExecutor(2) as pool:
+        first, second = pool.submit(confirm), pool.submit(confirm)
+        responses = [first.result(timeout=10), second.result(timeout=10)]
+    assert [response.status_code for response in responses] == [200, 200]
+    assert responses[0].json() == responses[1].json()
+    assert [entry["id"] for entry in client.get("/v1/tasks", headers=headers).json()] == [
+        responses[0].json()["record_id"]
+    ]
+
+
+@pytest.mark.asyncio
+async def test_provider_timeout_redacted_and_releases_active_slot(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    guard = voice_provider.ProviderGuard()
+    monkeypatch.setitem(voice_provider.guards, "chat", guard)
+    settings = get_settings().model_copy(
+        update={
+            "voice_enabled": True,
+            "voice_groq_free_tier": True,
+            "groq_api_key": SecretStr("fixture-only"),
+        }
+    )
+
+    async def timeout(*args, **kwargs):
+        raise httpx.ReadTimeout("fixture details must stay private")
+
+    monkeypatch.setattr(voice_provider, "fetch_response", timeout)
+    with pytest.raises(ApiError) as failure:
+        await voice_provider.call_groq(settings, "synthetic", "chat", "chat/completions")
+    assert failure.value.code == "voice_provider_timeout"
+    assert failure.value.status_code == 504
+    assert "fixture" not in failure.value.message
+    assert not guard.active

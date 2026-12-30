@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import AsyncIterator
+from contextlib import aclosing
 from typing import Annotated
 from uuid import UUID
 
@@ -125,8 +126,9 @@ async def voice_reply(
 
         async def events() -> AsyncIterator[str]:
             try:
-                async for delta in stream_reply(settings, identity.subject, messages):
-                    yield f"event: delta\ndata: {json.dumps(delta)}\n\n"
+                async with aclosing(stream_reply(settings, identity.subject, messages)) as upstream:
+                    async for delta in upstream:
+                        yield f"event: delta\ndata: {json.dumps(delta)}\n\n"
             except ApiError as exc:
                 failure = {"code": exc.code, "message": exc.message, "status": exc.status_code}
                 yield f"event: failed\ndata: {json.dumps(failure)}\n\n"

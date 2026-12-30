@@ -148,15 +148,15 @@ def create_record(session: Session, subject: str, action: VoiceActionInput) -> U
 
 
 def confirm_action(session: Session, subject: str, action_id: UUID) -> VoiceActionResult:
-    row = locked_action(session, subject, action_id)
-    kind = kind_adapter.validate_python(row.kind)
-    if row.status == "confirmed" and row.record_id is not None:
-        return VoiceActionResult(id=row.id, kind=kind, record_id=row.record_id)
-    if row.status != "pending" or row.expires_at <= datetime.now(UTC) or row.payload is None:
-        raise ApiError(409, "voice_action_closed", "The preview was cancelled or expired.")
     try:
-        # Limit contention while preserving one transaction for the record and receipt.
+        # Bound waiting for the receipt lock as well as the write itself.
         session.execute(select(func.set_config("statement_timeout", "5000", True)))
+        row = locked_action(session, subject, action_id)
+        kind = kind_adapter.validate_python(row.kind)
+        if row.status == "confirmed" and row.record_id is not None:
+            return VoiceActionResult(id=row.id, kind=kind, record_id=row.record_id)
+        if row.status != "pending" or row.expires_at <= datetime.now(UTC) or row.payload is None:
+            raise ApiError(409, "voice_action_closed", "The preview was cancelled or expired.")
         record_id = create_record(session, subject, action_adapter.validate_python(row.payload))
         row.record_id = record_id
         row.status = "confirmed"

@@ -5,7 +5,7 @@ import json
 import logging
 import re
 import wave
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncGenerator, AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from io import BytesIO
@@ -383,7 +383,7 @@ async def reply_deltas(response: httpx.Response) -> AsyncIterator[str]:
 
 async def stream_reply(
     settings: Settings, subject: str, messages: list[dict[str, str]]
-) -> AsyncIterator[str]:
+) -> AsyncGenerator[str, None]:
     async with (
         provider_session(settings, subject, "chat") as (client, guard),
         client.stream(
