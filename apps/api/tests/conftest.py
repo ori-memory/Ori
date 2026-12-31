@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 os.environ.setdefault("ORI_ENV", "test")
 os.environ.setdefault("ORI_DATABASE_PROVIDER", "sqlite")
 os.environ.setdefault("ORI_SQLITE_PATH", "/tmp/ori-api-test.sqlite3")
+os.environ.setdefault("VOICE_ENABLED", "false")
 
 Path("/tmp/ori-api-test.sqlite3").unlink(missing_ok=True)
 

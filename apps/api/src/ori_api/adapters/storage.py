@@ -1,6 +1,6 @@
+import os
 from contextlib import suppress
 from functools import lru_cache
-from os import link
 from pathlib import Path
 from re import fullmatch
 from tempfile import NamedTemporaryFile
@@ -35,9 +35,13 @@ class LocalStorageAdapter:
 
     def _path(self, blob_key: str, owner_id: str | None = None) -> Path:
         validate_blob_key(blob_key)
-        root = self.base_dir if owner_id is None else self.base_dir / owner_id
+        root = self.base_dir if owner_id is None else (self.base_dir / owner_id).resolve()
+        if not root.is_relative_to(self.base_dir):
+            raise ValueError("Invalid storage owner identifier.")
         root.mkdir(parents=True, exist_ok=True)
-        owner_path = root / blob_key
+        owner_path = (root / blob_key).resolve()
+        if not owner_path.is_relative_to(root):
+            raise ValueError("Invalid storage path.")
         if owner_id is not None and not owner_path.exists():
             legacy_path = self.base_dir / blob_key
             if legacy_path.is_file():
@@ -46,12 +50,31 @@ class LocalStorageAdapter:
 
     def upload(self, blob_key: str, content: bytes, *, owner_id: str | None = None) -> None:
         destination = self._path(blob_key, owner_id)
-        with NamedTemporaryFile(dir=self.base_dir, delete=False) as staged:
+        if destination.exists():
+            raise FileExistsError(blob_key)
+        with NamedTemporaryFile(dir=destination.parent, delete=False) as staged:
             temporary = Path(staged.name)
+            reserved = False
             try:
                 staged.write(content)
+                staged.flush()
+                os.fsync(staged.fileno())
                 staged.close()
-                link(temporary, destination)
+                try:
+                    os.link(temporary, destination)
+                except PermissionError:
+                    if os.name != "nt":
+                        raise
+                    # Windows sandboxes/filesystems can deny hard links (WinError 5);
+                    # reserve exclusively with O_EXCL, then atomically replace.
+                    fd = os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+                    os.close(fd)
+                    reserved = True
+                    os.replace(temporary, destination)
+            except Exception:
+                if reserved:
+                    destination.unlink(missing_ok=True)
+                raise
             finally:
                 staged.close()
                 temporary.unlink(missing_ok=True)

@@ -9,6 +9,14 @@ from sqlalchemy.orm import Session, sessionmaker
 from ori_api.config import get_settings
 from ori_api.models import Base
 
+def normalize_database_url(database_url: str) -> str:
+    if database_url.startswith("postgres://"):
+        return "postgresql+psycopg://" + database_url[len("postgres://") :]
+    if database_url.startswith("postgresql://"):
+        return "postgresql+psycopg://" + database_url[len("postgresql://") :]
+    return database_url
+
+
 settings = get_settings()
 provider = settings.database_provider.lower()
 sqlite_write_lock = RLock()
@@ -42,7 +50,7 @@ if provider == "sqlite":
         cursor.execute(f"PRAGMA busy_timeout={settings.sqlite_busy_timeout_ms}")
         cursor.close()
 else:
-    database_url = settings.database_url
+    database_url = normalize_database_url(settings.database_url)
     parsed = urlsplit(database_url)
     connect_args: dict[str, object] = {
         "connect_timeout": settings.postgres_connect_timeout_seconds,

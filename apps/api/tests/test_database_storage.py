@@ -1,5 +1,7 @@
 from uuid import uuid4
 
+import pytest
+
 from ori_api.adapters.storage import LocalStorageAdapter
 from ori_api.config import get_settings
 from ori_api.database import engine, initialize_database
@@ -56,3 +58,38 @@ def test_local_storage_is_owner_scoped(tmp_path) -> None:
     assert not storage.exists(key, owner_id="owner-b")
     storage.delete(key, owner_id="owner-a")
     assert not storage.exists(key, owner_id="owner-a")
+
+
+def test_local_storage_rejects_duplicate_and_preserves_integrity(tmp_path) -> None:
+    storage = LocalStorageAdapter(str(tmp_path))
+    key = f"{uuid4()}.txt"
+    payload = b"original-content-\x00\x01\x02"
+    storage.upload(key, payload, owner_id="owner-a")
+    with pytest.raises(FileExistsError):
+        storage.upload(key, b"overwrite-attempt", owner_id="owner-a")
+    assert storage.download(key, owner_id="owner-a") == payload
+
+
+def test_local_storage_rejects_path_traversal(tmp_path) -> None:
+    storage = LocalStorageAdapter(str(tmp_path))
+    key = f"{uuid4()}.txt"
+    with pytest.raises(ValueError, match="Invalid storage owner"):
+        storage.upload(key, b"x", owner_id="../escape")
+    with pytest.raises(ValueError, match="Invalid storage identifier"):
+        storage.upload("../bad.txt", b"x", owner_id="owner-a")
+
+
+def test_local_storage_cleans_up_temp_files_on_failure(tmp_path, monkeypatch) -> None:
+    storage = LocalStorageAdapter(str(tmp_path))
+    key = f"{uuid4()}.txt"
+
+    def fail_link(_src, _dst):
+        raise OSError("simulated failure")
+
+    monkeypatch.setattr("ori_api.adapters.storage.os.link", fail_link)
+    with pytest.raises(OSError, match="simulated failure"):
+        storage.upload(key, b"data", owner_id="owner-a")
+
+    assert not storage.exists(key, owner_id="owner-a")
+    leftovers = [p for p in (tmp_path / "owner-a").iterdir()]
+    assert leftovers == []

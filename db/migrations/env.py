@@ -2,6 +2,7 @@ from logging.config import fileConfig
 
 from alembic import context
 from ori_api.config import get_settings
+from ori_api.database import normalize_database_url
 from ori_api.models import Base
 from sqlalchemy import engine_from_config, pool
 
@@ -12,7 +13,8 @@ database_url = settings.database_migration_url or (
     if settings.database_provider == "sqlite"
     else settings.database_url
 )
-config.set_main_option("sqlalchemy.url", database_url)
+database_url = normalize_database_url(database_url)
+config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
