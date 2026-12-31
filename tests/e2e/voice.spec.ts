@@ -11,6 +11,71 @@ test("voice is hidden when the web flag is disabled", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Ori Voice" })).toHaveCount(0);
 });
 
+test("offers explicit Groq recording when browser speech goes undetected", async ({
+  page,
+}) => {
+  test.skip(!voiceEnabled, "Start web and API with voice enabled");
+  await page.addInitScript(() => {
+    class RecordingAudioContext {
+      get audioWorklet() {
+        return {};
+      }
+    }
+    class SilentRecognition {
+      onerror?: (event: { error: string }) => void;
+      start() {
+        this.onerror?.({ error: "no-speech" });
+      }
+      abort() {}
+    }
+    Object.defineProperty(window, "SpeechRecognition", {
+      configurable: true,
+      value: SilentRecognition,
+    });
+    Object.defineProperty(window, "AudioContext", {
+      configurable: true,
+      value: RecordingAudioContext,
+    });
+    Object.defineProperty(window, "AudioWorkletNode", {
+      configurable: true,
+      value: class {},
+    });
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        getUserMedia: () => Promise.reject(new Error("Unexpected capture")),
+      },
+    });
+  });
+  await page.route("**/v1/voice/config", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), transcription_available: true },
+    });
+  });
+  let uploads = 0;
+  await page.route(/\/v1\/voice\/transcribe(?:\?|$)/u, async (route) => {
+    uploads++;
+    await route.abort();
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Ori Voice" }).click();
+  await page.getByRole("button", { name: "Talk", exact: true }).click();
+  const panel = page.getByRole("region", { name: "Ori Voice" });
+  const recovery = page.getByRole("group", { name: "Microphone recovery" });
+  await expect(panel.getByRole("alert")).toContainText(
+    "No speech was detected",
+  );
+  await expect(
+    recovery.getByRole("button", { name: "Record and send audio to Groq" }),
+  ).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "Talk", exact: true }),
+  ).toBeEnabled();
+  expect(uploads).toBe(0);
+});
+
 test("records native speech API availability and preserves the typed fallback", async ({
   page,
   browser,
@@ -165,9 +230,10 @@ test("voice keeps workspace actions behind confirmation on mobile", async ({
   });
   await page.route("**/v1/voice/reply", async (route) => {
     const headers = {
-      "Access-Control-Allow-Origin": "http://127.0.0.1:43100",
+      "Access-Control-Allow-Origin":
+        route.request().headers().origin ?? "http://127.0.0.1:43100",
       "Access-Control-Allow-Methods": "POST, OPTIONS",
-      "Access-Control-Allow-Headers": "content-type, authorization",
+      "Access-Control-Allow-Headers": "content-type, authorization, x-dev-user",
     };
     if (route.request().method() === "OPTIONS") {
       await route.fulfill({ status: 204, headers });

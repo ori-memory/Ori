@@ -18,6 +18,7 @@ from ori_api.errors import ApiError
 from ori_api.identity import Identity, get_identity
 from ori_api.schemas import ErrorEnvelope
 from ori_api.services.voice_actions import cancel_action, confirm_action, preview_action
+from ori_api.services.voice_intent import resolve_voice_intent
 from ori_api.services.voice_provider import (
     generate_reply,
     max_audio_bytes,
@@ -27,13 +28,24 @@ from ori_api.services.voice_provider import (
     validate_wav,
     workspace_context,
 )
+from ori_api.services.voice_shortcuts import (
+    create_shortcut,
+    delete_shortcut,
+    list_shortcuts,
+    update_shortcut,
+)
 from ori_api.voice_models import (
     VoiceActionInput,
     VoiceActionPreview,
     VoiceActionResult,
     VoiceConfigResponse,
+    VoiceIntentRequest,
+    VoiceIntentResolution,
     VoiceReplyRequest,
     VoiceReplyResponse,
+    VoiceShortcutInput,
+    VoiceShortcutResponse,
+    VoiceShortcutUpdate,
     VoiceTranscriptResponse,
 )
 
@@ -58,6 +70,39 @@ def enabled_settings() -> Settings:
 Enabled = Annotated[Settings, Depends(enabled_settings)]
 
 
+@router.get("/shortcuts")
+def voice_shortcuts(
+    identity: Authenticated, settings: Enabled, session: Db
+) -> list[VoiceShortcutResponse]:
+    return list_shortcuts(session, identity.subject)
+
+
+@router.post("/shortcuts", status_code=201)
+def voice_shortcut_create(
+    data: VoiceShortcutInput, identity: Authenticated, settings: Enabled, session: Db
+) -> VoiceShortcutResponse:
+    return create_shortcut(session, identity.subject, data)
+
+
+@router.put("/shortcuts/{shortcut_id}")
+def voice_shortcut_update(
+    shortcut_id: UUID,
+    data: VoiceShortcutUpdate,
+    identity: Authenticated,
+    settings: Enabled,
+    session: Db,
+) -> VoiceShortcutResponse:
+    return update_shortcut(session, identity.subject, shortcut_id, data)
+
+
+@router.delete("/shortcuts/{shortcut_id}", status_code=204)
+def voice_shortcut_delete(
+    shortcut_id: UUID, revision: UUID, identity: Authenticated, settings: Enabled, session: Db
+) -> Response:
+    delete_shortcut(session, identity.subject, shortcut_id, revision)
+    return Response(status_code=204)
+
+
 @router.get("/config")
 def voice_config(identity: Authenticated) -> VoiceConfigResponse:
     settings = get_settings()
@@ -69,7 +114,19 @@ def voice_config(identity: Authenticated) -> VoiceConfigResponse:
         max_audio_seconds=settings.voice_max_audio_seconds,
         continuous_enabled=settings.voice_enable_continuous_mode,
         local_commands_enabled=settings.voice_enable_local_commands,
+        intent_resolution_available=settings.voice_intent_ready,
     )
+
+
+@router.post("/intent")
+async def voice_intent(
+    data: VoiceIntentRequest, identity: Authenticated, settings: Enabled
+) -> VoiceIntentResolution:
+    if not settings.voice_intent_ready:
+        raise ApiError(
+            503, "voice_intent_unavailable", "Workspace intent resolution is unavailable."
+        )
+    return await resolve_voice_intent(settings, identity.subject, data)
 
 
 @router.post(

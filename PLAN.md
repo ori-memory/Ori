@@ -114,6 +114,9 @@ Later capabilities must extend the same conversation, source, and memory contrac
 1. **Controllable memory:** save, inspect, edit, retrieve, supersede, and delete durable personal context.
 2. **Images:** extract useful information from screenshots and photographs with visible source grounding.
 3. **Voice (M5):** add a feature-flagged assistant with browser speech, direct access to authorized ORI workspace operations, and optional Groq transcription and reasoning on a confirmed free-plan account. Voice panel history is session-local. Normal text conversations retain their existing persisted history.
+   The universal workspace extension adds navigation, numbered controls, form dictation and confirmation for eligible interactions. The feature inventory records the scope, browser-owned actions, and remaining gaps.
+   The productivity extension builds daily and recovery plans, briefings, search, and reusable voice shortcuts using the signed-in workspace. A plan starts as a proposal. Saving or changing workspace records requires explicit confirmation. Shortcuts are session-local by default, with optional account storage for approved read-only actions. Drafts and voice activity are scoped to the open voice session.
+   When the optional intent resolver is enabled, unclear workspace requests may be sent to Groq for a read-only proposal or clarification. Ori asks for clarification when a request cannot be matched safely.
 4. **Personal overview and goals:** organize existing commitments and situations; do not create a separate task-manager product.
 5. **Connected services:** read approved calendar, email, or files with explicit scopes and revocation.
 6. **Controlled actions:** propose and execute narrow actions only after permission, preview, confirmation, and audit behavior are designed.

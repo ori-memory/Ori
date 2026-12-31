@@ -1,3 +1,4 @@
+/* Hallmark · Ori Workbench · redesign: full · scope: app */
 .dialog {
   width: min(540px, calc(100% - 32px));
   max-height: calc(100dvh - 48px);
@@ -7,11 +8,10 @@
   border-radius: 12px;
   background: var(--background);
   color: var(--text);
-  box-shadow: 0 24px 80px #20291b26;
 }
 
 .dialog::backdrop {
-  background: #22281f66;
+  background: var(--scrim);
 }
 
 .header {
@@ -29,6 +29,7 @@
   font-size: 25px;
   font-weight: 400;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .header button {
@@ -46,6 +47,20 @@
 .header button:hover {
   background: var(--surface-raised);
   color: var(--text);
+}
+
+.dialog :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.dialog button:active:not(:disabled) {
+  outline-offset: 1px;
+}
+
+.dialog button:disabled {
+  background: var(--surface-raised);
+  color: var(--muted);
 }
 
 .body {

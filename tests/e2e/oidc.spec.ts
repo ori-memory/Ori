@@ -1,5 +1,16 @@
 import { expect, test } from "@playwright/test";
 
+test("requires a bearer token for structured intent even with a development header", async ({
+  request,
+}) => {
+  const api = process.env.ORI_E2E_API_URL ?? "http://127.0.0.1:43101";
+  const response = await request.post(api + "/v1/voice/intent", {
+    headers: { "X-Dev-User": "synthetic-unverified-user" },
+    data: { transcript: "Find my notes", language: "en-IN" },
+  });
+  expect(response.status()).toBe(401);
+});
+
 test("sign in, persist a streamed turn, sign out, and isolate accounts", async ({
   page,
 }) => {

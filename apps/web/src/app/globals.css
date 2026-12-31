@@ -1,20 +1,73 @@
+/* Hallmark · Ori Workbench · redesign: full · scope: app · nav: workspace rail · footer: none */
+/* The workspace uses a spruce rail and warm paper so controls and work have distinct surfaces. */
+/* Hallmark · dropped handleDelete(goal.id, handleDelete(note.id, handleDelete(reminder.id, handleDelete(task.id · The four inline callbacks now pass the explicit voice confirmation to the same delete functions. */
+/* Hallmark · dropped handleToggleTaskInDetail(task), handleToggleComplete(goal), handleToggleComplete(task) · The three controls still call their existing handlers and now pass the confirmed inverse and record revision. */
 :root {
   color-scheme: light;
-  --background: #faf9f6;
+  --background: #f8f6ef;
   --surface: #ffffff;
-  --surface-raised: #f1f0e9;
-  --sidebar: #f0efe8;
-  --border: #deded4;
-  --text: #262b25;
-  --muted: #73786e;
-  --accent: #3e5645;
-  --accent-soft: #e5eadf;
+  --surface-raised: #eeeae0;
+  --sidebar: #e9eee5;
+  --border: #d5d9cd;
+  --border-strong: #a7afa1;
+  --text: #232d25;
+  --muted: #545f55;
+  --accent: #234c39;
+  --accent-hover: #163726;
+  --accent-soft: #dce9de;
   --danger: #a53f32;
-  --success: #3e6546;
-  --warning: #8a641d;
-  --font-body: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --danger-soft: #f3e2d9;
+  --success: #305c3e;
+  --warning: #76531d;
+  --warning-soft: #f4e5c9;
+  --shadow-soft: #253a2526;
+  --scrim: #182d235c;
+  --focus-halo: #234c3926;
+  --font-body: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   --font-editorial:
     "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+  --dark-background: #181f1b;
+  --dark-surface: #222b25;
+  --dark-surface-raised: #2e3931;
+  --dark-sidebar: #19251e;
+  --dark-border: #48594d;
+  --dark-border-strong: #83978a;
+  --dark-text: #eef3ed;
+  --dark-muted: #bdcbbf;
+  --dark-accent: #aee0bd;
+  --dark-accent-hover: #c1eed0;
+  --dark-accent-soft: #354e3d;
+  --dark-danger: #ffc1ae;
+  --dark-danger-soft: #573a33;
+  --dark-success: #b3e4bc;
+  --dark-warning: #f4d6a1;
+  --dark-warning-soft: #52432f;
+  --dark-shadow-soft: #10181380;
+  --dark-scrim: #08110bc2;
+  --dark-focus-halo: #aee0bd40;
+}
+
+:root[data-ori-theme="dark"] {
+  color-scheme: dark;
+  --background: var(--dark-background);
+  --surface: var(--dark-surface);
+  --surface-raised: var(--dark-surface-raised);
+  --sidebar: var(--dark-sidebar);
+  --border: var(--dark-border);
+  --border-strong: var(--dark-border-strong);
+  --text: var(--dark-text);
+  --muted: var(--dark-muted);
+  --accent: var(--dark-accent);
+  --accent-hover: var(--dark-accent-hover);
+  --accent-soft: var(--dark-accent-soft);
+  --danger: var(--dark-danger);
+  --danger-soft: var(--dark-danger-soft);
+  --success: var(--dark-success);
+  --warning: var(--dark-warning);
+  --warning-soft: var(--dark-warning-soft);
+  --shadow-soft: var(--dark-shadow-soft);
+  --scrim: var(--dark-scrim);
+  --focus-halo: var(--dark-focus-halo);
 }
 
 * {
@@ -23,6 +76,7 @@
 
 html,
 body {
+  overflow-x: clip;
   min-height: 100%;
   margin: 0;
 }
@@ -54,7 +108,8 @@ textarea:disabled {
 }
 
 button:disabled {
-  opacity: 0.45;
+  background: var(--surface-raised);
+  color: var(--muted);
 }
 
 button,
@@ -70,8 +125,13 @@ select {
   outline-offset: 4px;
 }
 
+button:active:not(:disabled) {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+
 ::selection {
-  background: #dae3d2;
+  background: var(--accent-soft);
 }
 
 svg {

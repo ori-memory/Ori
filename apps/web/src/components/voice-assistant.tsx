@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useRef, useState } from "react";
+import type { VoiceNavigate } from "@/lib/voice/use-workspace-voice";
 import type { VoiceView } from "@/lib/voice/routing";
 import styles from "./voice-assistant.module.css";
 
@@ -13,9 +14,11 @@ const VoicePanel = dynamic(
 export function VoiceAssistant({
   navigate,
   changed,
+  activeSection,
 }: {
-  navigate: (view: VoiceView | "back") => void;
+  navigate: VoiceNavigate;
   changed: () => void;
+  activeSection: VoiceView;
 }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -26,7 +29,12 @@ export function VoiceAssistant({
   return (
     <>
       {open && (
-        <VoicePanel close={close} navigate={navigate} changed={changed} />
+        <VoicePanel
+          close={close}
+          navigate={navigate}
+          changed={changed}
+          activeSection={activeSection}
+        />
       )}
       <button
         ref={button}

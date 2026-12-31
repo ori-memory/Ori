@@ -9,13 +9,13 @@ export function VoiceDiagnostics({
   trace,
   interim,
   language,
-  level,
+  recordingLevel,
   recognition,
 }: {
   trace: VoiceTrace | null;
   interim: string;
   language: string;
-  level: number;
+  recordingLevel?: number;
   recognition: boolean;
 }) {
   const [permission, setPermission] = useState("Unavailable");
@@ -74,35 +74,39 @@ export function VoiceDiagnostics({
       aria-label="Development voice diagnostics"
     >
       <strong>Development diagnostics</strong>
+      <div>Microphone {input}</div>
+      <div>Microphone permission {permission}</div>
       <div>
-        Microphone {input} · permission {permission} · level{" "}
-        {Math.round(level * 100)}%
+        {recordingLevel !== undefined
+          ? `recording level ${Math.round(recordingLevel * 100)}%`
+          : trace?.provider === "browser"
+            ? "browser recognition does not report an input level"
+            : "no active Groq recording"}
       </div>
-      <div>
-        Recognition {recognition ? "available" : "unavailable"} · language{" "}
-        {language} · provider {trace?.provider ?? "idle"}
-      </div>
+      <div>Recognition {recognition ? "available" : "unavailable"}</div>
+      <div>Language {language}</div>
+      <div>Provider {trace?.provider ?? "idle"}</div>
       <div>
         Interim {interim || "—"} · final {trace?.transcript || "—"}
       </div>
       <div>
         Intent {trace?.intent ?? "—"} · tool {trace?.tool ?? "—"}
       </div>
+      <div>Speech end to transcript {ms(detection)}</div>
       <div>
-        Speech end to transcript {ms(detection)} · routing{" "}
-        {ms(trace?.routingMs)} · processing {ms(trace?.processingMs)}
+        Routing {ms(trace?.routingMs)} and processing {ms(trace?.processingMs)}
       </div>
+      <div>First AI delta {ms(trace?.firstAiDeltaMs)}</div>
       <div>
-        First AI delta {ms(trace?.firstAiDeltaMs)} · playback startup{" "}
-        {ms(trace?.ttsStartMs)} · total {ms(total)}
+        Playback startup {ms(trace?.ttsStartMs)} and total {ms(total)}
       </div>
       {trace?.backend?.map(({ operation, started, finished }, index) => (
         <div key={index}>
-          {operation} started +{ms(started - trace.started)} · finished{" "}
+          {operation} started +{ms(started - trace.started)} and finished{" "}
           {finished === undefined
             ? "Unavailable"
             : `+${ms(finished - trace.started)}`}{" "}
-          · duration{" "}
+          with duration{" "}
           {ms(finished === undefined ? undefined : finished - started)}
         </div>
       ))}
@@ -113,9 +117,9 @@ export function VoiceDiagnostics({
             ? undefined
             : trace.routedAt - trace.started,
         )}{" "}
-        into turn · speech end to playback end {ms(voiceRoundTrip)} · audible
-        onset requires listening
+        into turn. Speech end to playback end {ms(voiceRoundTrip)}.
       </div>
+      <div>Audible onset requires listening.</div>
       {trace?.error && <div>Error {trace.error}</div>}
     </section>
   );

@@ -10,6 +10,7 @@ Use the normal ORI setup from the root README. Apply `uv run alembic -c apps/api
 | `VOICE_ENABLE_CONTINUOUS_MODE` | `false` | Makes the optional hands-free setting available |
 | `NEXT_PUBLIC_VOICE_EXPERIMENTAL_BARGE_IN` | `false` | Exposes a per-session, headphones-only interruption experiment. Rebuild the web bundle after changing it. |
 | `VOICE_ENABLE_LOCAL_COMMANDS` | `true` | Local shortcuts. Confirmation, cancellation and stop remain explicit controls. |
+| `VOICE_ENABLE_INTENT_RESOLUTION` | `false` | Optional Groq classification for unclear workspace requests on the supported GPT-OSS models. Explicit writes still use local previews and confirmation. |
 | `VOICE_STT_FALLBACK` / `VOICE_LLM_PROVIDER` | `groq` | Use `none` to disable the relevant optional call |
 | `VOICE_STT_MODEL` / `VOICE_LLM_MODEL` | `whisper-large-v3-turbo` / `openai/gpt-oss-20b` | Server model IDs |
 | `VOICE_MAX_COMPLETION_TOKENS` | `400` | Bounded provider reply budget |
@@ -17,7 +18,11 @@ Use the normal ORI setup from the root README. Apply `uv run alembic -c apps/api
 
 Set `VOICE_ENABLED=true` in the API/worker environment and `NEXT_PUBLIC_VOICE_ENABLED=true` in `apps/web/.env.local` or the build environment. Browser speech, typed input, direct workspace commands, and confirmation work without a Groq key. Browser recognition and playback depend on installed browser/system support. If unavailable, use the panel's text input; an enabled Groq recording option requires separate consent each time.
 
+To retain a shortcut across sessions, select **Save to my account** while creating it. The account can have up to 12 saved shortcuts. These store an approved action, name and enabled state. A release rollback can disable Voice with the web and API flags and retain the shortcut table. Downgrading migration `0006_voice_shortcuts` drops saved shortcuts.
+
 Common commands accept English, Hindi, Telugu, and documented mixed-language phrases. For example, type **Kal subah 9 baje meeting ka reminder lagao**, **Repu morning 9 ki meeting reminder pettu**, or **Ee week goals enti?** Relative dates use the browser's local timezone. Choose the recognition language in Settings. Selected reads and preview instructions use localized text. For unavailable synthesis voices, keep the text visible and select an installed voice or switch off playback. Goal status summaries and some clarification messages are in English.
+
+Use **What can I do here?** for the current view. **Show numbers** labels visible registered controls. Say **Choose number three** to select one. In a form, use commands such as **Set priority to high**, **Read the form**, and **Save this**. **Dictate into content** directs later speech into that field until **Finish dictation**. Submissions and destructive operations require **Confirm action**. The [feature inventory](VOICE_FEATURE_INVENTORY.md) lists available commands and exclusions.
 
 For optional Groq access, verify your account remains on the free plan with billing disabled, confirm the model IDs, store the key on the server, and set `VOICE_GROQ_FREE_TIER=true`. The application cannot verify your billing plan through that key. The documented free-plan allowances are account-specific and can change. [Groq supported models](https://console.groq.com/docs/models) · [Groq rate limits](https://console.groq.com/docs/rate-limits)
 
@@ -36,6 +41,8 @@ On a deployment, apply the migration, configure the API and worker environment, 
 Use an isolated database and an authorized browser session. In a native development shell, set `VOICE_ENABLED=true`, `NEXT_PUBLIC_VOICE_ENABLED=true` and `VOICE_GROQ_FREE_TIER=false`, then run `pwsh -File scripts/dev.ps1 -WebPort 43200 -ApiPort 43201`. Open [the local workspace](http://127.0.0.1:43200), expand **Ori Voice**, then enable **Settings → Development diagnostics**. The browser's recognizer may use its own service. [MDN microphone capture and permissions](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia)
 
 Verify permission denial, then grant it and use Talk. Use the same synthetic utterance at ordinary volume, quickly, slowly, with pauses, and with background noise. Try a one-word cancellation, a long note, a time correction, and two consecutive commands. Unplug or switch a removable microphone during capture and check that capture stops or an error appears. Record the final transcript and preview separately from what you heard from playback. Repeat permission changes only on the isolated test origin.
+
+When browser recognition times out, the optional **Record and send audio to Groq** button appears beside the error. The microphone level is measured during Groq recording. Click **Done listening** to send that recording to Groq for transcription.
 
 Use the worksheet in [VOICE_TESTING.md](VOICE_TESTING.md) for the six language groups. To test manual interruption, enable **Speak responses**, ask for available commands, click **Interrupt** while playback is audible, then give a new command. Test experimental automatic interruption only with the separate build switch, explicit in-session opt-in and headphones. Record false activations and missed interruptions separately. The diagnostics measure browser callbacks. Audible onset requires a physical observation.
 

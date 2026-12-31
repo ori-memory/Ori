@@ -1,5 +1,13 @@
 "use client";
 
+import {
+  hasWorkspaceConfirmation,
+  publishVoiceCompletion,
+  takeWorkspaceConfirmation,
+  type WorkspaceConfirmation,
+  voiceControl,
+} from "@/lib/voice/workspace-capabilities";
+
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import {
   ApiFailure,
@@ -149,6 +157,7 @@ export function TasksWorkspace() {
         description: description.trim() || null,
         priority,
         status,
+        expected_updated_at: editingTask.updated_at,
         goal_id: goalId ? goalId : null,
         due_at: dueAt ? new Date(dueAt).toISOString() : null,
       };
@@ -162,18 +171,43 @@ export function TasksWorkspace() {
     }
   };
 
-  const handleToggleComplete = async (task: TaskResponse) => {
-    const nextStatus = task.status === "completed" ? "pending" : "completed";
+  const handleToggleComplete = async (
+    task: TaskResponse,
+    voiceConfirmed?: WorkspaceConfirmation,
+  ) => {
+    const nextStatus =
+      voiceConfirmed?.restore?.control === "task.toggle"
+        ? voiceConfirmed.restore.status
+        : task.status === "completed"
+          ? "pending"
+          : "completed";
     try {
-      await updateTask(task.id, { status: nextStatus });
+      const updated = await updateTask(task.id, {
+        status: nextStatus,
+        expected_updated_at: voiceConfirmed ? task.updated_at : undefined,
+      });
+      if (voiceConfirmed)
+        publishVoiceCompletion({
+          control: "task.toggle",
+          record: updated.id,
+          revision: updated.updated_at,
+          status: task.status,
+        });
       await fetchData();
     } catch (err) {
       setError(errorMessage(err));
     }
   };
 
-  const handleDelete = async (taskId: string, taskTitle: string) => {
-    if (!window.confirm(`Are you sure you want to delete "${taskTitle}"?`)) {
+  const handleDelete = async (
+    taskId: string,
+    taskTitle: string,
+    voiceConfirmed: boolean,
+  ) => {
+    if (
+      !voiceConfirmed &&
+      !window.confirm(`Are you sure you want to delete "${taskTitle}"?`)
+    ) {
       return;
     }
     try {
@@ -205,7 +239,6 @@ export function TasksWorkspace() {
       {/* Workspace Header */}
       <div className="goals-header">
         <div>
-          <p className="section-kicker">One thing at a time</p>
           <h2 className="goals-title">Tasks</h2>
           <p className="goals-subtitle">
             Track actionable items, daily to-dos, and goal-linked executions.
@@ -213,6 +246,7 @@ export function TasksWorkspace() {
         </div>
         <button
           className="create-goal-btn"
+          {...voiceControl("task.new")}
           onClick={openCreateModal}
           aria-label="Create new task"
         >
@@ -231,6 +265,7 @@ export function TasksWorkspace() {
               role="tab"
               aria-selected={statusFilter === s}
               className={`filter-pill ${statusFilter === s ? "active" : ""}`}
+              {...voiceControl("task.filter")}
               onClick={() => setStatusFilter(s)}
             >
               {s === "in_progress"
@@ -244,6 +279,7 @@ export function TasksWorkspace() {
           <div className="goal-filter">
             <label htmlFor="goal-filter-select">Goal:</label>
             <select
+              {...voiceControl("task.goal_filter")}
               id="goal-filter-select"
               value={goalFilter}
               onChange={(e) => setGoalFilter(e.target.value)}
@@ -263,7 +299,12 @@ export function TasksWorkspace() {
       {error && (
         <div className="error-banner" role="alert">
           <span>{error}</span>
-          <button onClick={() => void fetchData()}>Retry</button>
+          <button
+            {...voiceControl("workspace.retry")}
+            onClick={() => void fetchData()}
+          >
+            Retry
+          </button>
         </div>
       )}
 
@@ -273,14 +314,25 @@ export function TasksWorkspace() {
       ) : tasks.length === 0 ? (
         <div className="empty-state">
           <p>No tasks found.</p>
-          <button className="create-goal-inline-btn" onClick={openCreateModal}>
+          <button
+            className="create-goal-inline-btn"
+            {...voiceControl("task.new")}
+            onClick={openCreateModal}
+          >
             Create your first task
           </button>
         </div>
       ) : (
         <ul className="goals-list" aria-label="Tasks list">
           {tasks.map((task) => (
-            <li key={task.id} className="goal-card" data-status={task.status}>
+            <li
+              key={task.id}
+              className="goal-card"
+              data-voice-result={task.id}
+              data-voice-revision={task.updated_at}
+              tabIndex={-1}
+              data-status={task.status}
+            >
               <div className="goal-card-main">
                 <div className="goal-card-header">
                   <h3 className="goal-title">{task.title}</h3>
@@ -350,7 +402,13 @@ export function TasksWorkspace() {
               <div className="goal-actions">
                 <button
                   className="action-btn toggle-btn"
-                  onClick={() => void handleToggleComplete(task)}
+                  {...voiceControl("task.toggle", task.id)}
+                  onClick={(event) =>
+                    void handleToggleComplete(
+                      task,
+                      takeWorkspaceConfirmation(event.nativeEvent),
+                    )
+                  }
                   title={
                     task.status === "completed"
                       ? "Mark as Pending"
@@ -366,6 +424,7 @@ export function TasksWorkspace() {
                 </button>
                 <button
                   className="action-btn edit-btn"
+                  {...voiceControl("task.edit", task.id)}
                   onClick={() => openEditModal(task)}
                   aria-label={`Edit ${task.title}`}
                 >
@@ -373,7 +432,14 @@ export function TasksWorkspace() {
                 </button>
                 <button
                   className="action-btn delete-btn"
-                  onClick={() => void handleDelete(task.id, task.title)}
+                  {...voiceControl("task.delete", task.id)}
+                  onClick={(event) =>
+                    void handleDelete(
+                      task.id,
+                      task.title,
+                      hasWorkspaceConfirmation(event.nativeEvent),
+                    )
+                  }
                   aria-label={`Delete ${task.title}`}
                 >
                   <Icon name="trash" size={14} /> Delete
@@ -391,12 +457,15 @@ export function TasksWorkspace() {
           onClose={closeModals}
         >
           <form
+            data-voice-edit={editingTask?.id}
+            data-voice-revision={editingTask?.updated_at}
             onSubmit={isCreateOpen ? handleCreateSubmit : handleEditSubmit}
             className="goal-form"
           >
             <div className="form-group">
               <label htmlFor="task-title">Title *</label>
               <input
+                {...voiceControl("form.title")}
                 id="task-title"
                 type="text"
                 value={title}
@@ -411,6 +480,7 @@ export function TasksWorkspace() {
             <div className="form-group">
               <label htmlFor="task-description">Description</label>
               <textarea
+                {...voiceControl("form.description")}
                 id="task-description"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
@@ -423,6 +493,7 @@ export function TasksWorkspace() {
               <div className="form-group">
                 <label htmlFor="task-priority">Priority</label>
                 <select
+                  {...voiceControl("form.priority")}
                   id="task-priority"
                   value={priority}
                   onChange={(e) =>
@@ -439,6 +510,7 @@ export function TasksWorkspace() {
                 <div className="form-group">
                   <label htmlFor="task-status">Status</label>
                   <select
+                    {...voiceControl("form.status")}
                     id="task-status"
                     value={status}
                     onChange={(e) =>
@@ -458,6 +530,7 @@ export function TasksWorkspace() {
               <div className="form-group">
                 <label htmlFor="task-goal">Linked Goal</label>
                 <select
+                  {...voiceControl("form.goal")}
                   id="task-goal"
                   value={goalId}
                   onChange={(e) => setGoalId(e.target.value)}
@@ -474,6 +547,7 @@ export function TasksWorkspace() {
               <div className="form-group">
                 <label htmlFor="task-due">Due Date</label>
                 <input
+                  {...voiceControl("form.date")}
                   id="task-due"
                   type="datetime-local"
                   value={dueAt}
@@ -492,12 +566,14 @@ export function TasksWorkspace() {
               <button
                 type="button"
                 className="cancel-btn"
+                {...voiceControl("form.cancel")}
                 onClick={closeModals}
                 disabled={submitting}
               >
                 Cancel
               </button>
               <button
+                {...voiceControl("form.submit")}
                 type="submit"
                 className="submit-btn"
                 disabled={submitting || !title.trim()}

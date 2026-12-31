@@ -219,6 +219,10 @@ Before implementation, decide from observed use whether a goal, situation, or pl
 
 Voice and image work must not create separate persistent memory or conversation stores. Voice action confirmations reuse the application's database and business services.
 
+The M5 voice follow-up uses existing authenticated reads for workspace search, briefings, and schedules. Its local proposals take explicit time budgets and estimates. Existing confirmation receipts remain the persistence boundary for new workspace records. Optional saved voice shortcuts store only an approved action and user-supplied label. See [voice requirement traceability](docs/ORI_VOICE_TRACEABILITY.md) for the verification scope.
+
+The conversational follow-up adds bounded read-only intent resolution and verifies registered controls independently of model quality and physical speech. [Generalization evidence](docs/ORI_VOICE_GENERALIZATION.md)
+
 ## 9. Milestone 6 — Connected services and controlled actions
 
 This work requires new contracts for consent, provider tokens, synchronization, preview, approval, idempotency, and audit. Calendar or email reading comes before any write capability. External actions remain prohibited until the team records those contracts in [ARCHITECTURE.md](ARCHITECTURE.md).

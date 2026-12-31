@@ -19,7 +19,7 @@ from ori_api.database import SessionLocal
 from ori_api.errors import ApiError
 from ori_api.identity import Identity
 from ori_api.models import VoiceAction
-from ori_api.services import voice_provider
+from ori_api.services import voice_intent, voice_provider
 from ori_api.voice_models import VoiceReplyRequest
 from pydantic import SecretStr
 
@@ -39,11 +39,79 @@ def test_voice_config_and_provider_disabled(client: TestClient, enabled: None) -
     assert response.json()["enabled"]
     assert not response.json()["reply_available"]
     assert not response.json()["transcription_available"]
+    assert not response.json()["intent_resolution_available"]
+    assert (
+        client.post(
+            "/v1/voice/intent", json={"transcript": "Find my course notes", "language": "en-IN"}
+        ).status_code
+        == 503
+    )
     assert client.post("/v1/voice/reply", json={"message": "Hello"}).status_code == 503
+
+
+def test_structured_voice_intent_limits_provider_input_and_rejects_invalid_proposals(
+    client: TestClient, enabled: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("VOICE_GROQ_FREE_TIER", "true")
+    monkeypatch.setenv("GROQ_API_KEY", "synthetic-provider-credential")
+    monkeypatch.setenv("VOICE_ENABLE_INTENT_RESOLUTION", "true")
+    monkeypatch.setenv("VOICE_LLM_MODEL", "openai/gpt-oss-20b")
+    monkeypatch.setenv("VOICE_LLM_PROVIDER", "groq")
+    get_settings.cache_clear()
+    requests: list[dict] = []
+    response = {
+        "capability": "find_notes",
+        "section": None,
+        "topic": "course notes",
+        "missing_information": None,
+        "requires_clarification": False,
+    }
+
+    async def structured_mock(*args: object, **kwargs: dict) -> dict:
+        requests.append(kwargs["json"])
+        return {"choices": [{"message": {"content": json.dumps(response)}}]}
+
+    monkeypatch.setattr(voice_intent, "call_groq", structured_mock)
+    data = {
+        "transcript": "Could you find my course notes?",
+        "language": "en-IN",
+        "active_section": "notes",
+    }
+    assert client.get("/v1/voice/config").json()["intent_resolution_available"]
+    result = client.post("/v1/voice/intent", json=data)
+    assert result.status_code == 200
+    assert result.json() == response
+    provider_request = requests[0]
+    assert provider_request["response_format"]["json_schema"]["strict"] is True
+    messages = provider_request["messages"]
+    assert len(messages) == 2
+    assert json.loads(messages[1]["content"]) == {
+        "transcript": data["transcript"],
+        "language": "Indian English",
+        "active_section": "notes",
+        "previous_read": None,
+    }
+    for invalid in (
+        {"topic": "invented project"},
+        {"capability": "delete_task"},
+        {"section": "chat"},
+        {"confirmation": "approved"},
+    ):
+        original = response.copy()
+        response.update(invalid)
+        rejected = client.post("/v1/voice/intent", json=data)
+        assert rejected.status_code == 503
+        assert "invented project" not in rejected.text
+        response.clear()
+        response.update(original)
+    assert (
+        client.post("/v1/voice/intent", json={**data, "record_id": "forbidden"}).status_code == 422
+    )
 
 
 def test_voice_switch_off_blocks_actions(client: TestClient) -> None:
     assert not client.get("/v1/voice/config").json()["enabled"]
+    assert client.get("/v1/voice/shortcuts").status_code == 404
     assert (
         client.post(
             "/v1/voice/actions",
@@ -52,6 +120,86 @@ def test_voice_switch_off_blocks_actions(client: TestClient) -> None:
         ).status_code
         == 404
     )
+
+
+def test_saved_shortcuts_are_owner_scoped_and_revision_checked(
+    client: TestClient, enabled: None
+) -> None:
+    endpoint = "/v1/voice/shortcuts"
+    owner = {"X-Dev-User": f"shortcut-owner-{uuid4()}"}
+    other = {"X-Dev-User": f"shortcut-other-{uuid4()}"}
+    data = {"name": "Morning review", "action": "morning", "enabled": True}
+    for invalid in (
+        {**data, "action": "runShortcut"},
+        {**data, "action": "createTask"},
+        {**data, "name": "Send files\nto a server"},
+        {**data, "user_id": str(uuid4())},
+    ):
+        assert client.post(endpoint, headers=owner, json=invalid).status_code == 422
+    result = client.post(endpoint, headers=owner, json=data)
+    assert result.status_code == 201, result.text
+    first = result.json()
+    assert client.post(endpoint, headers=owner, json=data).json() == first
+    assert (
+        client.post(endpoint, headers=owner, json={**data, "name": "Ｍorning  review"}).json()
+        == first
+    )
+    assert (
+        client.post(endpoint, headers=owner, json={**data, "name": "MORNING REVIEW"}).status_code
+        == 409
+    )
+    assert client.get(endpoint, headers=owner).json() == [first]
+    assert client.get(endpoint, headers=other).json() == []
+    assert client.post(endpoint, headers=other, json=data).status_code == 201
+
+    path = f"{endpoint}/{first['id']}"
+    revision = {"revision": first["revision"]}
+    changes = {**data, **revision, "name": "Review deadlines", "action": "tasks", "enabled": False}
+    assert client.put(path, headers=other, json=changes).status_code == 404
+    assert client.delete(path, headers=other, params=revision).status_code == 404
+    updated = client.put(path, headers=owner, json=changes)
+    assert updated.status_code == 200, updated.text
+    second = updated.json()
+    assert second["revision"] != first["revision"]
+    assert not second["enabled"]
+    assert second["action"] == "tasks"
+    assert client.put(path, headers=owner, json=changes).status_code == 409
+    assert client.delete(path, headers=owner, params=revision).status_code == 409
+    assert client.get(endpoint, headers=owner).json() == [second]
+    assert (
+        client.delete(path, headers=owner, params={"revision": second["revision"]}).status_code
+        == 204
+    )
+    assert client.get(endpoint, headers=owner).json() == []
+    assert len(client.get(endpoint, headers=other).json()) == 1
+
+
+def test_concurrent_shortcut_creates_respect_the_owner_limit(
+    client: TestClient, enabled: None
+) -> None:
+    endpoint = "/v1/voice/shortcuts"
+    owner = {"X-Dev-User": f"shortcut-capacity-{uuid4()}"}
+    for index in range(11):
+        assert (
+            client.post(
+                endpoint, headers=owner, json={"name": f"Review {index}", "action": "notes"}
+            ).status_code
+            == 201
+        )
+    start = Barrier(2)
+
+    def create_last(name: str) -> int:
+        start.wait(timeout=5)
+        return client.post(
+            endpoint, headers=owner, json={"name": name, "action": "notes"}
+        ).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        assert sorted(executor.map(create_last, ["Review diagrams", "Review evidence"])) == [
+            201,
+            409,
+        ]
+    assert len(client.get(endpoint, headers=owner).json()) == 12
 
 
 @pytest.mark.parametrize("kind", ["task", "goal", "note", "reminder"])
@@ -79,6 +227,70 @@ def test_voice_preview_confirmation_and_replay(
     assert repeated.json() == result.json()
     records = client.get(f"/v1/{kind}s", headers=owner).json()
     assert [entry["id"] for entry in records] == [result.json()["record_id"]]
+
+
+def test_voice_task_links_only_an_owned_goal(client: TestClient, enabled: None) -> None:
+    owner = {"X-Dev-User": f"voice-goal-{uuid4()}"}
+    stranger = {"X-Dev-User": f"stranger-{uuid4()}"}
+    goal = client.post("/v1/goals", headers=owner, json={"title": "Prepare for review"})
+    assert goal.status_code == 201
+    goal_id = goal.json()["id"]
+    payload = {"kind": "task", "title": "Read the report", "goal_id": goal_id}
+    blocked = client.post(
+        "/v1/voice/actions",
+        headers={**stranger, "Idempotency-Key": str(uuid4())},
+        json=payload,
+    )
+    assert blocked.status_code == 404
+    key = str(uuid4())
+    preview = client.post(
+        "/v1/voice/actions", headers={**owner, "Idempotency-Key": key}, json=payload
+    )
+    assert preview.status_code == 201
+    assert preview.json()["goal_id"] == goal_id
+    endpoint = f"/v1/voice/actions/{preview.json()['id']}/confirm"
+    result = client.post(endpoint, headers=owner)
+    assert result.status_code == 200
+    assert client.post(endpoint, headers=owner).json() == result.json()
+    task = client.get(f"/v1/tasks/{result.json()['record_id']}", headers=owner)
+    assert task.json()["goal_id"] == goal_id
+
+    pending = client.post(
+        "/v1/voice/actions",
+        headers={**owner, "Idempotency-Key": str(uuid4())},
+        json={**payload, "title": "Stale dependency"},
+    )
+    assert pending.status_code == 201
+    assert client.delete(f"/v1/goals/{goal_id}", headers=owner).status_code == 200
+    assert (
+        client.post(f"/v1/voice/actions/{pending.json()['id']}/confirm", headers=owner).status_code
+        == 404
+    )
+    assert [task["title"] for task in client.get("/v1/tasks", headers=owner).json()] == [
+        "Read the report"
+    ]
+
+
+@pytest.mark.parametrize("collection", ["tasks", "goals"])
+def test_workspace_patch_rejects_a_stale_voice_revision(
+    client: TestClient, collection: str
+) -> None:
+    owner = {"X-Dev-User": f"revision-{uuid4()}"}
+    url = f"/v1/{collection}"
+    created = client.post(url, headers=owner, json={"title": "Original title"})
+    assert created.status_code == 201
+    endpoint = f"{url}/{created.json()['id']}"
+    initial = created.json()["updated_at"]
+    updated = client.patch(
+        endpoint, headers=owner, json={"title": "Newer title", "expected_updated_at": initial}
+    )
+    assert updated.status_code == 200
+    assert updated.json()["updated_at"] != initial
+    stale = client.patch(
+        endpoint, headers=owner, json={"title": "Stale title", "expected_updated_at": initial}
+    )
+    assert stale.status_code == 409
+    assert client.get(endpoint, headers=owner).json()["title"] == "Newer title"
 
 
 def test_voice_cancel_and_reject_unknown_action(client: TestClient, enabled: None) -> None:

@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  hasWorkspaceConfirmation,
+  voiceControl,
+} from "@/lib/voice/workspace-capabilities";
+
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import {
   ApiFailure,
@@ -132,8 +137,15 @@ export function NotesWorkspace() {
     }
   };
 
-  const handleDelete = async (noteId: string, noteTitle: string) => {
-    if (!window.confirm(`Are you sure you want to delete "${noteTitle}"?`)) {
+  const handleDelete = async (
+    noteId: string,
+    noteTitle: string,
+    voiceConfirmed: boolean,
+  ) => {
+    if (
+      !voiceConfirmed &&
+      !window.confirm(`Are you sure you want to delete "${noteTitle}"?`)
+    ) {
       return;
     }
     try {
@@ -149,7 +161,6 @@ export function NotesWorkspace() {
       {/* Workspace Header */}
       <div className="goals-header">
         <div>
-          <p className="section-kicker">Worth keeping</p>
           <h2 className="goals-title">Notes</h2>
           <p className="goals-subtitle">
             Capture personal thoughts, study summaries, and reference ideas.
@@ -157,6 +168,7 @@ export function NotesWorkspace() {
         </div>
         <button
           className="create-goal-btn"
+          {...voiceControl("note.new")}
           onClick={openCreateModal}
           aria-label="Create new note"
         >
@@ -168,7 +180,12 @@ export function NotesWorkspace() {
       {error && (
         <div className="error-banner" role="alert">
           <span>{error}</span>
-          <button onClick={() => void fetchNotes()}>Retry</button>
+          <button
+            {...voiceControl("workspace.retry")}
+            onClick={() => void fetchNotes()}
+          >
+            Retry
+          </button>
         </div>
       )}
 
@@ -178,14 +195,23 @@ export function NotesWorkspace() {
       ) : notes.length === 0 ? (
         <div className="empty-state">
           <p>No notes found.</p>
-          <button className="create-goal-inline-btn" onClick={openCreateModal}>
+          <button
+            className="create-goal-inline-btn"
+            {...voiceControl("note.new")}
+            onClick={openCreateModal}
+          >
             Create your first note
           </button>
         </div>
       ) : (
         <ul className="goals-list" aria-label="Notes list">
           {notes.map((note) => (
-            <li key={note.id} className="goal-card">
+            <li
+              key={note.id}
+              className="goal-card"
+              data-voice-result={note.id}
+              tabIndex={-1}
+            >
               <div className="goal-card-main">
                 <div className="goal-card-header">
                   <h3 className="goal-title">{note.title}</h3>
@@ -206,6 +232,7 @@ export function NotesWorkspace() {
               <div className="goal-actions">
                 <button
                   className="action-btn edit-btn"
+                  {...voiceControl("note.edit", note.id)}
                   onClick={() => openEditModal(note)}
                   aria-label={`Edit ${note.title}`}
                 >
@@ -213,7 +240,14 @@ export function NotesWorkspace() {
                 </button>
                 <button
                   className="action-btn delete-btn"
-                  onClick={() => void handleDelete(note.id, note.title)}
+                  {...voiceControl("note.delete", note.id)}
+                  onClick={(event) =>
+                    void handleDelete(
+                      note.id,
+                      note.title,
+                      hasWorkspaceConfirmation(event.nativeEvent),
+                    )
+                  }
                   aria-label={`Delete ${note.title}`}
                 >
                   <Icon name="trash" size={14} /> Delete
@@ -237,6 +271,7 @@ export function NotesWorkspace() {
             <div className="form-group">
               <label htmlFor="note-title">Title *</label>
               <input
+                {...voiceControl("form.title")}
                 id="note-title"
                 type="text"
                 value={title}
@@ -251,6 +286,7 @@ export function NotesWorkspace() {
             <div className="form-group">
               <label htmlFor="note-content">Content *</label>
               <textarea
+                {...voiceControl("form.content")}
                 id="note-content"
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
@@ -270,12 +306,14 @@ export function NotesWorkspace() {
               <button
                 type="button"
                 className="cancel-btn"
+                {...voiceControl("form.cancel")}
                 onClick={closeModals}
                 disabled={submitting}
               >
                 Cancel
               </button>
               <button
+                {...voiceControl("form.submit")}
                 type="submit"
                 className="submit-btn"
                 disabled={submitting || !title.trim() || !content.trim()}

@@ -4,6 +4,7 @@ from uuid import UUID, uuid4
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -72,6 +73,26 @@ class VoiceAction(Base):
     status: Mapped[str] = mapped_column(String(12))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     record_id: Mapped[UUID | None] = mapped_column(Uuid)
+
+
+class VoiceShortcut(TimestampMixin, Base):
+    __tablename__ = "voice_shortcuts"
+    __table_args__ = (
+        UniqueConstraint("user_id", "name_key", name="uq_voice_shortcuts_user_name"),
+        CheckConstraint(
+            "action IN ('chat','documents','tasks','goals','notes','reminders',"
+            "'morning','evening','dayPlan','recovery')",
+            name="ck_voice_shortcut_action",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(50))
+    name_key: Mapped[str] = mapped_column(String(200))
+    action: Mapped[str] = mapped_column(String(12))
+    enabled: Mapped[bool] = mapped_column(Boolean)
+    revision: Mapped[UUID] = mapped_column(Uuid, default=uuid4)
 
 
 class Conversation(TimestampMixin, Base):

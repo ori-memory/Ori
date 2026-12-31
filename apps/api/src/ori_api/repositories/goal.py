@@ -37,9 +37,10 @@ def create_goal(
     return goal
 
 
-def get_goal(session: Session, user_id: UUID, goal_id: UUID) -> Goal:
+def get_goal(session: Session, user_id: UUID, goal_id: UUID, *, lock: bool = False) -> Goal:
     """Retrieve a goal record by ID, scoped strictly by user_id."""
-    goal = session.scalar(select(Goal).where(Goal.id == goal_id, Goal.user_id == user_id))
+    query = select(Goal).where(Goal.id == goal_id, Goal.user_id == user_id)
+    goal = session.scalar(query.with_for_update() if lock else query)
     if goal is None:
         raise ApiError(404, "goal_not_found", "The goal was not found.")
     return goal
@@ -61,14 +62,20 @@ def update_goal(
     user_id: UUID,
     goal_id: UUID,
     updates: dict[str, Any],
+    expected_updated_at: datetime | None = None,
 ) -> Goal:
     """Partially update a goal record scoped strictly by user_id."""
-    goal = get_goal(session, user_id, goal_id)
+    goal = get_goal(session, user_id, goal_id, lock=expected_updated_at is not None)
+    if expected_updated_at is not None and goal.updated_at != expected_updated_at:
+        raise ApiError(
+            409, "goal_changed", "The goal changed. Reload it before applying this update."
+        )
     for field, value in updates.items():
         if hasattr(goal, field) and field not in {"id", "user_id", "created_at", "updated_at"}:
             setattr(goal, field, value)
-    session.commit()
+    session.flush()
     session.refresh(goal)
+    session.commit()
     return goal
 
 

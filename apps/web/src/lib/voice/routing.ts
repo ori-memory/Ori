@@ -7,6 +7,7 @@ import {
   listTasks,
 } from "@/lib/api";
 import { translateCommand } from "./locale";
+import { decisionCue, isOutsideWorkspace, spokenCommand } from "./command-text";
 import { parseVoiceWhen, scheduleStart } from "./schedule";
 
 export const VOICE_LANGUAGES = ["en-IN", "en-US", "hi-IN", "te-IN"] as const;
@@ -27,10 +28,12 @@ export type VoiceLocalAction =
   | "stopListening"
   | "confirm"
   | "cancel"
+  | "hold"
   | "mute"
   | "unmute";
 type VoiceFilter =
   | "open"
+  | "overdue"
   | "completed"
   | "active"
   | "upcoming"
@@ -44,9 +47,11 @@ export type VoiceRead = {
   kind: "read";
   collection: VoiceCollection;
   filter?: VoiceFilter;
+  openOnly?: boolean;
   query?: string;
   countOnly?: boolean;
   goalProgress?: boolean;
+  highPriority?: boolean;
 };
 
 export type VoicePreview = { kind: "preview"; title: string } & (
@@ -110,7 +115,7 @@ const localCommands: ReadonlyArray<readonly [RegExp, VoiceLocalAction]> = [
     "stopSpeaking",
   ],
   [
-    /^(?:repeat that|repeat|say (?:that again|it one more time)|replay(?: the response)?)$/u,
+    /^(?:repeat(?: that| (?:the )?previous answer)?|say (?:that again|it one more time)|replay(?: the response)?)$/u,
     "repeat",
   ],
   [/^(?:go back|previous page|back)$/u, "back"],
@@ -182,7 +187,7 @@ const collections =
 const filterChoices: Record<VoiceCollection, readonly VoiceFilter[]> = {
   conversations: [],
   documents: ["ready", "processing", "failed"],
-  tasks: ["open", "completed", "today", "upcoming", "week"],
+  tasks: ["open", "completed", "today", "upcoming", "week", "overdue"],
   goals: ["active", "completed", "today", "week"],
   notes: [],
   reminders: ["upcoming", "today"],
@@ -196,12 +201,12 @@ const searchPattern = new RegExp(
   "iu",
 );
 const navigationPattern = new RegExp(
-  `^(?:open|go to|take me to|switch to|bring up) (?:the |my )?(chat|${collections})(?: (?:page|tab|workspace))?$`,
+  `^(?:open(?: up)?|(?:go|jump) (?:over )?(?:to|into)|take me (?:over )?to|switch (?:over )?to|bring up|pull up) (?:the |my )?(chat|${collections})(?: (?:page|tab|workspace|view|section|area))?$`,
   "u",
 );
 
 function controlText(value: string) {
-  return value
+  return spokenCommand(value)
     .toLowerCase()
     .replace(/[“”]/gu, '"')
     .replace(/[’]/gu, "'")
@@ -225,6 +230,7 @@ function contentText(value: string) {
   return value
     .replace(/^(?:(?:hey|hi|hello)[, ]+)?ori[, ]+/iu, "")
     .replace(/^(?:please|pls|kindly)[, ]+/iu, "")
+    .replace(/^(?:can|could|would|will) (?:you|we|i) (?:please )?/iu, "")
     .trim();
 }
 
@@ -275,12 +281,22 @@ function parsePreview(value: string, now: Date): VoiceRoute | undefined {
       value,
     );
   const create =
-    /^(?:add|create|make|save) (?:me )?(?:a new |a |new )?(task|goal|note)(?: called| named| titled)?(?:\s+|$)(.*)$/iu.exec(
+    /^(?:add|create|make|save|set up) (?:me )?(?:a new |a |new )?(task|to-?do|goal|note)(?: called| named| titled)?(?:\s+|$)(.*)$/iu.exec(
       value,
     );
-  if (!reminder && !create) return undefined;
-  const action = reminder ? "reminder" : create?.[1].toLowerCase();
-  const input = reminder ? reminder[1] : (create?.[2] ?? "");
+  const listTask =
+    /^(?:put (.+) on|add (.+) to) (?:my|the) (?:task list|to-do list)$/iu.exec(
+      spokenCommand(value),
+    );
+  if (!reminder && !create && !listTask) return undefined;
+  const action = reminder
+    ? "reminder"
+    : listTask
+      ? "task"
+      : create?.[1].toLowerCase().replace(/^to-?do$/u, "task");
+  const input = reminder
+    ? reminder[1]
+    : (create?.[2] ?? listTask?.[1] ?? listTask?.[2] ?? "");
   if (action === "note") {
     const dictation =
       /^(?:saying|with (?:the )?(?:content|text))\s+(.+)$/isu.exec(input);
@@ -292,7 +308,7 @@ function parsePreview(value: string, now: Date): VoiceRoute | undefined {
     .trim();
   if (
     action !== "note" &&
-    /\b(?:and|or)\s+(?:(?:then|also)\s+)?(?:(?:set|create|add|make|schedule)\s+)?(?:a |an |another )(?:new )?(?:task|goal|note|reminder)\b/iu.test(
+    /\b(?:and|or)\s+(?:(?:then|also)\s+)?(?:(?:set|create|add|make|schedule)\s+)?(?:a |an |another )(?:new )?(?:task|to-?do|goal|note|reminder)\b/iu.test(
       body,
     )
   )
@@ -403,6 +419,107 @@ export function routeVoiceTranscript(
     };
   const local = localCommands.find(([pattern]) => pattern.test(control));
   if (local) return { kind: "local", action: local[1] };
+  if (
+    /^(?:repeat|say) (?:what you (?:just )?said|your (?:last|previous) (?:reply|answer))(?: again)?$/u.test(
+      control,
+    )
+  )
+    return { kind: "local", action: "repeat" };
+  const decision = decisionCue(control);
+  if (decision) return { kind: "local", action: decision };
+  if (
+    /^(?:(?:no|wait)[, ]+)?(?:leave|keep) (?:it|this|that|the (?:preview|action)) pending$/u.test(
+      control,
+    )
+  )
+    return { kind: "local", action: "hold" };
+  if (/^not save (?:it|this|that) yet$/u.test(control))
+    return { kind: "local", action: "hold" };
+  if (
+    /^what (?:have i got left|do i still need) to do before (?:dinner|lunch|the meeting)$/u.test(
+      control,
+    )
+  )
+    return {
+      kind: "clarify",
+      message:
+        "I can show your open tasks. Give the exact deadline or ask for tasks due today.",
+    };
+  if (isOutsideWorkspace(original))
+    return {
+      kind: "unsupported",
+      message:
+        "I can only act on supported controls and records in your workspace.",
+    };
+  if (
+    /^(?:what do i still need to (?:finish|do)|what is left on my plate|what work is still outstanding|anything i still need to do|(?:show(?: me)?|see) (?:the |my )?(?:things|work|tasks) (?:i haven't finished|that (?:hasn't|haven't) been (?:done|finished) yet))$/u.test(
+      control,
+    )
+  )
+    return { kind: "read", collection: "tasks", filter: "open" };
+  if (
+    /^(?:anything left for today|what is due today|what have i got left today)$/u.test(
+      control,
+    )
+  )
+    return {
+      kind: "read",
+      collection: "tasks",
+      filter: "today",
+      openOnly: true,
+    };
+  const queryText = spokenCommand(original);
+  const todayTopic =
+    /^(?:which tasks (?:about|on) (.+) are due today|anything left to do today for (.+))$/iu.exec(
+      queryText,
+    );
+  if (todayTopic)
+    return {
+      kind: "read",
+      collection: "tasks",
+      filter: "today",
+      openOnly: true,
+      query: todayTopic[1] ?? todayTopic[2],
+    };
+  const openTopic =
+    /^(?:have i got unfinished work for|show(?: me)? (?:my )?outstanding work on|show(?: me)? what is unfinished for) (.+)$/iu.exec(
+      queryText,
+    );
+  if (openTopic)
+    return {
+      kind: "read",
+      collection: "tasks",
+      filter: "open",
+      query: openTopic[1],
+    };
+  if (
+    /^(?:take me to|show(?: me)?|list) (?:my )?(?:important work|high[ -]priority tasks)$/u.test(
+      control,
+    )
+  )
+    return {
+      kind: "read",
+      collection: "tasks",
+      filter: "open",
+      highPriority: true,
+    };
+  if (
+    /^(?:show (?:me )?(?:my )?overdue tasks|what work have i missed|which deadlines have i missed)$/u.test(
+      control,
+    )
+  )
+    return { kind: "read", collection: "tasks", filter: "overdue" };
+  if (
+    /^(?:what deadlines do i have this week|review my deadlines)$/u.test(
+      control,
+    )
+  )
+    return {
+      kind: "read",
+      collection: "tasks",
+      filter: "week",
+      openOnly: true,
+    };
   if (/^(?:what tasks have i finished|any jobs left to do)$/u.test(control))
     return {
       kind: "read",
@@ -547,6 +664,7 @@ export type VoiceReadItem = {
   id: string;
   label: string;
   status?: string;
+  priority?: string;
   date?: string | null;
 };
 
@@ -565,10 +683,11 @@ async function ownerRecords(
   switch (collection) {
     case "tasks":
       return (await listTasks(undefined, undefined, signal)).map(
-        ({ id, title, status, due_at, description }) => ({
+        ({ id, title, status, due_at, description, priority }) => ({
           id,
           label: title,
           status,
+          priority,
           date: due_at,
           searchable: description,
         }),
@@ -621,6 +740,11 @@ function matchesFilter(
   switch (filter) {
     case "open":
       return item.status === "pending" || item.status === "in_progress";
+    case "overdue":
+      return (
+        (item.status === "pending" || item.status === "in_progress") &&
+        Boolean(item.date && Date.parse(item.date) < +now)
+      );
     case "upcoming":
       return (
         (item.status === "pending" || item.status === "in_progress") &&
@@ -650,6 +774,8 @@ export async function readVoiceCollection(
 ): Promise<VoiceReadResult> {
   const records = await ownerRecords(route.collection, signal);
   const matches = records.filter((record) => {
+    if (route.highPriority && record.priority !== "high") return false;
+    if (route.openOnly && !matchesFilter(record, "open", now)) return false;
     if (route.filter && !matchesFilter(record, route.filter, now)) return false;
     if (!route.query) return true;
     const term = route.query.toLowerCase();
@@ -676,7 +802,11 @@ export async function readVoiceCollection(
       : route.filter === "week"
         ? `${route.collection} due this week`
         : [route.filter, route.collection].filter(Boolean).join(" ");
-  const scope = route.query ? " matching your search" : "";
+  const scope = route.query
+    ? " matching your search"
+    : route.highPriority
+      ? " marked high priority"
+      : "";
   const items = route.countOnly
     ? []
     : matches

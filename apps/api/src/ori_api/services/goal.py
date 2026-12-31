@@ -35,12 +35,13 @@ def list_goals(session: Session, subject: str, status: str | None = None) -> lis
 
 def update_goal(session: Session, subject: str, goal_id: UUID, request: GoalUpdateRequest) -> Goal:
     user = _user_for_subject(session, subject)
-    updates = request.model_dump(exclude_unset=True)
+    updates = request.model_dump(exclude_unset=True, exclude={"expected_updated_at"})
     return goal_repo.update_goal(
         session=session,
         user_id=user.id,
         goal_id=goal_id,
         updates=updates,
+        expected_updated_at=request.expected_updated_at,
     )
 
 

@@ -44,7 +44,7 @@ def list_tasks(
 
 def update_task(session: Session, subject: str, task_id: UUID, request: TaskUpdateRequest) -> Task:
     user = _user_for_subject(session, subject)
-    updates = request.model_dump(exclude_unset=True)
+    updates = request.model_dump(exclude_unset=True, exclude={"expected_updated_at"})
     if "goal_id" in updates and updates["goal_id"] is not None:
         goal_repo.get_goal(session=session, user_id=user.id, goal_id=updates["goal_id"])
     return task_repo.update_task(
@@ -52,6 +52,7 @@ def update_task(session: Session, subject: str, task_id: UUID, request: TaskUpda
         user_id=user.id,
         task_id=task_id,
         updates=updates,
+        expected_updated_at=request.expected_updated_at,
     )
 
 

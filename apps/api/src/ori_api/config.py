@@ -78,6 +78,19 @@ class Settings(BaseSettings):
     voice_enable_local_commands: bool = Field(
         default=True, validation_alias="VOICE_ENABLE_LOCAL_COMMANDS"
     )
+    voice_enable_intent_resolution: bool = Field(
+        default=False, validation_alias="VOICE_ENABLE_INTENT_RESOLUTION"
+    )
+
+    @property
+    def voice_intent_ready(self) -> bool:
+        return (
+            self.voice_groq_ready
+            and self.voice_enable_intent_resolution
+            and self.voice_enable_local_commands
+            and self.voice_llm_provider == "groq"
+            and self.voice_llm_model in {"openai/gpt-oss-20b", "openai/gpt-oss-120b"}
+        )
 
     @property
     def voice_groq_ready(self) -> bool:

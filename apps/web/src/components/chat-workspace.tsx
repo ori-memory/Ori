@@ -1,5 +1,7 @@
 "use client";
 
+import { voiceControl } from "@/lib/voice/workspace-capabilities";
+
 import Link from "next/link";
 import {
   FormEvent,
@@ -92,7 +94,11 @@ export function ChatWorkspace({
   onSignOut?: () => Promise<void>;
 }) {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("chat");
-  const previousTab = useRef<WorkspaceTab>("chat");
+  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const tabHistory = useRef<{ entries: WorkspaceTab[]; index: number }>({
+    entries: ["chat"],
+    index: 0,
+  });
   const [voiceRevision, setVoiceRevision] = useState(0);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [conversation, setConversation] = useState<ConversationView | null>(
@@ -189,8 +195,8 @@ export function ChatWorkspace({
     try {
       await updateReminder(reminderId, { status: "dismissed" });
       setDueReminders((prev) => prev.filter((r) => r.id !== reminderId));
-    } catch {
-      setDueReminders((prev) => prev.filter((r) => r.id !== reminderId));
+    } catch (error) {
+      setWorkspaceError(errorMessage(error));
     }
   };
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -536,7 +542,7 @@ export function ChatWorkspace({
       }
       if (event.key !== "Tab" || !sidebar) return;
       const controls = sidebar.querySelectorAll<HTMLElement>(
-        'button:not(:disabled):not([tabindex="-1"]), a[href]',
+        'button:not(:disabled):not([tabindex="-1"]), a[href], input:not(:disabled)',
       );
       const first = controls[0];
       const last = controls[controls.length - 1];
@@ -557,8 +563,37 @@ export function ChatWorkspace({
   }, [mobileNavigationOpen]);
 
   function selectTab(tab: WorkspaceTab) {
-    if (tab !== activeTab) previousTab.current = activeTab;
+    const history = tabHistory.current;
+    if (history.entries[history.index] !== tab) {
+      history.entries = [
+        ...history.entries.slice(
+          Math.max(0, history.index - 39),
+          history.index + 1,
+        ),
+        tab,
+      ];
+      history.index = history.entries.length - 1;
+    }
     setActiveTab(tab);
+    setMobileNavigationOpen(false);
+  }
+
+  function navigateByVoice(
+    tab: WorkspaceTab | "back" | "forward",
+    conversationId?: string,
+  ) {
+    if (tab !== "back" && tab !== "forward") {
+      selectTab(tab);
+      if (tab === "chat" && conversationId)
+        void handleSelectChat(conversationId);
+      return;
+    }
+    const history = tabHistory.current;
+    const next = history.index + (tab === "back" ? -1 : 1);
+    if (next >= 0 && next < history.entries.length) {
+      history.index = next;
+      setActiveTab(history.entries[next]);
+    }
     setMobileNavigationOpen(false);
   }
 
@@ -586,6 +621,30 @@ export function ChatWorkspace({
   const currentSection = navigation.find(
     (item) => item.id === activeTab,
   )?.label;
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      try {
+        if (localStorage.getItem("ori-theme") === "dark") {
+          document.documentElement.dataset.oriTheme = "dark";
+          setTheme("dark");
+        }
+      } catch {
+        // The theme can still be changed for the current page.
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  const alternateTheme = theme === "dark" ? "light" : "dark";
+  function toggleTheme() {
+    document.documentElement.dataset.oriTheme = alternateTheme;
+    setTheme(alternateTheme);
+    try {
+      localStorage.setItem("ori-theme", alternateTheme);
+    } catch {
+      // Browsers can block storage while still allowing local controls.
+    }
+  }
   const isEmpty =
     !loading &&
     !loadError &&
@@ -594,7 +653,11 @@ export function ChatWorkspace({
 
   return (
     <div className={styles.app}>
-      <a className={styles.skipLink} href="#main-content">
+      <a
+        {...voiceControl("navigation.main")}
+        className={styles.skipLink}
+        href="#main-content"
+      >
         Skip to content
       </a>
       {mobileNavigationOpen && (
@@ -616,17 +679,27 @@ export function ChatWorkspace({
         aria-modal={mobileNavigationOpen || undefined}
       >
         <div className={styles.brandRow}>
-          <Link className={styles.wordmark} href="/" aria-label="ORI home">
+          <Link
+            className={styles.wordmark}
+            href="/"
+            {...voiceControl("navigation.home")}
+            aria-label="ORI home"
+          >
             ori<span>.</span>
           </Link>
           {onSignOut && (
-            <button type="button" onClick={() => void onSignOut()}>
+            <button
+              type="button"
+              {...voiceControl("session.identity")}
+              onClick={() => void onSignOut()}
+            >
               Sign out
             </button>
           )}
           <button
             type="button"
             className={styles.closeNavigation}
+            {...voiceControl("navigation.sidebar")}
             aria-label="Close menu"
             onClick={() => setMobileNavigationOpen(false)}
           >
@@ -636,6 +709,7 @@ export function ChatWorkspace({
         <button
           type="button"
           className={styles.newChat}
+          {...voiceControl("conversation.new")}
           onClick={() => void handleNewChat()}
           disabled={loading}
           data-testid="new-chat-btn"
@@ -660,6 +734,7 @@ export function ChatWorkspace({
                 aria-selected={activeTab === item.id}
                 aria-controls="workspace-panel"
                 className={styles.navItem}
+                {...voiceControl("navigation.section", item.id)}
                 onClick={() => selectTab(item.id)}
                 data-testid={
                   item.id === "chat"
@@ -704,6 +779,7 @@ export function ChatWorkspace({
                 <button
                   type="button"
                   className={styles.historyLink}
+                  {...voiceControl("conversation.open", summary.id)}
                   onClick={() => void handleSelectChat(summary.id)}
                   aria-current={
                     activeTab === "chat" && conversation?.id === summary.id
@@ -718,6 +794,7 @@ export function ChatWorkspace({
                 <button
                   type="button"
                   className={styles.deleteChat}
+                  {...voiceControl("conversation.delete", summary.id)}
                   onClick={(event) => void handleDeleteChat(event, summary.id)}
                   aria-label={`Delete ${summary.title}`}
                   data-testid={`delete-chat-${summary.id}`}
@@ -748,6 +825,7 @@ export function ChatWorkspace({
 
       <main
         id="main-content"
+        tabIndex={-1}
         className={styles.main}
         inert={mobileNavigationOpen}
       >
@@ -757,6 +835,7 @@ export function ChatWorkspace({
               ref={menuButtonRef}
               type="button"
               className={styles.menuButton}
+              {...voiceControl("navigation.sidebar")}
               aria-label="Open navigation"
               aria-controls="workspace-navigation"
               aria-expanded={mobileNavigationOpen}
@@ -770,22 +849,33 @@ export function ChatWorkspace({
             </span>
             <h1>{currentSection}</h1>
           </div>
-          <span
-            className={styles.connection}
-            data-state={
-              loadError ? "error" : loading || busy ? "busy" : "connected"
-            }
-            role="status"
-          >
-            <span aria-hidden="true" />
-            {loadError
-              ? "Connection unavailable"
-              : loading
-                ? "Connecting"
-                : busy
-                  ? "Responding"
-                  : "Connected"}
-          </span>
+          <div className={styles.headerActions}>
+            <button
+              {...voiceControl("workspace.theme")}
+              className={styles.themeToggle}
+              type="button"
+              aria-label={"Use " + alternateTheme + " theme"}
+              onClick={toggleTheme}
+            >
+              {alternateTheme === "dark" ? "Dark" : "Light"}
+            </button>
+            <span
+              className={styles.connection}
+              data-state={
+                loadError ? "error" : loading || busy ? "busy" : "connected"
+              }
+              role="status"
+            >
+              <span aria-hidden="true" />
+              {loadError
+                ? "Connection unavailable"
+                : loading
+                  ? "Connecting"
+                  : busy
+                    ? "Responding"
+                    : "Connected"}
+            </span>
+          </div>
         </header>
         {workspaceError && (
           <div className={styles.notice} role="alert">
@@ -793,6 +883,7 @@ export function ChatWorkspace({
             <button
               type="button"
               onClick={() => setWorkspaceError(null)}
+              {...voiceControl("workspace.dismiss")}
               aria-label="Dismiss error"
             >
               <Icon name="close" size={16} />
@@ -812,6 +903,7 @@ export function ChatWorkspace({
             </span>
             <button
               type="button"
+              {...voiceControl("notifications.reminders")}
               onClick={() => selectTab("reminders")}
               data-testid="view-due-reminder-btn"
             >
@@ -822,6 +914,8 @@ export function ChatWorkspace({
               onClick={() =>
                 void handleDismissBannerReminder(dueReminders[0].id)
               }
+              {...voiceControl("notifications.dismiss", dueReminders[0].id)}
+              data-voice-revision={dueReminders[0].updated_at}
               aria-label="Dismiss due reminder"
               data-testid="dismiss-due-reminder-btn"
             >
@@ -845,7 +939,11 @@ export function ChatWorkspace({
           role="tabpanel"
           aria-labelledby={`tab-${activeTab}`}
           tabIndex={0}
+          data-voice-scroll={activeTab !== "chat" ? "" : undefined}
           data-chat={activeTab === "chat"}
+          data-voice-conversation={
+            activeTab === "chat" ? conversation?.id : undefined
+          }
         >
           {activeTab === "goals" ? (
             <GoalsWorkspace key={voiceRevision} />
@@ -859,13 +957,13 @@ export function ChatWorkspace({
             <section className={styles.library} aria-label="Document library">
               <div className={styles.libraryHeader}>
                 <div>
-                  <p className={styles.overline}>Your reference shelf</p>
                   <h2>Documents</h2>
                   <p>Keep the source material close to the conversation.</p>
                 </div>
                 <button
                   type="button"
                   className={styles.primaryButton}
+                  {...voiceControl("documents.upload")}
                   onClick={() => fileInputRef.current?.click()}
                   disabled={uploading}
                 >
@@ -915,16 +1013,22 @@ export function ChatWorkspace({
                   <button
                     type="button"
                     className={styles.textButton}
+                    {...voiceControl("documents.upload")}
                     onClick={() => fileInputRef.current?.click()}
                     disabled={uploading}
                   >
-                    Choose your first document <Icon name="right" size={16} />
+                    Choose a document <Icon name="right" size={16} />
                   </button>
                 </div>
               ) : (
                 <ul className={styles.documentList} aria-label="Documents">
                   {documents.map((document) => (
-                    <li key={document.id} className={styles.documentItem}>
+                    <li
+                      key={document.id}
+                      data-voice-result={document.id}
+                      tabIndex={-1}
+                      className={styles.documentItem}
+                    >
                       <div className={styles.documentIcon}>
                         <Icon name="document" size={22} />
                       </div>
@@ -944,6 +1048,7 @@ export function ChatWorkspace({
                       <button
                         type="button"
                         className={styles.iconButton}
+                        {...voiceControl("documents.delete", document.id)}
                         onClick={() => void handleDeleteDocument(document.id)}
                         aria-label={`Delete ${document.filename}`}
                       >
@@ -960,6 +1065,7 @@ export function ChatWorkspace({
                 ref={conversationRef}
                 className={styles.conversation}
                 aria-label="Conversation"
+                data-voice-scroll
                 data-empty={isEmpty}
                 onScroll={(event) => {
                   const container = event.currentTarget;
@@ -976,7 +1082,6 @@ export function ChatWorkspace({
                   </div>
                 ) : loadError ? (
                   <div className={styles.welcome} role="alert">
-                    <p className={styles.overline}>Let’s try that again</p>
                     <h2>We couldn’t connect.</h2>
                     <p>{loadError}</p>
                     <button
@@ -993,7 +1098,6 @@ export function ChatWorkspace({
                       <span />
                       <span />
                     </div>
-                    <p className={styles.overline}>A new conversation</p>
                     <h2>Room to think.</h2>
                     <p>
                       A question, a half-formed idea, a plan.
@@ -1003,10 +1107,11 @@ export function ChatWorkspace({
                     <button
                       type="button"
                       className={styles.contextLink}
+                      {...voiceControl("documents.open")}
                       onClick={() => selectTab("documents")}
                     >
                       <Icon name="document" size={16} />
-                      Or bring a document into the conversation
+                      Add document context
                       <Icon name="right" size={14} />
                     </button>
                   </div>
@@ -1096,6 +1201,7 @@ export function ChatWorkspace({
                                   <button
                                     key={`${sourceId}-${index}`}
                                     type="button"
+                                    {...voiceControl("conversation.citation")}
                                     onClick={() =>
                                       void handleCitationClick(citation)
                                     }
@@ -1180,6 +1286,7 @@ export function ChatWorkspace({
                           <span>{att.filename}</span>
                           <button
                             type="button"
+                            {...voiceControl("conversation.remove_attachment")}
                             aria-label={`Remove ${att.filename}`}
                             onClick={() =>
                               setPendingAttachments((prev) =>
@@ -1254,6 +1361,7 @@ export function ChatWorkspace({
                     id="message"
                     value={draft}
                     rows={2}
+                    {...voiceControl("conversation.message")}
                     onChange={(event) => setDraft(event.target.value)}
                     onKeyDown={(event) => {
                       if (
@@ -1274,6 +1382,7 @@ export function ChatWorkspace({
                       <button
                         type="button"
                         className={styles.attachButton}
+                        {...voiceControl("conversation.attach")}
                         onClick={() => chatAttachmentInputRef.current?.click()}
                         aria-label="Attach image or file to message"
                         title="Attach image or file to message"
@@ -1289,6 +1398,7 @@ export function ChatWorkspace({
                       <button
                         type="button"
                         className={styles.attachButton}
+                        {...voiceControl("documents.upload")}
                         onClick={() => fileInputRef.current?.click()}
                         aria-label="Upload a document"
                         title="Upload a document"
@@ -1300,6 +1410,7 @@ export function ChatWorkspace({
                       <button
                         type="button"
                         className={styles.contextCount}
+                        {...voiceControl("documents.open")}
                         onClick={() => selectTab("documents")}
                       >
                         {readyDocuments
@@ -1313,6 +1424,7 @@ export function ChatWorkspace({
                       disabled={
                         loading || !conversation || busy || !draft.trim()
                       }
+                      {...voiceControl("conversation.send")}
                       aria-label={busy ? "Working" : "Send"}
                     >
                       <Icon name="arrow" size={19} />
@@ -1366,9 +1478,8 @@ export function ChatWorkspace({
       )}
       {process.env.NEXT_PUBLIC_VOICE_ENABLED === "true" && (
         <VoiceAssistant
-          navigate={(tab) =>
-            selectTab(tab === "back" ? previousTab.current : tab)
-          }
+          navigate={navigateByVoice}
+          activeSection={activeTab}
           changed={() => setVoiceRevision((revision) => revision + 1)}
         />
       )}

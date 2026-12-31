@@ -18,7 +18,7 @@ from ori_api.schemas import (
     TaskCreateRequest,
 )
 from ori_api.services.conversation import _user_for_subject
-from ori_api.services.goal import create_goal
+from ori_api.services.goal import create_goal, get_goal
 from ori_api.services.note import create_note
 from ori_api.services.reminder import create_reminder
 from ori_api.services.task import create_task
@@ -45,8 +45,10 @@ def preview_action(
 ) -> VoiceActionPreview:
     if isinstance(data, VoiceReminderAction) and data.when <= datetime.now(UTC):
         raise ApiError(422, "voice_invalid_time", "Choose a reminder time in the future.")
-    payload = data.model_dump(mode="json")
-    fingerprint = sha256(data.model_dump_json().encode()).hexdigest()
+    # Unlinked task retries keep their original fingerprint across this additive contract change.
+    excluded = {"goal_id"} if isinstance(data, VoiceTaskAction) and data.goal_id is None else None
+    payload = data.model_dump(mode="json", exclude=excluded)
+    fingerprint = sha256(data.model_dump_json(exclude=excluded).encode()).hexdigest()
     user = _user_for_subject(session, subject)
     # Serialize pending-count checks and retries for this owner. NO KEY UPDATE
     # remains compatible with foreign key checks by an in-flight confirmation.
@@ -65,6 +67,8 @@ def preview_action(
         if row.status != "pending" or row.expires_at <= now:
             raise ApiError(409, "voice_action_closed", "Start a new preview for this action.")
     else:
+        if isinstance(data, VoiceTaskAction) and data.goal_id is not None:
+            get_goal(session, subject, data.goal_id)
         pending = (
             session.scalar(
                 select(func.count())
@@ -115,7 +119,10 @@ def create_record(session: Session, subject: str, action: VoiceActionInput) -> U
             session,
             subject,
             TaskCreateRequest(
-                title=action.title, description=action.description, due_at=action.when
+                title=action.title,
+                description=action.description,
+                due_at=action.when,
+                goal_id=action.goal_id,
             ),
             commit=False,
         ).id

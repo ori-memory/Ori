@@ -52,6 +52,30 @@ Use `ORI_ENV=test`, `ORI_AUTH_PROVIDER=development`, `ORI_EMBEDDING_PROVIDER=fak
 
 ## Browser capability matrix
 
+### Universal workspace regression
+
+Use the production Chromium run below with a migrated disposable PostgreSQL database and the existing test storage setup. The run covers all six tabs at 375px and 1280px, mobile drawer focus, numbered selection, dialog scoping, literal dictation, changed-form confirmation, completion and undo, and a task with a dependent reminder. The workspace requests use isolated development subjects and the voice-provider boundary is disabled or simulated.
+
+```powershell
+$env:VOICE_ENABLED = 'true'
+$env:VOICE_GROQ_FREE_TIER = 'false'
+$env:VOICE_LLM_PROVIDER = 'none'
+$env:VOICE_STT_FALLBACK = 'none'
+$env:NEXT_PUBLIC_VOICE_ENABLED = 'true'
+$env:NEXT_PUBLIC_API_URL = 'http://127.0.0.1:43101'
+$env:NEXT_PUBLIC_ORI_AUTH_PROVIDER = 'development'
+$env:ORI_E2E_BROWSER = 'chromium'
+pnpm --filter @ori/web build
+$env:ORI_E2E_PRODUCTION_BUILD = '1'
+pnpm --filter @ori/web e2e universal-voice.spec.ts voice.spec.ts voice-stabilization.spec.ts
+pnpm --filter @ori/web test --pool=forks --maxWorkers=1
+uv run pytest -q apps/api/tests/test_voice.py apps/api/tests/test_oidc.py apps/api/tests/test_tasks.py apps/api/tests/test_goals.py apps/api/tests/test_notes.py apps/api/tests/test_reminders.py
+```
+
+The Windows run passed the production build, 293 frontend tests, 65 targeted API and identity tests, and 18 production Chromium journeys. Chromium skipped the flag-disabled test in this voice-enabled run. Hallmark rendered five viewport screenshots and reported zero required failures and zero reflex findings. It retained five advisory findings. The final mobile spacing adjustment also passed the Chromium viewport test across all six sections on the local development build.
+
+### Installed browser engines
+
 These are headless desktop executions on Windows. The test sampled API presence before installing any fake recognition, then verified typed entry and responsive layout. Other test steps use simulated recognition and SSE. The suite verified real API writes through native PostgreSQL. It did not grant permissions during the capability sample.
 
 | Browser | Media capture API | Browser recognition API | Synthesis API | Typed fallback and confirmation |

@@ -39,9 +39,10 @@ def create_task(
     return task
 
 
-def get_task(session: Session, user_id: UUID, task_id: UUID) -> Task:
+def get_task(session: Session, user_id: UUID, task_id: UUID, *, lock: bool = False) -> Task:
     """Retrieve a task record by ID, scoped strictly by user_id."""
-    task = session.scalar(select(Task).where(Task.id == task_id, Task.user_id == user_id))
+    query = select(Task).where(Task.id == task_id, Task.user_id == user_id)
+    task = session.scalar(query.with_for_update() if lock else query)
     if task is None:
         raise ApiError(404, "task_not_found", "The task was not found.")
     return task
@@ -80,14 +81,20 @@ def update_task(
     user_id: UUID,
     task_id: UUID,
     updates: dict[str, Any],
+    expected_updated_at: datetime | None = None,
 ) -> Task:
     """Partially update a task record scoped strictly by user_id."""
-    task = get_task(session, user_id, task_id)
+    task = get_task(session, user_id, task_id, lock=expected_updated_at is not None)
+    if expected_updated_at is not None and task.updated_at != expected_updated_at:
+        raise ApiError(
+            409, "task_changed", "The task changed. Reload it before applying this update."
+        )
     for field, value in updates.items():
         if hasattr(task, field) and field not in {"id", "user_id", "created_at", "updated_at"}:
             setattr(task, field, value)
-    session.commit()
+    session.flush()
     session.refresh(task)
+    session.commit()
     return task
 
 

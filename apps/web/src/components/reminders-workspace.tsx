@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  hasWorkspaceConfirmation,
+  voiceControl,
+} from "@/lib/voice/workspace-capabilities";
+
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import {
   ApiFailure,
@@ -209,8 +214,12 @@ export function RemindersWorkspace() {
     }
   };
 
-  const handleDelete = async (reminderId: string) => {
-    if (!confirm("Are you sure you want to delete this reminder?")) return;
+  const handleDelete = async (reminderId: string, voiceConfirmed: boolean) => {
+    if (
+      !voiceConfirmed &&
+      !confirm("Are you sure you want to delete this reminder?")
+    )
+      return;
     try {
       await deleteReminder(reminderId);
       await fetchReminders();
@@ -230,7 +239,6 @@ export function RemindersWorkspace() {
     <div className={collectionStyles.view} data-testid="reminders-workspace">
       <div className="workspace-subnav">
         <div className="subnav-left">
-          <p className="section-kicker">When the time is right</p>
           <h2>Reminders</h2>
           <p className="goals-subtitle">
             A place for the things you don’t want to miss.
@@ -245,6 +253,7 @@ export function RemindersWorkspace() {
         <div className="subnav-right">
           <button
             className="action-btn primary-btn"
+            {...voiceControl("reminder.new")}
             onClick={openCreateModal}
             data-testid="new-reminder-btn"
           >
@@ -268,6 +277,7 @@ export function RemindersWorkspace() {
                 key={f.value}
                 type="button"
                 className={`pill-btn ${filterStatus === f.value ? "active" : ""}`}
+                {...voiceControl("reminder.filter")}
                 onClick={() => setFilterStatus(f.value)}
                 data-testid={`filter-${f.value}`}
               >
@@ -299,6 +309,8 @@ export function RemindersWorkspace() {
                 key={reminder.id}
                 className={`structured-card reminder-card ${isDueNow ? "due-now-card" : ""}`}
                 data-testid={`reminder-card-${reminder.id}`}
+                data-voice-result={reminder.id}
+                tabIndex={-1}
               >
                 <div className="card-header">
                   <div className="badges-row">
@@ -315,6 +327,7 @@ export function RemindersWorkspace() {
                     {isDueNow && (
                       <button
                         className="action-btn primary-btn"
+                        {...voiceControl("reminder.dismiss", reminder.id)}
                         onClick={() => void handleDismiss(reminder.id)}
                         data-testid={`dismiss-reminder-${reminder.id}`}
                       >
@@ -325,6 +338,7 @@ export function RemindersWorkspace() {
                       <>
                         <button
                           className="action-btn text-btn"
+                          {...voiceControl("reminder.cancel", reminder.id)}
                           onClick={() => void handleCancel(reminder.id)}
                           data-testid={`cancel-reminder-${reminder.id}`}
                           title="Cancel reminder"
@@ -333,6 +347,7 @@ export function RemindersWorkspace() {
                         </button>
                         <button
                           className="action-btn text-btn"
+                          {...voiceControl("reminder.edit", reminder.id)}
                           onClick={() => openEditModal(reminder)}
                           data-testid={`edit-reminder-${reminder.id}`}
                           title="Edit reminder"
@@ -345,6 +360,7 @@ export function RemindersWorkspace() {
                       reminder.status === "cancelled") && (
                       <button
                         className="action-btn text-btn"
+                        {...voiceControl("reminder.edit", reminder.id)}
                         onClick={() => openEditModal(reminder)}
                         data-testid={`reschedule-reminder-${reminder.id}`}
                         title="Reschedule reminder"
@@ -354,7 +370,13 @@ export function RemindersWorkspace() {
                     )}
                     <button
                       className="action-btn text-btn delete-btn"
-                      onClick={() => void handleDelete(reminder.id)}
+                      {...voiceControl("reminder.delete", reminder.id)}
+                      onClick={(event) =>
+                        void handleDelete(
+                          reminder.id,
+                          hasWorkspaceConfirmation(event.nativeEvent),
+                        )
+                      }
                       data-testid={`delete-reminder-${reminder.id}`}
                       title="Delete reminder"
                     >
@@ -412,6 +434,7 @@ export function RemindersWorkspace() {
                   Title <span className="required">*</span>
                 </label>
                 <input
+                  {...voiceControl("form.title")}
                   id="create-reminder-title"
                   type="text"
                   maxLength={200}
@@ -427,6 +450,7 @@ export function RemindersWorkspace() {
                   Remind Date & Time <span className="required">*</span>
                 </label>
                 <input
+                  {...voiceControl("form.date")}
                   id="create-reminder-time"
                   type="datetime-local"
                   value={remindAt}
@@ -441,6 +465,7 @@ export function RemindersWorkspace() {
                   Link to Goal (optional)
                 </label>
                 <select
+                  {...voiceControl("form.goal")}
                   id="create-reminder-goal"
                   value={goalId}
                   onChange={(e) => setGoalId(e.target.value)}
@@ -459,6 +484,7 @@ export function RemindersWorkspace() {
                   Link to Task (optional)
                 </label>
                 <select
+                  {...voiceControl("form.task")}
                   id="create-reminder-task"
                   value={taskId}
                   onChange={(e) => setTaskId(e.target.value)}
@@ -476,6 +502,7 @@ export function RemindersWorkspace() {
                   Description (optional)
                 </label>
                 <textarea
+                  {...voiceControl("form.description")}
                   id="create-reminder-desc"
                   rows={3}
                   value={description}
@@ -489,12 +516,14 @@ export function RemindersWorkspace() {
               <button
                 type="button"
                 className="action-btn text-btn"
+                {...voiceControl("form.cancel")}
                 onClick={closeModals}
                 disabled={submitting}
               >
                 Cancel
               </button>
               <button
+                {...voiceControl("form.submit")}
                 type="submit"
                 className="action-btn primary-btn"
                 disabled={submitting}
@@ -530,6 +559,7 @@ export function RemindersWorkspace() {
                   Title <span className="required">*</span>
                 </label>
                 <input
+                  {...voiceControl("form.title")}
                   id="edit-reminder-title"
                   type="text"
                   maxLength={200}
@@ -544,6 +574,7 @@ export function RemindersWorkspace() {
                   Remind Date & Time <span className="required">*</span>
                 </label>
                 <input
+                  {...voiceControl("form.date")}
                   id="edit-reminder-time"
                   type="datetime-local"
                   value={remindAt}
@@ -557,6 +588,7 @@ export function RemindersWorkspace() {
                   Description (optional)
                 </label>
                 <textarea
+                  {...voiceControl("form.description")}
                   id="edit-reminder-desc"
                   rows={3}
                   value={description}
@@ -569,12 +601,14 @@ export function RemindersWorkspace() {
               <button
                 type="button"
                 className="action-btn text-btn"
+                {...voiceControl("form.cancel")}
                 onClick={closeModals}
                 disabled={submitting}
               >
                 Cancel
               </button>
               <button
+                {...voiceControl("form.submit")}
                 type="submit"
                 className="action-btn primary-btn"
                 disabled={submitting}

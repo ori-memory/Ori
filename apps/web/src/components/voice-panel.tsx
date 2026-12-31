@@ -1,19 +1,24 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { ApiFailure } from "@/lib/api";
 import { voiceApi, type VoiceConfig } from "@/lib/voice/api";
-import type { VoiceView } from "@/lib/voice/routing";
+import type { VoiceNavigate } from "@/lib/voice/use-workspace-voice";
 import { languages, useVoiceSession } from "@/lib/voice/use-voice-session";
 import { diagnosticsAvailable } from "@/lib/voice/diagnostics";
 import { VoiceDiagnostics } from "./voice-diagnostics";
+import { VoiceProductivity } from "./voice-productivity";
 import { chooseVoice } from "@/lib/voice/playback";
+import { voiceControl } from "@/lib/voice/workspace-capabilities";
+import type { VoiceView } from "@/lib/voice/routing";
 import styles from "./voice-assistant.module.css";
 
 type Props = {
   close: () => void;
-  navigate: (view: VoiceView | "back") => void;
+  navigate: VoiceNavigate;
   changed: () => void;
+  activeSection: VoiceView;
 };
 
 const labels = {
@@ -99,12 +104,14 @@ function VoiceConversation({
   close,
   navigate,
   changed,
+  activeSection,
 }: Props & { config: VoiceConfig }) {
-  const session = useVoiceSession(config, navigate, changed);
+  const session = useVoiceSession(config, navigate, changed, activeSection);
   const [full, setFull] = useState(false);
   const [draft, setDraft] = useState("");
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const transcript = useRef<HTMLDivElement>(null);
+  const composer = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const total =
     session.metrics.local + session.metrics.direct + session.metrics.ai;
@@ -116,6 +123,21 @@ function VoiceConversation({
     "executing",
     "requesting",
   ].includes(session.phase);
+  const cloudAvailable =
+    config.transcription_available && session.speech.supportsRecording();
+  const showRecordingFallback = cloudAvailable && session.browserNeedsFallback;
+  const cloudRecording = listening && session.cloudCapture;
+  const cloudButton = cloudAvailable && (
+    <button
+      {...voiceControl("voice.audio")}
+      className={styles.cloud}
+      type="button"
+      disabled={processing || listening || session.muted}
+      onClick={() => void session.listen(true, close)}
+    >
+      Record and send audio to Groq
+    </button>
+  );
 
   useEffect(() => {
     heading.current?.focus();
@@ -132,8 +154,153 @@ function VoiceConversation({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!draft.trim()) return;
-    void session.submit(draft, close);
     setDraft("");
+    void session.submit(draft, close);
+  }
+
+  const commandInput = (
+    <form className={styles.composer} onSubmit={submit}>
+      <input
+        ref={composer}
+        aria-label="Type a voice message"
+        placeholder="Type a message…"
+        value={draft}
+        maxLength={2000}
+        onChange={(event) => setDraft(event.target.value)}
+      />
+      <button
+        type="submit"
+        aria-label="Send voice message"
+        disabled={!draft.trim() || processing}
+      >
+        Send
+      </button>
+    </form>
+  );
+  const talkButton = listening ? (
+    <button type="button" onClick={() => session.speech.finishListening()}>
+      Done listening
+    </button>
+  ) : (
+    <button
+      type="button"
+      disabled={
+        session.muted || processing || !session.speech.supportsRecognition()
+      }
+      onClick={() => void session.listen(false, close)}
+    >
+      Talk
+    </button>
+  );
+  const markers = session.workspace.markers.length > 0 && (
+    <div aria-hidden="true" data-voice-markers className={styles.numberOverlay}>
+      {session.workspace.markers.map(({ number, x, y }) => (
+        <span
+          key={number}
+          style={{ left: x, top: y }}
+          data-voice-number={number}
+        >
+          {number}
+        </span>
+      ))}
+    </div>
+  );
+  const workspaceStatus = (
+    <>
+      {session.planSummary.length > 0 && (
+        <section className={styles.preview} aria-label="Proposed voice plan">
+          <h3>Proposed plan</h3>
+          <ol>
+            {session.planSummary.map((step, index) => (
+              <li key={index}>
+                {step}{" "}
+                <button
+                  type="button"
+                  disabled={processing}
+                  onClick={() =>
+                    void session.submit("Remove step " + (index + 1), close)
+                  }
+                >
+                  Remove step {index + 1}
+                </button>
+              </li>
+            ))}
+          </ol>
+          <div className={styles.controls}>
+            <button
+              type="button"
+              disabled={processing}
+              onClick={() => void session.submit("confirm action", close)}
+            >
+              Confirm plan
+            </button>
+            <button
+              type="button"
+              disabled={processing}
+              onClick={() => void session.submit("cancel action", close)}
+            >
+              Cancel plan
+            </button>
+          </div>
+        </section>
+      )}
+      {session.workspace.dictating && (
+        <p role="status">
+          Dictating into {session.workspace.dictating}. Say finish dictation to
+          stop.
+        </p>
+      )}
+      {session.workspace.confirmation && (
+        <p role="status">
+          Confirm {session.workspace.confirmation} or cancel the action.
+        </p>
+      )}
+    </>
+  );
+  const numberToggle = config.local_commands_enabled && (
+    <button
+      type="button"
+      aria-pressed={session.workspace.numbering}
+      onClick={() =>
+        session.workspace.execute({
+          id: "numbers",
+          show: !session.workspace.numbering,
+        })
+      }
+    >
+      {session.workspace.numbering ? "Hide numbers" : "Show numbers"}
+    </button>
+  );
+
+  if (session.workspace.dialog) {
+    return createPortal(
+      <section
+        id="ori-voice-panel"
+        className={styles.dialogVoice}
+        aria-label="Ori Voice"
+      >
+        <p role="status">
+          {session.fault ||
+            session.lines.at(-1)?.text ||
+            "Voice commands for this dialog"}
+        </p>
+        {workspaceStatus}
+        {commandInput}
+        <div className={styles.controls}>
+          {talkButton}
+          {numberToggle}
+          {cloudButton}
+          <button type="button" onClick={close}>
+            End voice
+          </button>
+        </div>
+        {cloudRecording && (
+          <p>Recording. Microphone level {Math.round(session.level * 100)}%.</p>
+        )}
+        {markers}
+      </section>,
+      session.workspace.dialog,
+    );
   }
 
   return (
@@ -154,8 +321,10 @@ function VoiceConversation({
           Ori Voice
         </h2>
         <div className={styles.controls}>
+          {numberToggle}
           <button
             type="button"
+            {...voiceControl("voice.settings")}
             aria-pressed={session.settings}
             onClick={() => session.setSettings(!session.settings)}
           >
@@ -163,6 +332,7 @@ function VoiceConversation({
           </button>
           <button
             type="button"
+            {...voiceControl("voice.layout")}
             aria-pressed={full}
             onClick={() => setFull(!full)}
           >
@@ -217,6 +387,7 @@ function VoiceConversation({
           <label>
             Language{" "}
             <select
+              {...voiceControl("voice.language")}
               value={session.language}
               onChange={(event) =>
                 session.setLanguage(
@@ -234,6 +405,7 @@ function VoiceConversation({
           <label>
             Playback voice{" "}
             <select
+              {...voiceControl("voice.playback")}
               value={session.voiceURI}
               onChange={(event) => session.setVoiceURI(event.target.value)}
             >
@@ -252,6 +424,7 @@ function VoiceConversation({
               min="0.6"
               max="1.7"
               step="0.05"
+              {...voiceControl("voice.rate")}
               value={session.rate}
               onChange={(event) => session.setRate(Number(event.target.value))}
             />
@@ -263,6 +436,7 @@ function VoiceConversation({
               min="0.5"
               max="1.5"
               step="0.05"
+              {...voiceControl("voice.pitch")}
               value={session.pitch}
               onChange={(event) => session.setPitch(Number(event.target.value))}
             />
@@ -270,6 +444,7 @@ function VoiceConversation({
           <button
             type="button"
             disabled={processing || listening}
+            {...voiceControl("voice.preview")}
             onClick={session.previewVoice}
           >
             Preview playback
@@ -283,6 +458,7 @@ function VoiceConversation({
           <label>
             <input
               type="checkbox"
+              {...voiceControl("voice.speak")}
               checked={session.speakAnswers}
               onChange={(event) => {
                 if (!event.target.checked) session.interrupt();
@@ -291,10 +467,22 @@ function VoiceConversation({
             />{" "}
             Speak responses
           </label>
+          <label>
+            <input
+              type="checkbox"
+              {...voiceControl("voice.suggestions")}
+              checked={session.productivity.suggestions}
+              onChange={(event) =>
+                session.productivity.setSuggestions(event.target.checked)
+              }
+            />{" "}
+            Enable focus suggestions for this session
+          </label>
           {config.continuous_enabled && (
             <label>
               <input
                 type="checkbox"
+                {...voiceControl("voice.hands_free")}
                 checked={session.continuous}
                 onChange={(event) => {
                   if (!event.target.checked) session.interrupt();
@@ -308,6 +496,7 @@ function VoiceConversation({
             <label>
               <input
                 type="checkbox"
+                {...voiceControl("voice.hands_free")}
                 checked={session.bargeIn}
                 onChange={(event) => {
                   session.interrupt();
@@ -322,6 +511,7 @@ function VoiceConversation({
             <label>
               <input
                 type="checkbox"
+                {...voiceControl("voice.diagnostics")}
                 checked={session.diagnostics}
                 onChange={(event) =>
                   session.setDiagnostics(event.target.checked)
@@ -334,6 +524,7 @@ function VoiceConversation({
             <label>
               <input
                 type="checkbox"
+                {...voiceControl("voice.share")}
                 checked={session.shareContext}
                 onChange={(event) =>
                   session.setShareContext(event.target.checked)
@@ -349,7 +540,7 @@ function VoiceConversation({
           trace={session.trace}
           interim={session.interim}
           language={session.language}
-          level={session.level}
+          recordingLevel={cloudRecording ? session.level : undefined}
           recognition={session.speech.supportsRecognition()}
         />
       )}
@@ -385,6 +576,19 @@ function VoiceConversation({
           {session.fault}
         </p>
       )}
+      {showRecordingFallback && (
+        <div
+          className={styles.preview}
+          role="group"
+          aria-label="Microphone recovery"
+        >
+          <p className={styles.hint}>
+            Try recording here. When you finish, the recording goes to Groq for
+            transcription.
+          </p>
+          {cloudButton}
+        </div>
+      )}
       {session.pending && (
         <div className={styles.preview} aria-label="Action preview">
           <strong>Create {session.pending.kind}</strong>
@@ -416,43 +620,72 @@ function VoiceConversation({
           </div>
         </div>
       )}
-      <form className={styles.composer} onSubmit={submit}>
-        <input
-          aria-label="Type a voice message"
-          placeholder="Type a message…"
-          value={draft}
-          maxLength={2000}
-          onChange={(event) => setDraft(event.target.value)}
-        />
-        <button
-          type="submit"
-          aria-label="Send voice message"
-          disabled={!draft.trim() || processing}
-        >
-          Send
-        </button>
-      </form>
+      {workspaceStatus}
+      {commandInput}
+      {config.local_commands_enabled && (
+        <>
+          <div
+            className={styles.controls}
+            role="group"
+            aria-label="Workspace tools"
+          >
+            <button
+              {...voiceControl("productivity.plan")}
+              type="button"
+              disabled={processing}
+              onClick={() => void session.submit("Plan my day", close)}
+            >
+              Plan my day
+            </button>
+            <button
+              {...voiceControl("productivity.search")}
+              type="button"
+              disabled={processing}
+              onClick={() => {
+                setDraft("Search my workspace for ");
+                composer.current?.focus();
+              }}
+            >
+              Search
+            </button>
+            <button
+              {...voiceControl("productivity.shortcuts")}
+              type="button"
+              disabled={processing}
+              onClick={() => void session.submit("Show shortcuts", close)}
+            >
+              Shortcuts
+            </button>
+            <button
+              {...voiceControl("productivity.history")}
+              type="button"
+              disabled={processing}
+              onClick={() => void session.submit("Show voice activity", close)}
+            >
+              Activity
+            </button>
+            {session.productivity.suggestions && (
+              <button
+                {...voiceControl("productivity.focus")}
+                type="button"
+                disabled={processing}
+                onClick={() =>
+                  void session.submit("What should I focus on?", close)
+                }
+              >
+                Focus suggestions
+              </button>
+            )}
+          </div>
+          <VoiceProductivity
+            productivity={session.productivity}
+            busy={processing}
+            submit={(command) => void session.submit(command, close)}
+          />
+        </>
+      )}
       <div className={styles.controls}>
-        {listening ? (
-          <button
-            type="button"
-            onClick={() => session.speech.finishListening()}
-          >
-            Done listening
-          </button>
-        ) : (
-          <button
-            type="button"
-            disabled={
-              session.muted ||
-              processing ||
-              !session.speech.supportsRecognition()
-            }
-            onClick={() => void session.listen(false, close)}
-          >
-            Talk
-          </button>
-        )}
+        {talkButton}
         <button
           type="button"
           aria-pressed={session.muted}
@@ -485,22 +718,21 @@ function VoiceConversation({
           Clear
         </button>
       </div>
-      {config.transcription_available && session.speech.supportsRecording() && (
-        <button
-          className={styles.cloud}
-          type="button"
-          disabled={processing || listening || session.muted}
-          onClick={() => void session.listen(true, close)}
-        >
-          Record and send audio to Groq
-        </button>
+      {cloudRecording && (
+        <p className={styles.hint}>
+          Recording · microphone level {Math.round(session.level * 100)}%. Click
+          Done listening to send.
+        </p>
       )}
+      {!showRecordingFallback && cloudButton}
       <p className={styles.hint}>
         Browser speech may use a browser service.
         {config.transcription_available &&
           " Cloud recording sends audio to Groq."}
         {config.reply_available &&
           " AI replies send the prompt and recent AI turns to Groq."}
+        {config.intent_resolution_available &&
+          " Unclear workspace requests may be sent to Groq for intent resolution."}
       </p>
       {!session.speech.supportsRecognition() && (
         <p className={styles.hint}>
@@ -510,10 +742,12 @@ function VoiceConversation({
       )}
       {total > 0 && (
         <details className={styles.metrics}>
-          <summary>Session activity</summary>
+          <summary {...voiceControl("voice.activity")}>
+            Session activity
+          </summary>
           <p>
-            {total} requests · {session.metrics.local} local ·{" "}
-            {session.metrics.direct} workspace · {session.metrics.ai} AI
+            {total} requests ({session.metrics.local} local,{" "}
+            {session.metrics.direct} workspace, {session.metrics.ai} AI)
           </p>
           <p>
             {session.metrics.local + session.metrics.direct} routed without AI ·{" "}
@@ -521,6 +755,7 @@ function VoiceConversation({
           </p>
         </details>
       )}
+      {markers}
     </section>
   );
 }

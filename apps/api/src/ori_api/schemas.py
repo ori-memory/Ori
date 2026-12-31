@@ -2,7 +2,15 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, RootModel, TypeAdapter, field_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    RootModel,
+    TypeAdapter,
+    field_validator,
+)
 from pydantic_core import PydanticCustomError
 
 
@@ -37,6 +45,7 @@ class GoalUpdateRequest(ApiModel):
     status: GoalStatus | None = None
     priority: GoalPriority | None = None
     deadline: datetime | None = None
+    expected_updated_at: AwareDatetime | None = None
 
     @field_validator("title")
     @classmethod
@@ -91,6 +100,7 @@ class TaskUpdateRequest(ApiModel):
     priority: TaskPriority | None = None
     goal_id: UUID | None = None
     due_at: datetime | None = None
+    expected_updated_at: AwareDatetime | None = None
 
     @field_validator("title")
     @classmethod

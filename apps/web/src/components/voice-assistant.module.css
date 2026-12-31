@@ -10,8 +10,8 @@
   border: 1px solid var(--accent);
   border-radius: 2rem;
   background: var(--accent);
-  color: white;
-  box-shadow: 0 5px 20px #0003;
+  color: var(--surface);
+  box-shadow: 0 5px 20px var(--shadow-soft);
   font-weight: 650;
 }
 
@@ -21,7 +21,7 @@
   z-index: 21;
   inset-inline-end: max(1rem, env(safe-area-inset-right));
   bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 3.4rem);
-  width: min(26rem, calc(100vw - 2rem));
+  width: min(26rem, calc(100% - 2rem));
   max-height: min(40rem, calc(100dvh - 5.8rem));
   overflow: auto;
   overscroll-behavior: contain;
@@ -29,10 +29,9 @@
   gap: var(--voice-gap);
   padding: clamp(0.7rem, 3vw, 1.15rem);
   border: 1px solid var(--border);
-  border-radius: 1.35rem;
+  border-radius: 0.75rem;
   background: var(--surface);
   color: var(--text);
-  box-shadow: 0 18px 65px #0002;
 }
 
 .panel[data-full="true"] {
@@ -76,6 +75,124 @@
 }
 .panel p {
   margin: 0;
+}
+
+.dialogVoice {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.75rem 1rem;
+  border-block-start: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.dialogVoice p {
+  margin: 0;
+  max-block-size: 4.5rem;
+  overflow: auto;
+}
+
+.dialogVoice input {
+  flex: 1;
+  min-inline-size: 8rem;
+}
+
+.dialogVoice button,
+.dialogVoice input {
+  min-block-size: 2.25rem;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.numberOverlay {
+  position: fixed;
+  z-index: 25;
+  inset: 0;
+  pointer-events: none;
+}
+
+.numberOverlay span {
+  position: fixed;
+  translate: -50% -50%;
+  min-inline-size: 1.5rem;
+  padding: 0.15rem 0.3rem;
+  border: 1px solid var(--surface);
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--surface);
+  text-align: center;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.productivity {
+  display: grid;
+  gap: 8px;
+  padding-block: 12px;
+  border-block-start: 1px solid var(--border);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.productivity header,
+.timeSetting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.productivity h3,
+.productivity h4 {
+  margin: 0;
+}
+
+.productivity h3 {
+  font: 1.25rem var(--font-editorial);
+}
+
+.productivity :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.productivityForm,
+.productivityForm label {
+  display: grid;
+  gap: 8px;
+}
+
+.productivityList {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-inline-start: 20px;
+}
+
+.productivityList li {
+  padding-block: 8px;
+  border-block-start: 1px solid var(--border);
+}
+
+.productivityList p,
+.productivityList small {
+  margin-block: 4px;
+}
+
+.timeSetting input {
+  inline-size: 5.5rem;
+  margin-inline-start: 8px;
+}
+
+.scheduleText {
+  white-space: pre-line;
+  font-variant-numeric: tabular-nums;
 }
 .hero {
   display: grid;

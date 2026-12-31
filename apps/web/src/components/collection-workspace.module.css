@@ -13,23 +13,17 @@
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  margin-bottom: 7px;
-}
-
-.view :global(.section-kicker) {
-  margin: 0 0 12px;
-  color: var(--muted);
-  font-size: 11px;
-  letter-spacing: 0.02em;
+  margin-bottom: 8px;
 }
 
 .view :global(.goals-title),
 .view :global(.subnav-left) h2 {
-  margin: 0 0 10px;
+  margin: 0 0 12px;
   font-family: var(--font-editorial);
-  font-size: 38px;
+  font-size: clamp(30px, 4vw, 44px);
   font-weight: 400;
   letter-spacing: -1px;
+  text-wrap: balance;
 }
 
 .view :global(.goals-subtitle) {
@@ -49,11 +43,11 @@
   flex-shrink: 0;
   gap: 8px;
   min-height: 38px;
-  padding: 9px 14px;
+  padding: 8px 16px;
   border: 1px solid var(--accent);
   border-radius: 6px;
   background: var(--accent);
-  color: white;
+  color: var(--surface);
   font-size: 12px;
   font-weight: 500;
 }
@@ -61,7 +55,7 @@
 .view :global(.create-goal-btn):hover,
 .view :global(.primary-btn):hover,
 .view :global(.submit-btn):hover {
-  background: #2c4332;
+  background: var(--accent-hover);
 }
 
 .view :global(.status-filter-bar),
@@ -88,19 +82,19 @@
 .view :global(.filter-group) > label {
   margin-right: 12px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .view :global(.filter-pill),
 .view :global(.pill-btn) {
   min-height: 38px;
   margin-bottom: -1px;
-  padding: 9px 13px 12px;
+  padding: 8px 12px 12px;
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -122,7 +116,7 @@
   gap: 8px;
   padding-bottom: 8px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .view :global(.goal-filter) select {
@@ -140,7 +134,7 @@
   flex-direction: column;
   align-items: center;
   gap: 16px;
-  padding: 70px 20px;
+  padding: 72px 20px;
   color: var(--muted);
   font-size: 14px;
   line-height: 1.7;
@@ -155,7 +149,7 @@
 }
 
 .view :global(.create-goal-inline-btn) {
-  padding: 5px 0;
+  padding: 4px 0;
   border: 0;
   background: transparent;
   color: var(--accent);
@@ -175,11 +169,11 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 16px;
   padding: 12px 16px;
-  border: 1px solid #e8c9bd;
+  border: 1px solid var(--danger-soft);
   border-radius: 5px;
-  background: #faf0e9;
+  background: var(--danger-soft);
 }
 
 .view :global(.error-banner) button {
@@ -204,7 +198,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 20px;
-  padding: 24px 0;
+  padding: 20px 0;
   border-bottom: 1px solid var(--border);
 }
 
@@ -248,12 +242,12 @@
 .view :global(.count-badge) {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 6px;
+  gap: 4px;
+  padding: 4px 8px;
   border-radius: 3px;
-  background: #eeeee5;
+  background: var(--surface-raised);
   color: var(--muted);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 400;
   line-height: 1.4;
   text-transform: capitalize;
@@ -262,7 +256,7 @@
 .view :global(.priority-badge) {
   padding: 0;
   background: transparent;
-  font-size: 9px;
+  font-size: 12px;
   text-transform: lowercase;
 }
 
@@ -279,22 +273,22 @@
 }
 .view :global(.status-triggered),
 .view :global(.status-paused) {
-  background: #eee1c8;
-  color: #805c20;
+  background: var(--warning-soft);
+  color: var(--warning);
 }
 .view :global(.status-cancelled) {
-  color: #79594a;
+  color: var(--warning);
 }
 
 .view :global(.subnav-left) > :global(.badge),
 .view :global(.subnav-left) > :global(.count-badge) {
-  margin: 12px 7px 0 0;
+  margin: 12px 8px 0 0;
 }
 
 .view :global(.goal-description),
 .view :global(.card-description),
 .view :global(.note-content) {
-  margin: 10px 0 12px;
+  margin: 12px 0 12px;
   color: var(--muted);
   font-size: 13px;
   line-height: 1.8;
@@ -303,7 +297,7 @@
 }
 
 .view :global(.note-content) {
-  color: #535b4c;
+  color: var(--muted);
 }
 
 .view :global(.goal-meta) {
@@ -313,13 +307,13 @@
   gap: 12px;
   margin-top: 12px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .view :global(.goal-deadline) {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   color: var(--accent);
 }
 
@@ -335,14 +329,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 4px;
   min-height: 32px;
-  padding: 6px 8px;
+  padding: 8px 8px;
   border: 1px solid transparent;
   border-radius: 4px;
   background: transparent;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .view :global(.action-btn):not(:global(.primary-btn)):hover,
@@ -360,7 +354,7 @@
 .view :global(.modal-body) {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 20px;
 }
 
 .view :global(.form-group) {
@@ -382,8 +376,8 @@
   width: 100%;
   min-width: 0;
   min-height: 40px;
-  padding: 10px 12px;
-  border: 1px solid #ced1c4;
+  padding: 12px 12px;
+  border: 1px solid var(--border-strong);
   border-radius: 5px;
   background: var(--surface);
   color: var(--text);
@@ -398,7 +392,7 @@
 
 .view :global(.form-group) input::placeholder,
 .view :global(.form-group) textarea::placeholder {
-  color: #8a8e81;
+  color: var(--muted);
 }
 
 .view :global(.form-row) {
@@ -409,7 +403,7 @@
 .view :global(.modal-footer) {
   display: flex;
   justify-content: flex-end;
-  gap: 10px;
+  gap: 12px;
   margin-top: 24px;
   padding-top: 20px;
   border-top: 1px solid var(--border);
@@ -425,8 +419,8 @@
 }
 
 .view :global(.due-now-card) {
-  padding-left: 18px;
-  border-left: 2px solid #b7965b;
+  padding-left: 20px;
+  border-left: 2px solid var(--border-strong);
 }
 
 .view :global(.card-header) {
@@ -434,7 +428,7 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 12px;
   margin-bottom: 12px;
 }
 
@@ -442,9 +436,9 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px 20px;
-  margin-top: 14px;
+  margin-top: 16px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.6;
 }
 
@@ -454,7 +448,7 @@
 
 @media (max-width: 1100px) {
   .view {
-    padding: 36px 30px 48px;
+    padding: 36px 32px 48px;
   }
   .view :global(.goal-card) {
     flex-direction: column;
@@ -467,7 +461,7 @@
 
 @media (max-width: 600px) {
   .view {
-    padding: 30px 22px 40px;
+    padding: 32px 24px 40px;
     gap: 24px;
   }
   .view :global(.goals-header),
@@ -482,7 +476,7 @@
   }
   .view :global(.filter-pill),
   .view :global(.pill-btn) {
-    padding-inline: 10px;
+    padding-inline: 12px;
   }
   .view :global(.form-row) {
     flex-direction: column;
@@ -493,10 +487,10 @@
     font-size: 16px;
   }
   .view :global(.empty-state) {
-    padding: 45px 8px;
+    padding: 44px 8px;
   }
   .view :global(.goal-actions) {
-    gap: 6px;
+    gap: 8px;
   }
   .view :global(.goal-actions) button,
   .view :global(.card-actions) button {

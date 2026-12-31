@@ -6,6 +6,11 @@ import { expireIdentity } from "@/lib/auth";
 export type VoiceConfig = components["schemas"]["VoiceConfigResponse"];
 export type VoiceReply = components["schemas"]["VoiceReplyRequest"];
 export type VoicePreview = components["schemas"]["VoiceActionPreview"];
+export type SavedVoiceShortcut = components["schemas"]["VoiceShortcutResponse"];
+export type VoiceIntentRequest = components["schemas"]["VoiceIntentRequest"];
+export type VoiceIntentResolution =
+  components["schemas"]["VoiceIntentResolution"];
+type VoiceShortcutInput = components["schemas"]["VoiceShortcutInput"];
 type VoiceAction =
   paths["/v1/voice/actions"]["post"]["requestBody"]["content"]["application/json"];
 
@@ -97,6 +102,32 @@ async function streamReply(
 }
 
 export const voiceApi = {
+  resolveIntent: (data: VoiceIntentRequest, signal: AbortSignal) =>
+    requestJson<VoiceIntentResolution>("/v1/voice/intent", {
+      method: "POST",
+      body: JSON.stringify(data),
+      signal,
+    }),
+  shortcuts: (signal?: AbortSignal) =>
+    requestJson<SavedVoiceShortcut[]>("/v1/voice/shortcuts", { signal }),
+  createShortcut: (data: VoiceShortcutInput) =>
+    requestJson<SavedVoiceShortcut>("/v1/voice/shortcuts", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  updateShortcut: (
+    id: string,
+    data: components["schemas"]["VoiceShortcutUpdate"],
+  ) =>
+    requestJson<SavedVoiceShortcut>(`/v1/voice/shortcuts/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
+  deleteShortcut: (id: string, revision: string) =>
+    requestJson<void>(
+      `/v1/voice/shortcuts/${id}?revision=${encodeURIComponent(revision)}`,
+      { method: "DELETE" },
+    ),
   config: (signal?: AbortSignal) =>
     requestJson<VoiceConfig>("/v1/voice/config", { signal }),
   transcribe: (

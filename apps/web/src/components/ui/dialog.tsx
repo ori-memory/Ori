@@ -1,5 +1,7 @@
 "use client";
 
+import { voiceControl } from "@/lib/voice/workspace-capabilities";
+
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Icon } from "./icon";
 import styles from "./dialog.module.css";
@@ -47,7 +49,12 @@ export function Dialog({
     >
       <header className={styles.header}>
         <h2 id={titleId}>{title}</h2>
-        <button type="button" onClick={onClose} aria-label="Close modal">
+        <button
+          type="button"
+          {...voiceControl("dialog.close")}
+          onClick={onClose}
+          aria-label="Close modal"
+        >
           <Icon name="close" />
         </button>
       </header>

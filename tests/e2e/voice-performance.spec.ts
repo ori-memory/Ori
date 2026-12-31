@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { installVoiceCoverage, recordVoiceCoverage } from "./voice-coverage";
 
 type SpeechFixture = { starts: number; hold: boolean; cancelledAt: number };
 
@@ -185,6 +186,7 @@ test("measures simulated recognition and playback, and bounds hands-free capture
     "Opt-in development speech diagnostic fixture",
   );
   test.setTimeout(90_000);
+  await installVoiceCoverage(page);
   await page.addInitScript(() => {
     const fixture: SpeechFixture = { starts: 0, hold: false, cancelledAt: 0 };
     Object.assign(window, { oriSpeechFixture: fixture });
@@ -264,12 +266,13 @@ test("measures simulated recognition and playback, and bounds hands-free capture
       },
     });
   });
-  const headers = {
-    "Access-Control-Allow-Origin": "http://127.0.0.1:43100",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Access-Control-Allow-Headers": "content-type, authorization",
-  };
   await page.route("**/v1/voice/reply", async (route) => {
+    const headers = {
+      "Access-Control-Allow-Origin":
+        route.request().headers().origin ?? "http://127.0.0.1:43100",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers": "content-type, authorization, x-dev-user",
+    };
     if (route.request().method() === "OPTIONS") {
       await route.fulfill({ status: 204, headers });
       return;
@@ -286,16 +289,25 @@ test("measures simulated recognition and playback, and bounds hands-free capture
   const settings = panel.getByRole("button", { name: "Settings", exact: true });
   const talk = panel.getByRole("button", { name: "Talk", exact: true });
   await settings.click();
-  await page.getByLabel("Development diagnostics").check();
+  await page
+    .getByRole("textbox", { name: "Type a voice message" })
+    .fill("Click development diagnostics");
+  await page.getByRole("button", { name: "Send voice message" }).click();
+  await expect(page.getByLabel("Development diagnostics")).toBeChecked();
+  // Start the timed utterances from a clean simulated history and meter.
+  await page
+    .getByRole("textbox", { name: "Type a voice message" })
+    .fill("Clear transcript");
+  await page.getByRole("button", { name: "Send voice message" }).click();
   await settings.click();
   const diagnostic = panel.getByRole("region", {
     name: "Development voice diagnostics",
   });
   const trace =
-    /Speech end to transcript (\d+) ms · routing (\d+) ms · processing (\d+) ms\s*First AI delta (\d+) ms · playback startup (\d+) ms · total (\d+) ms/u;
+    /Speech end to transcript (\d+) ms\s*Routing (\d+) ms and processing (\d+) ms\s*First AI delta (\d+) ms\s*Playback startup (\d+) ms and total (\d+) ms/u;
   const backendTrace =
-    /AI response started \+\d+ ms · finished \+\d+ ms · duration (\d+) ms/u;
-  const roundTrip = /speech end to playback end (\d+) ms/u;
+    /AI response started \+\d+ ms and finished \+\d+ ms with duration (\d+) ms/u;
+  const roundTrip = /Speech end to playback end (\d+) ms/u;
   const stages = [
     "syntheticRecognition",
     "routing",
@@ -362,4 +374,5 @@ test("measures simulated recognition and playback, and bounds hands-free capture
       handsFreeTurns,
     }),
   );
+  await recordVoiceCoverage(page, info);
 });
