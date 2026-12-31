@@ -2,7 +2,7 @@ UV := uv
 PNPM := pnpm
 COMPOSE := docker compose -f infra/compose.yaml
 
-.PHONY: setup infra-up infra-down migrate dev contracts contracts-check format format-check lint typecheck test test-intelligence test-api test-web check build e2e e2e-ci
+.PHONY: setup infra-up infra-down migrate migrate-local dev dev-local contracts contracts-check format format-check lint typecheck test test-intelligence test-api test-web check build e2e e2e-ci
 
 setup:
 	$(UV) sync --all-packages --group dev --frozen
@@ -17,8 +17,18 @@ infra-down:
 migrate:
 	$(UV) run alembic -c apps/api/alembic.ini upgrade head
 
+migrate-local:
+	ORI_DATABASE_PROVIDER=sqlite ORI_SQLITE_PATH=data/ori.sqlite3 \
+		$(UV) run alembic -c apps/api/alembic.ini upgrade head
+
 dev: infra-up migrate
 	./scripts/dev.sh
+
+dev-local:
+	migrate-local
+	ORI_DATABASE_PROVIDER=sqlite ORI_SQLITE_PATH=data/ori.sqlite3 \
+		ORI_STORAGE_PROVIDER=local ORI_LOCAL_STORAGE_ROOT=data/uploads \
+		./scripts/dev.sh
 
 contracts:
 	$(UV) run python scripts/contracts.py generate

@@ -19,10 +19,10 @@ from starlette.middleware.base import RequestResponseEndpoint
 
 import ori_api.repositories.document as doc_repo
 from ori_api.adapters.context import PostgreSQLContextAdapter
-from ori_api.adapters.retrieval import PostgreSQLRetrievalAdapter
+from ori_api.adapters.retrieval import PostgreSQLRetrievalAdapter, SQLiteRetrievalAdapter
 from ori_api.adapters.storage import MAX_UPLOAD_BYTES
 from ori_api.config import get_settings
-from ori_api.database import SessionLocal, get_session
+from ori_api.database import SessionLocal, get_session, initialize_database
 from ori_api.errors import ApiError, api_error_handler, validation_error_handler
 from ori_api.identity import Identity, get_identity
 from ori_api.schemas import (
@@ -108,7 +108,12 @@ def get_assistant_engine(
     if api_key and settings.env != "test":
         user = _user_for_subject(session, identity.subject)
         embedder = get_embedding_provider(settings)
-        retrieval_port = PostgreSQLRetrievalAdapter(
+        retrieval_adapter = (
+            SQLiteRetrievalAdapter
+            if settings.database_provider == "sqlite"
+            else PostgreSQLRetrievalAdapter
+        )
+        retrieval_port = retrieval_adapter(
             session_factory=SessionLocal,
             user_id=user.id,
             embedding_provider=embedder,
@@ -132,6 +137,7 @@ def get_assistant_engine(
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     settings.validate_runtime()
+    initialize_database()
     yield
 
 

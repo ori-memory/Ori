@@ -15,7 +15,9 @@ def upgrade() -> None:
     )
     op.add_column("documents", sa.Column("job_lease_until", sa.DateTime(timezone=True)))
     op.add_column("documents", sa.Column("job_claim", sa.Uuid()))
-    op.create_index("ix_documents_ingestion", "documents", ["status", "job_lease_until", "created_at"])
+    op.create_index(
+        "ix_documents_ingestion", "documents", ["status", "job_lease_until", "created_at"]
+    )
 
 
 def downgrade() -> None:

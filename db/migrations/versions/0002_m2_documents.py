@@ -9,8 +9,8 @@ from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
-from sqlalchemy.dialects import postgresql
 from pgvector.sqlalchemy import Vector
+from sqlalchemy.dialects import postgresql
 
 revision: str = "0002_m2"
 down_revision: str | None = "0001_m0"
@@ -19,8 +19,9 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    # 1. Enable pgvector extension
-    op.execute("CREATE EXTENSION IF NOT EXISTS vector")
+    # PostgreSQL enables pgvector; SQLite vector metadata is initialized by the app.
+    if op.get_bind().dialect.name == "postgresql":
+        op.execute("CREATE EXTENSION IF NOT EXISTS vector")
 
     # 2. Create documents table
     op.create_table(
@@ -60,13 +61,19 @@ def upgrade() -> None:
         sa.Column("document_id", sa.Uuid(), nullable=False),
         sa.Column("ordinal", sa.Integer(), nullable=False),
         sa.Column("text", sa.Text(), nullable=False),
-        sa.Column("locator", postgresql.JSONB(astext_type=sa.Text()), nullable=True),
-        sa.Column("embedding", Vector(1536), nullable=False),
+        sa.Column(
+            "locator",
+            sa.JSON().with_variant(postgresql.JSONB(astext_type=sa.Text()), "postgresql"),
+            nullable=True,
+        ),
+        sa.Column(
+            "embedding",
+            Vector(1536) if op.get_bind().dialect.name == "postgresql" else sa.Text(),
+            nullable=False,
+        ),
         sa.ForeignKeyConstraint(["document_id"], ["documents.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint(
-            "document_id", "ordinal", name="uq_document_chunks_document_ordinal"
-        ),
+        sa.UniqueConstraint("document_id", "ordinal", name="uq_document_chunks_document_ordinal"),
     )
     op.create_index(
         "ix_document_chunks_document_order",
@@ -78,4 +85,5 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_table("document_chunks")
     op.drop_table("documents")
-    op.execute("DROP EXTENSION IF EXISTS vector")
+    if op.get_bind().dialect.name == "postgresql":
+        op.execute("DROP EXTENSION IF EXISTS vector")

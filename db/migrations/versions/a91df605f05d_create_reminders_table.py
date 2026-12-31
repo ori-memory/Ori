@@ -10,9 +10,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-
-revision: str = 'a91df605f05d'
-down_revision: str | None = '8a18032190f6'
+revision: str = "a91df605f05d"
+down_revision: str | None = "8a18032190f6"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -56,7 +55,9 @@ def upgrade() -> None:
         "ix_reminders_pending_due",
         "reminders",
         ["remind_at"],
-        postgresql_where=sa.text("status = 'pending'"),
+        postgresql_where=(
+            sa.text("status = 'pending'") if op.get_bind().dialect.name == "postgresql" else None
+        ),
     )
 
 

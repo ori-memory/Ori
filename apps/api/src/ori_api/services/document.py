@@ -72,9 +72,9 @@ def store_document_upload(session: Session, subject: str, blob_key: str, content
             raise ApiError(415, "invalid_text", "The file must contain UTF-8 text.") from error
     storage = get_storage_adapter()
     try:
-        storage.upload(blob_key, content)
+        storage.upload(blob_key, content, owner_id=str(user.id))
     except FileExistsError as error:
-        if storage.download(blob_key) != content:
+        if storage.download(blob_key, owner_id=str(user.id)) != content:
             raise ApiError(
                 409, "upload_already_written", "The file was already uploaded."
             ) from error
@@ -88,7 +88,9 @@ def complete_document_upload(session: Session, subject: str, document_id: UUID) 
 
     if document.status != "uploaded":
         return document
-    if not document.checksum or not get_storage_adapter().exists(document.checksum):
+    if not document.checksum or not get_storage_adapter().exists(
+        document.checksum, owner_id=str(user.id)
+    ):
         raise ApiError(409, "upload_incomplete", "Upload the file before finishing.")
 
     document.status = "queued"
@@ -104,6 +106,7 @@ JOB_LEASE = timedelta(minutes=10)
 @dataclass(frozen=True)
 class DocumentClaim:
     document_id: UUID
+    owner_id: UUID
     claim_id: UUID
     filename: str
     storage_key: str | None
@@ -136,7 +139,12 @@ def claim_document_job(document_id: UUID | None = None) -> DocumentClaim | None:
             return None
         now = session.scalars(select(func.now())).one()
         claim = DocumentClaim(
-            document.id, uuid4(), document.filename, document.checksum, document.job_attempts + 1
+            document.id,
+            document.user_id,
+            uuid4(),
+            document.filename,
+            document.checksum,
+            document.job_attempts + 1,
         )
         document.job_attempts = claim.attempt
         document.status = "processing"
@@ -176,7 +184,7 @@ def purge_document(session: Session, document_id: UUID | None = None) -> bool:
         return False
     try:
         if document.checksum:
-            get_storage_adapter().delete(document.checksum)
+            get_storage_adapter().delete(document.checksum, owner_id=str(document.user_id))
     except ValueError:
         # Checksum is not a valid storage identifier; the file likely doesn't exist.
         # Proceed with removing the document row anyway.
@@ -203,7 +211,7 @@ def process_document_job(
     try:
         if not claim.storage_key:
             raise ValueError("Document storage key is missing.")
-        content = get_storage_adapter().download(claim.storage_key)
+        content = get_storage_adapter().download(claim.storage_key, owner_id=str(claim.owner_id))
         if len(content) > MAX_UPLOAD_BYTES:
             raise ValueError("Stored document exceeds the upload limit.")
         pages = (

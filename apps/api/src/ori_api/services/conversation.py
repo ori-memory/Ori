@@ -17,6 +17,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, selectinload
 
+from ori_api.config import get_settings
 from ori_api.database import SessionLocal
 from ori_api.errors import ApiError
 from ori_api.models import Conversation, Message, Turn, TurnEvent, User
@@ -34,16 +35,29 @@ from ori_api.schemas import (
 logger = logging.getLogger(__name__)
 
 
-def _user_for_subject(session: Session, subject: str) -> User:
+def _user_for_subject_unlocked(session: Session, subject: str) -> User:
     user = session.scalar(select(User).where(User.external_subject == subject))
     if user is not None:
         return user
-    session.execute(
-        insert(User)
-        .values(id=uuid4(), external_subject=subject)
-        .on_conflict_do_nothing(index_elements=[User.external_subject])
-    )
+    if get_settings().database_provider == "postgresql":
+        session.execute(
+            insert(User)
+            .values(id=uuid4(), external_subject=subject)
+            .on_conflict_do_nothing(index_elements=[User.external_subject])
+        )
+    else:
+        session.add(User(id=uuid4(), external_subject=subject))
+        session.flush()
     return session.scalars(select(User).where(User.external_subject == subject)).one()
+
+
+def _user_for_subject(session: Session, subject: str) -> User:
+    if get_settings().database_provider == "sqlite":
+        from ori_api.database import sqlite_write_lock
+
+        with sqlite_write_lock:
+            return _user_for_subject_unlocked(session, subject)
+    return _user_for_subject_unlocked(session, subject)
 
 
 def create_conversation(session: Session, subject: str, title: str) -> Conversation:
@@ -91,7 +105,7 @@ def delete_conversation(session: Session, subject: str, conversation_id: UUID) -
     session.commit()
 
 
-def create_turn(
+def _create_turn_unlocked(
     session: Session,
     subject: str,
     conversation_id: UUID,
@@ -170,6 +184,23 @@ def create_turn(
     session.commit()
     session.refresh(turn)
     return turn, True
+
+
+def create_turn(
+    session: Session,
+    subject: str,
+    conversation_id: UUID,
+    content: str,
+    idempotency_key: str,
+) -> tuple[Turn, bool]:
+    if get_settings().database_provider == "sqlite":
+        from ori_api.database import sqlite_write_lock
+
+        with sqlite_write_lock:
+            return _create_turn_unlocked(
+                session, subject, conversation_id, content, idempotency_key
+            )
+    return _create_turn_unlocked(session, subject, conversation_id, content, idempotency_key)
 
 
 def get_turn(session: Session, subject: str, turn_id: UUID) -> Turn:
