@@ -2,9 +2,10 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
+from ori_api.config import get_settings
 from ori_api.errors import ApiError
 from ori_api.models import Reminder
-from sqlalchemy import case, select
+from sqlalchemy import case, select, update
 from sqlalchemy.orm import Session
 
 
@@ -109,6 +110,31 @@ def claim_and_trigger_due_reminders(
     and transition them to 'triggered' with triggered_at set to current UTC time.
     """
     now = datetime.now(UTC)
+    if get_settings().database_provider == "sqlite":
+        from ori_api.database import sqlite_write_lock
+
+        with sqlite_write_lock:
+            candidates = list(
+                session.scalars(
+                    select(Reminder)
+                    .where(Reminder.status == "pending", Reminder.remind_at <= now)
+                    .order_by(Reminder.id)
+                    .limit(limit)
+                ).all()
+            )
+            claimed: list[Reminder] = []
+            for reminder in candidates:
+                result = session.execute(
+                    update(Reminder)
+                    .where(Reminder.id == reminder.id, Reminder.status == "pending")
+                    .values(status="triggered", triggered_at=now)
+                )
+                if result.rowcount == 1:
+                    claimed.append(reminder)
+                    reminder.status = "triggered"
+                    reminder.triggered_at = now
+            session.commit()
+            return claimed
     stmt = (
         select(Reminder)
         .where(

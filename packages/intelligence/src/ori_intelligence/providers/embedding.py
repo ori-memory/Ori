@@ -46,6 +46,49 @@ class FakeEmbeddingProvider:
         return results
 
 
+class LocalEmbeddingProvider:
+    """Optional CPU-compatible local embeddings using sentence-transformers."""
+
+    def __init__(
+        self,
+        model: str = "sentence-transformers/all-MiniLM-L6-v2",
+        dimension: int = 384,
+        cache_dir: str | None = None,
+    ):
+        try:
+            from sentence_transformers import SentenceTransformer
+        except ImportError as error:
+            raise RuntimeError(
+                "Local embeddings require the optional sentence-transformers package."
+            ) from error
+        try:
+            self.model = SentenceTransformer(model, cache_folder=cache_dir, device="cpu")
+        except Exception as error:
+            raise RuntimeError("The local embedding model could not be loaded.") from error
+        self.dimension = dimension
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        if not texts:
+            return []
+        try:
+            vectors = self.model.encode(
+                texts,
+                batch_size=16,
+                convert_to_numpy=True,
+                normalize_embeddings=True,
+                show_progress_bar=False,
+            )
+        except Exception as error:
+            raise RuntimeError("Local embedding generation failed.") from error
+        results = [vector.tolist() for vector in vectors]
+        for vector in results:
+            if len(vector) != self.dimension:
+                raise ValueError(
+                    f"Expected embedding dimension {self.dimension}, got {len(vector)}."
+                )
+        return results
+
+
 class GeminiEmbeddingProvider:
     """Generates real semantic embeddings using Google Gemini API."""
 

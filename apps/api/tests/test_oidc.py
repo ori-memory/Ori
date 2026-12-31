@@ -114,9 +114,10 @@ def test_oidc_protects_api_and_streams(issuer: Issuer, monkeypatch: pytest.Monke
 
 def test_production_configuration_fails_closed() -> None:
     with pytest.raises(ValueError, match="OIDC authentication"):
-        Settings(env="production").validate_runtime()
+        Settings(_env_file=None, env="production").validate_runtime()
     with pytest.raises(ValueError, match="trusted OIDC"):
         Settings(
+            _env_file=None,
             env="production",
             auth_provider="oidc",
             oidc_issuer="http://127.0.0.1",
@@ -124,6 +125,7 @@ def test_production_configuration_fails_closed() -> None:
         ).validate_runtime()
     with pytest.raises(ValueError, match="Gemini API key"):
         Settings(
+            _env_file=None,
             env="production",
             auth_provider="oidc",
             oidc_audience="ori",

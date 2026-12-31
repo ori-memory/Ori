@@ -1,7 +1,10 @@
+from pathlib import Path
+
 from ori_intelligence.providers.embedding import (
     EmbeddingProvider,
     FakeEmbeddingProvider,
     GeminiEmbeddingProvider,
+    LocalEmbeddingProvider,
 )
 
 from ori_api.config import Settings, get_settings
@@ -27,6 +30,13 @@ def get_embedding_provider(settings: Settings | None = None) -> EmbeddingProvide
             api_key=resolved_settings.gemini_api_key.get_secret_value(),
             model=resolved_settings.embedding_model,
             dimension=resolved_settings.embedding_dimension,
+        )
+
+    if resolved_settings.embedding_provider == "local":
+        return LocalEmbeddingProvider(
+            model=resolved_settings.embedding_model,
+            dimension=resolved_settings.embedding_dimension,
+            cache_dir=str(Path(resolved_settings.local_data_dir) / "models"),
         )
 
     raise ValueError(f"Unsupported embedding provider '{resolved_settings.embedding_provider}'.")

@@ -10,9 +10,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-
-revision: str = '8ef469a8b00a'
-down_revision: str | None = '65cd356d83ba'
+revision: str = "8ef469a8b00a"
+down_revision: str | None = "65cd356d83ba"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -56,4 +55,3 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_index("ix_goals_user_created", table_name="goals")
     op.drop_table("goals")
-

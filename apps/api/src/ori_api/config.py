@@ -18,7 +18,20 @@ class Settings(BaseSettings):
     )
 
     env: Literal["development", "test", "production"] = "development"
+    database_provider: Literal["postgresql", "sqlite"] = "postgresql"
     database_url: str = "postgresql+psycopg://ori:ori@127.0.0.1:54329/ori"
+    database_migration_url: str = Field(
+        default="",
+        validation_alias=AliasChoices("ORI_DATABASE_MIGRATION_URL", "DATABASE_MIGRATION_URL"),
+    )
+    sqlite_path: str = "data/ori.sqlite3"
+    sqlite_busy_timeout_ms: int = Field(default=5000, ge=100, le=120000)
+    postgres_pool_size: int = Field(default=5, ge=1, le=100)
+    postgres_max_overflow: int = Field(default=10, ge=0, le=100)
+    postgres_pool_timeout_seconds: int = Field(default=30, ge=1, le=300)
+    postgres_pool_recycle_seconds: int = Field(default=1800, ge=60, le=86400)
+    postgres_connect_timeout_seconds: int = Field(default=10, ge=1, le=120)
+    local_data_dir: str = "data"
     web_origin: str = "http://127.0.0.1:3000"
     dev_subject: str = Field(default="local-user", min_length=1, max_length=200)
     auth_provider: Literal["development", "oidc"] = "development"
@@ -27,9 +40,28 @@ class Settings(BaseSettings):
     oidc_audience: str = ""
     oidc_scope: str = "access_as_user"
     local_storage_root: str = "data/uploads"
+    storage_provider: Literal["local", "supabase", "azure"] = Field(
+        default="local",
+        validation_alias=AliasChoices("ORI_STORAGE_PROVIDER", "STORAGE_PROVIDER"),
+    )
+    supabase_url: str = Field(
+        default="", validation_alias=AliasChoices("ORI_SUPABASE_URL", "SUPABASE_URL")
+    )
+    supabase_publishable_key: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("ORI_SUPABASE_PUBLISHABLE_KEY", "SUPABASE_PUBLISHABLE_KEY"),
+    )
+    supabase_secret_key: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("ORI_SUPABASE_SECRET_KEY", "SUPABASE_SECRET_KEY"),
+    )
+    supabase_storage_bucket: str = Field(
+        default="ori-private",
+        validation_alias=AliasChoices("ORI_SUPABASE_STORAGE_BUCKET", "SUPABASE_STORAGE_BUCKET"),
+    )
     azure_storage_connection_string: SecretStr | None = None
     azure_storage_container: str = "ori-documents"
-    embedding_provider: Literal["gemini", "fake"] = Field(
+    embedding_provider: Literal["gemini", "fake", "local"] = Field(
         default="gemini",
         validation_alias=AliasChoices("ORI_EMBEDDING_PROVIDER", "EMBEDDING_PROVIDER"),
     )
@@ -122,11 +154,25 @@ class Settings(BaseSettings):
                 raise ValueError("The current PostgreSQL schema uses 1536 embedding dimensions.")
             if not self.web_origin.startswith("https://"):
                 raise ValueError("Production requires an HTTPS web origin.")
-            if (
-                not self.azure_storage_connection_string
-                and not Path(self.local_storage_root).is_absolute()
-            ):
-                raise ValueError("Production requires a persistent absolute upload directory.")
+            if self.storage_provider == "local" and not Path(self.local_storage_root).is_absolute():
+                raise ValueError("Production local storage requires an absolute upload directory.")
+            if self.storage_provider == "supabase":
+                parsed = urlsplit(self.supabase_url)
+                if (
+                    parsed.scheme != "https"
+                    or not parsed.hostname
+                    or parsed.username
+                    or parsed.password
+                    or parsed.fragment
+                ):
+                    raise ValueError("Production Supabase Storage requires an HTTPS URL.")
+                if (
+                    not self.supabase_secret_key
+                    or not self.supabase_secret_key.get_secret_value().strip()
+                ):
+                    raise ValueError("Production Supabase Storage requires a secret key.")
+                if not self.supabase_storage_bucket.strip():
+                    raise ValueError("Production Supabase Storage requires a bucket name.")
 
 
 @lru_cache

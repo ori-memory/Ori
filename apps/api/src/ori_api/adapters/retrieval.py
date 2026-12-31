@@ -70,3 +70,6 @@ class PostgreSQLRetrievalAdapter:
             (perf_counter() - started) * 1000,
         )
         return ContextBundle(items=items, retrieval_errors=errors)
+
+
+SQLiteRetrievalAdapter = PostgreSQLRetrievalAdapter

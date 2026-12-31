@@ -10,18 +10,24 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-
-revision: str = '1e421f3221eb'
-down_revision: str | None = '0002_m2'
+revision: str = "1e421f3221eb"
+down_revision: str | None = "0002_m2"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
     from sqlalchemy.dialects import postgresql
-    op.add_column("messages", sa.Column("citations", postgresql.JSONB(astext_type=sa.Text()), nullable=True))
+
+    op.add_column(
+        "messages",
+        sa.Column(
+            "citations",
+            sa.JSON().with_variant(postgresql.JSONB(astext_type=sa.Text()), "postgresql"),
+            nullable=True,
+        ),
+    )
 
 
 def downgrade() -> None:
     op.drop_column("messages", "citations")
-

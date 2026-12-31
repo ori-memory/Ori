@@ -9,6 +9,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from ori_api.config import get_settings
 from ori_api.errors import ApiError
 from ori_api.models import User, VoiceAction
 from ori_api.schemas import (
@@ -147,10 +148,10 @@ def create_record(session: Session, subject: str, action: VoiceActionInput) -> U
     ).id
 
 
-def confirm_action(session: Session, subject: str, action_id: UUID) -> VoiceActionResult:
+def _confirm_action_unlocked(session: Session, subject: str, action_id: UUID) -> VoiceActionResult:
     try:
-        # Bound waiting for the receipt lock as well as the write itself.
-        session.execute(select(func.set_config("statement_timeout", "5000", True)))
+        if get_settings().database_provider == "postgresql":
+            session.execute(select(func.set_config("statement_timeout", "5000", True)))
         row = locked_action(session, subject, action_id)
         kind = kind_adapter.validate_python(row.kind)
         if row.status == "confirmed" and row.record_id is not None:
@@ -171,6 +172,15 @@ def confirm_action(session: Session, subject: str, action_id: UUID) -> VoiceActi
             503, "voice_action_unavailable", "The action could not be confirmed. Try again."
         ) from error
     return VoiceActionResult(id=row.id, kind=kind, record_id=record_id)
+
+
+def confirm_action(session: Session, subject: str, action_id: UUID) -> VoiceActionResult:
+    if get_settings().database_provider == "sqlite":
+        from ori_api.database import sqlite_write_lock
+
+        with sqlite_write_lock:
+            return _confirm_action_unlocked(session, subject, action_id)
+    return _confirm_action_unlocked(session, subject, action_id)
 
 
 def cancel_action(session: Session, subject: str, action_id: UUID) -> None:
