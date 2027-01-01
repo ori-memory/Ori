@@ -140,6 +140,26 @@ class VoiceAction(Base):
     record_id: Mapped[UUID | None] = mapped_column(UUIDValue)
 
 
+class EvaluationRun(Base):
+    __tablename__ = "evaluation_runs"
+    __table_args__ = (
+        Index("ix_evaluation_runs_user_created", "user_id", "created_at"),
+        CheckConstraint("mode IN ('offline','model','simulation')", name="ck_evaluation_runs_mode"),
+    )
+
+    id: Mapped[UUID] = mapped_column(UUIDValue, primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(
+        UUIDValue, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    dataset_version: Mapped[str] = mapped_column(String(40), nullable=False)
+    model_id: Mapped[str | None] = mapped_column(String(200))
+    mode: Mapped[str] = mapped_column(String(20), nullable=False)
+    report: Mapped[dict[str, Any]] = mapped_column(JSONValue, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        UTCDateTime(), server_default=func.now(), nullable=False
+    )
+
+
 class Conversation(TimestampMixin, Base):
     __tablename__ = "conversations"
 

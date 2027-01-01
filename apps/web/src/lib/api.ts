@@ -28,6 +28,9 @@ export type ReminderCreateRequest =
   components["schemas"]["ReminderCreateRequest"];
 export type ReminderUpdateRequest =
   components["schemas"]["ReminderUpdateRequest"];
+export type EvaluationRunSummary = components["schemas"]["StoredEvaluationRun"];
+export type EvaluationReport = components["schemas"]["EvaluationReport"];
+export type EvaluationDatasetSummary = components["schemas"]["DatasetSummary"];
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
 
@@ -129,6 +132,50 @@ export async function requestJson<T>(
     code,
     response.status,
   );
+}
+
+export function getEvaluationDataset(): Promise<EvaluationDatasetSummary> {
+  return requestJson("/v1/evaluations/dataset");
+}
+
+export function listEvaluationRuns(
+  limit = 25,
+): Promise<EvaluationRunSummary[]> {
+  return requestJson(`/v1/evaluations/runs?limit=${limit}`);
+}
+
+export function runEvaluation(): Promise<EvaluationRunSummary> {
+  return requestJson("/v1/evaluations/runs", {
+    method: "POST",
+    body: JSON.stringify({ mode: "simulation" }),
+  });
+}
+
+export function getEvaluationRun(runId: string): Promise<EvaluationReport> {
+  return requestJson(`/v1/evaluations/runs/${encodeURIComponent(runId)}`);
+}
+
+export async function downloadEvaluation(
+  runId: string,
+  format: "json" | "csv",
+): Promise<Blob> {
+  const headers = new Headers({
+    Accept: format === "csv" ? "text/csv" : "application/json",
+  });
+  await addIdentity(headers);
+  const response = await fetch(
+    `${API_URL}/v1/evaluations/runs/${encodeURIComponent(runId)}/export?format=${format}`,
+    { headers, signal: AbortSignal.timeout(30_000) },
+  );
+  if (!response.ok) {
+    if (response.status === 401) await expireIdentity();
+    throw new ApiFailure(
+      fallbackMessage(response.status),
+      `http_${response.status}`,
+      response.status,
+    );
+  }
+  return response.blob();
 }
 
 export function listConversations(

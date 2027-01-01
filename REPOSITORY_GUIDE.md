@@ -49,6 +49,9 @@ The backend/database workstream's primary source area is `apps/api`, with persis
 | `apps/api/src/ori_api/errors.py`   | The shared API error type and exception-to-response translation                                                                                                | Logging failures away or exposing provider exceptions directly        |
 | `apps/api/src/ori_api/schemas.py`  | Authoritative REST request/response and public SSE Pydantic models                                                                                             | ORM models, provider payloads, duplicate intelligence contracts       |
 | `apps/api/src/ori_api/models.py`   | SQLAlchemy mappings and database relationships                                                                                                                 | API response serialization or application workflows                   |
+| `apps/api/src/ori_api/evaluation/` | Strict evaluation schemas, adapters, runner, safe mock tools, scoring, regression, reporting, and CLI | Real workspace operations or credentials                              |
+| `apps/api/src/ori_api/evaluation/agent-cases.json` | Versioned synthetic agent evaluation corpus packaged with the API | Private user requests or model-generated ground truth                  |
+| `db/migrations/versions/` | Additive schema changes, including owner-scoped evaluation run persistence | Editing applied migrations |
 | `apps/api/src/ori_api/services.py` | Current application workflows, user-scoped operations, transactions, and turn processing                                                                       | HTTP presentation details or AI provider implementation               |
 | `apps/api/src/ori_api/__init__.py` | Package identity and deliberately exported backend symbols, if any                                                                                             | Startup side effects or application wiring                            |
 | `apps/api/tests/conftest.py`       | Shared backend test fixtures and test environment setup                                                                                                        | Product fixtures consumed by other workstreams                        |
@@ -179,6 +182,7 @@ If generated output is wrong, fix its source or `scripts/contracts.py`. Do not h
 | -------------------------------------------------------------------------------------- | ------------------------------ |
 | Prompt-independent engine logic, parsing, chunking, context packing, memory ranking    | `packages/intelligence/tests`  |
 | Retrieval or model quality across a stable synthetic dataset                           | `tests/evals`, when introduced |
+| Evaluation engine, API authorization, persisted reports, and mock execution            | `apps/api/tests/test_evaluation.py` |
 | Backend service, repository, migration, authentication, authorization, REST, SSE, jobs | `apps/api/tests`               |
 | Client state, components, API/event handling, accessibility, empty and failure states  | `apps/web/tests`               |
 | One real behavior crossing browser, API, database, and intelligence boundary           | `tests/e2e`                    |
@@ -186,6 +190,11 @@ If generated output is wrong, fix its source or `scripts/contracts.py`. Do not h
 `tests/e2e/m0-flow.spec.ts` is the current foundation proof: the browser submits a turn through the API and intelligence boundary, then confirms persistence after refresh. Extend it only when the same foundation flow changes; add a separate scenario for a different product journey.
 
 Ori Voice uses `apps/web/src/lib/voice` for browser speech and routing, and `apps/api/src/ori_api/voice_routes.py` for the authoritative optional voice API. `tests/e2e/voice.spec.ts` covers the browser feature switch and confirmation journey. The routing corpus lives in `tests/evals/voice`. See [voice architecture](docs/VOICE_ARCHITECTURE.md).
+
+The agent evaluation framework lives in `apps/api/src/ori_api/evaluation`, with
+an authenticated dashboard in `apps/web/src/components/evaluation-dashboard.tsx`
+and its synthetic corpus packaged beside the engine. See
+[`docs/evaluation/AGENT_EVALUATION.md`](docs/evaluation/AGENT_EVALUATION.md).
 
 Shared test support stays in the nearest test directory. Production code must never import from a test folder. Cross-workstream fixtures intended as contract examples belong in generated `packages/contracts/fixtures`, not in one owner's private test helpers.
 

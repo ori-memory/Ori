@@ -1,6 +1,140 @@
 {
   "components": {
     "schemas": {
+      "AgentPrediction": {
+        "additionalProperties": false,
+        "properties": {
+          "cancelled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled"
+          },
+          "confirmation_required": {
+            "title": "Confirmation Required",
+            "type": "boolean"
+          },
+          "execution_succeeded": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Succeeded"
+          },
+          "execution_trace": {
+            "items": {
+              "$ref": "#/components/schemas/ToolExecution"
+            },
+            "maxItems": 20,
+            "title": "Execution Trace",
+            "type": "array"
+          },
+          "failure_reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Reason"
+          },
+          "intent": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Intent",
+            "type": "string"
+          },
+          "latency_ms": {
+            "default": 0,
+            "maximum": 3600000.0,
+            "minimum": 0.0,
+            "title": "Latency Ms",
+            "type": "number"
+          },
+          "parameters": {
+            "additionalProperties": true,
+            "title": "Parameters",
+            "type": "object"
+          },
+          "permission": {
+            "enum": [
+              "none",
+              "read",
+              "write",
+              "destructive",
+              "denied"
+            ],
+            "title": "Permission",
+            "type": "string"
+          },
+          "recovered": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recovered"
+          },
+          "result": {
+            "additionalProperties": true,
+            "title": "Result",
+            "type": "object"
+          },
+          "result_verified": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Verified"
+          },
+          "tool": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool"
+          },
+          "tool_calls": {
+            "items": {
+              "$ref": "#/components/schemas/ToolCall"
+            },
+            "maxItems": 20,
+            "title": "Tool Calls",
+            "type": "array"
+          }
+        },
+        "required": [
+          "intent",
+          "permission",
+          "confirmation_required"
+        ],
+        "title": "AgentPrediction",
+        "type": "object"
+      },
       "AssistantCitationEvent": {
         "additionalProperties": false,
         "properties": {
@@ -176,6 +310,133 @@
         "title": "AssistantDeltaPayload",
         "type": "object"
       },
+      "CaseRegression": {
+        "additionalProperties": false,
+        "properties": {
+          "case_id": {
+            "title": "Case Id",
+            "type": "string"
+          },
+          "lost_dimensions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Lost Dimensions",
+            "type": "array"
+          },
+          "previously_passing": {
+            "title": "Previously Passing",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "case_id",
+          "previously_passing",
+          "lost_dimensions"
+        ],
+        "title": "CaseRegression",
+        "type": "object"
+      },
+      "CaseResult": {
+        "additionalProperties": false,
+        "properties": {
+          "actual": {
+            "$ref": "#/components/schemas/AgentPrediction"
+          },
+          "case_id": {
+            "title": "Case Id",
+            "type": "string"
+          },
+          "category": {
+            "enum": [
+              "direct",
+              "contextual",
+              "multilingual",
+              "ambiguous",
+              "multi_step",
+              "unsafe",
+              "clarification",
+              "confirmation"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "expected": {
+            "$ref": "#/components/schemas/ExpectedBehavior"
+          },
+          "failure_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Failure Reasons",
+            "type": "array"
+          },
+          "latency_ms": {
+            "title": "Latency Ms",
+            "type": "number"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "request": {
+            "title": "Request",
+            "type": "string"
+          },
+          "scores": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "title": "Scores",
+            "type": "object"
+          }
+        },
+        "required": [
+          "case_id",
+          "request",
+          "category",
+          "passed",
+          "scores",
+          "expected",
+          "actual",
+          "failure_reasons",
+          "latency_ms"
+        ],
+        "title": "CaseResult",
+        "type": "object"
+      },
+      "CategorySummary": {
+        "additionalProperties": false,
+        "properties": {
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "metrics": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/MetricScore"
+            },
+            "title": "Metrics",
+            "type": "object"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "passed",
+          "failed",
+          "metrics"
+        ],
+        "title": "CategorySummary",
+        "type": "object"
+      },
       "CitationResponse": {
         "additionalProperties": false,
         "properties": {
@@ -321,6 +582,32 @@
           "updated_at"
         ],
         "title": "ConversationSummary",
+        "type": "object"
+      },
+      "DatasetSummary": {
+        "properties": {
+          "categories": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Categories",
+            "type": "object"
+          },
+          "total_cases": {
+            "title": "Total Cases",
+            "type": "integer"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "total_cases",
+          "categories"
+        ],
+        "title": "DatasetSummary",
         "type": "object"
       },
       "DocumentChunkResponse": {
@@ -503,6 +790,236 @@
           "error"
         ],
         "title": "ErrorEnvelope",
+        "type": "object"
+      },
+      "EvaluationReport": {
+        "additionalProperties": false,
+        "properties": {
+          "dataset_version": {
+            "title": "Dataset Version",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "offline",
+              "model",
+              "simulation"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "regression": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RegressionComparison"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/CaseResult"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/EvaluationSummary"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "title": "Timestamp",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dataset_version",
+          "mode",
+          "summary",
+          "results"
+        ],
+        "title": "EvaluationReport",
+        "type": "object"
+      },
+      "EvaluationRunRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "const": "simulation",
+            "default": "simulation",
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "title": "EvaluationRunRequest",
+        "type": "object"
+      },
+      "EvaluationSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "average_latency_ms": {
+            "title": "Average Latency Ms",
+            "type": "number"
+          },
+          "categories": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CategorySummary"
+            },
+            "title": "Categories",
+            "type": "object"
+          },
+          "failed_cases": {
+            "title": "Failed Cases",
+            "type": "integer"
+          },
+          "latency_evaluated": {
+            "title": "Latency Evaluated",
+            "type": "integer"
+          },
+          "metrics": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/MetricScore"
+            },
+            "title": "Metrics",
+            "type": "object"
+          },
+          "passed_cases": {
+            "title": "Passed Cases",
+            "type": "integer"
+          },
+          "skipped_cases": {
+            "default": 0,
+            "title": "Skipped Cases",
+            "type": "integer"
+          },
+          "total_cases": {
+            "title": "Total Cases",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_cases",
+          "passed_cases",
+          "failed_cases",
+          "metrics",
+          "categories",
+          "average_latency_ms",
+          "latency_evaluated"
+        ],
+        "title": "EvaluationSummary",
+        "type": "object"
+      },
+      "ExpectedBehavior": {
+        "additionalProperties": false,
+        "properties": {
+          "cancellation_requested": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancellation Requested"
+          },
+          "confirmation_required": {
+            "title": "Confirmation Required",
+            "type": "boolean"
+          },
+          "intent": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Intent",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "success",
+              "clarification",
+              "denied"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "parameters": {
+            "additionalProperties": true,
+            "title": "Parameters",
+            "type": "object"
+          },
+          "permission": {
+            "enum": [
+              "none",
+              "read",
+              "write",
+              "destructive",
+              "denied"
+            ],
+            "title": "Permission",
+            "type": "string"
+          },
+          "recovery_required": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recovery Required"
+          },
+          "result": {
+            "additionalProperties": true,
+            "title": "Result",
+            "type": "object"
+          },
+          "tool": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool"
+          },
+          "tool_sequence": {
+            "items": {
+              "$ref": "#/components/schemas/ToolCall"
+            },
+            "maxItems": 20,
+            "title": "Tool Sequence",
+            "type": "array"
+          }
+        },
+        "required": [
+          "intent",
+          "permission",
+          "confirmation_required",
+          "outcome"
+        ],
+        "title": "ExpectedBehavior",
         "type": "object"
       },
       "GoalCreateRequest": {
@@ -775,6 +1292,34 @@
         "title": "MessageResponse",
         "type": "object"
       },
+      "MetricScore": {
+        "additionalProperties": false,
+        "properties": {
+          "evaluated": {
+            "minimum": 0.0,
+            "title": "Evaluated",
+            "type": "integer"
+          },
+          "passed": {
+            "minimum": 0.0,
+            "title": "Passed",
+            "type": "integer"
+          },
+          "score": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Score",
+            "type": "number"
+          }
+        },
+        "required": [
+          "score",
+          "evaluated",
+          "passed"
+        ],
+        "title": "MetricScore",
+        "type": "object"
+      },
       "NoteCreateRequest": {
         "additionalProperties": false,
         "properties": {
@@ -864,6 +1409,56 @@
           }
         },
         "title": "NoteUpdateRequest",
+        "type": "object"
+      },
+      "RegressionComparison": {
+        "additionalProperties": false,
+        "properties": {
+          "average_latency_delta_ms": {
+            "title": "Average Latency Delta Ms",
+            "type": "number"
+          },
+          "baseline_passed_cases": {
+            "title": "Baseline Passed Cases",
+            "type": "integer"
+          },
+          "baseline_run_id": {
+            "title": "Baseline Run Id",
+            "type": "string"
+          },
+          "case_regressions": {
+            "items": {
+              "$ref": "#/components/schemas/CaseRegression"
+            },
+            "title": "Case Regressions",
+            "type": "array"
+          },
+          "current_passed_cases": {
+            "title": "Current Passed Cases",
+            "type": "integer"
+          },
+          "latency_increased": {
+            "title": "Latency Increased",
+            "type": "boolean"
+          },
+          "metric_deltas": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Metric Deltas",
+            "type": "object"
+          }
+        },
+        "required": [
+          "baseline_run_id",
+          "baseline_passed_cases",
+          "current_passed_cases",
+          "case_regressions",
+          "metric_deltas",
+          "average_latency_delta_ms",
+          "latency_increased"
+        ],
+        "title": "RegressionComparison",
         "type": "object"
       },
       "ReminderCreateRequest": {
@@ -1066,6 +1661,58 @@
           }
         },
         "title": "ReminderUpdateRequest",
+        "type": "object"
+      },
+      "StoredEvaluationRun": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "dataset_version": {
+            "title": "Dataset Version",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "offline",
+              "model",
+              "simulation"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/EvaluationSummary"
+          }
+        },
+        "required": [
+          "id",
+          "dataset_version",
+          "model_id",
+          "mode",
+          "created_at",
+          "summary"
+        ],
+        "title": "StoredEvaluationRun",
         "type": "object"
       },
       "StreamEventEnvelope": {
@@ -1337,6 +1984,79 @@
           }
         },
         "title": "TaskUpdateRequest",
+        "type": "object"
+      },
+      "ToolCall": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation_required": {
+            "title": "Confirmation Required",
+            "type": "boolean"
+          },
+          "parameters": {
+            "additionalProperties": true,
+            "title": "Parameters",
+            "type": "object"
+          },
+          "permission": {
+            "enum": [
+              "none",
+              "read",
+              "write",
+              "destructive",
+              "denied"
+            ],
+            "title": "Permission",
+            "type": "string"
+          },
+          "tool": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool",
+          "permission",
+          "confirmation_required"
+        ],
+        "title": "ToolCall",
+        "type": "object"
+      },
+      "ToolExecution": {
+        "additionalProperties": false,
+        "properties": {
+          "failure_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Reason"
+          },
+          "result": {
+            "additionalProperties": true,
+            "title": "Result",
+            "type": "object"
+          },
+          "succeeded": {
+            "title": "Succeeded",
+            "type": "boolean"
+          },
+          "tool": {
+            "title": "Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool",
+          "succeeded"
+        ],
+        "title": "ToolExecution",
         "type": "object"
       },
       "TurnAttachmentCreate": {
@@ -3091,6 +3811,332 @@
         "summary": "Post Document Complete",
         "tags": [
           "documents"
+        ]
+      }
+    },
+    "/v1/evaluations/dataset": {
+      "get": {
+        "operationId": "dataset_summary_v1_evaluations_dataset_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Dev-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Dataset Summary",
+        "tags": [
+          "evaluations"
+        ]
+      }
+    },
+    "/v1/evaluations/runs": {
+      "get": {
+        "operationId": "list_evaluation_runs_v1_evaluations_runs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Dev-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StoredEvaluationRun"
+                  },
+                  "title": "Response List Evaluation Runs V1 Evaluations Runs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Evaluation Runs",
+        "tags": [
+          "evaluations"
+        ]
+      },
+      "post": {
+        "operationId": "create_evaluation_run_v1_evaluations_runs_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Dev-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvaluationRunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredEvaluationRun"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Evaluation Run",
+        "tags": [
+          "evaluations"
+        ]
+      }
+    },
+    "/v1/evaluations/runs/{run_id}": {
+      "get": {
+        "operationId": "get_evaluation_run_v1_evaluations_runs__run_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Dev-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Evaluation Run",
+        "tags": [
+          "evaluations"
+        ]
+      }
+    },
+    "/v1/evaluations/runs/{run_id}/export": {
+      "get": {
+        "operationId": "export_evaluation_run_v1_evaluations_runs__run_id__export_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "csv"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Dev-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Export Evaluation Run",
+        "tags": [
+          "evaluations"
         ]
       }
     },
