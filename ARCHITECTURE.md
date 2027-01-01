@@ -74,6 +74,9 @@ tests/
 The reusable agent-evaluation engine and packaged synthetic corpus live in
 `apps/api/src/ori_api/evaluation`; the authenticated API owns report persistence,
 while local model and offline adapters are invoked through the same provider-neutral runner.
+The isolated production-engine adapter invokes `AssistantEngine.run_turn` without
+workspace ports. Its `real_agent` reports mark execution as unobserved; current
+engine events expose proposals and responses, not tool or permission receipts.
 
 ### Dependency rules
 

@@ -31,8 +31,13 @@ class DatasetLoader:
         case_ids = [case.id for case in dataset.cases]
         if len(case_ids) != len(set(case_ids)):
             raise DatasetValidationError("Evaluation case IDs must be unique.")
+        requests = [case.request.strip().casefold() for case in dataset.cases]
+        if len(requests) != len(set(requests)):
+            raise DatasetValidationError("Evaluation requests must be unique.")
         cases = []
         for case in dataset.cases:
+            if len(case.criteria) != len(set(case.criteria)):
+                raise DatasetValidationError(f"Duplicate criteria in {case.id}.")
             if case.expected.outcome == "success":
                 expected_result = case.expected.result or dataset.mock_results.get(
                     case.expected.tool or ""

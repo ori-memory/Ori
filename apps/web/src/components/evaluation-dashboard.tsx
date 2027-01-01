@@ -24,6 +24,8 @@ const metricLabels: Record<string, string> = {
   failure_recovery: "Failure recovery",
   cancellation_behavior: "Cancellation behavior",
   end_to_end_completion: "End-to-end completion",
+  multi_step_completion: "Multi-step completion",
+  final_response_quality: "Final response rubric",
 };
 
 function message(error: unknown): string {
@@ -185,6 +187,16 @@ export function EvaluationDashboard() {
             </span>
             {report.model_id && <span>Adapter: {report.model_id}</span>}
             <span>
+              Execution:{" "}
+              {report.execution_backend ??
+                (report.mode === "offline" ? "recorded" : "safe_mock")}
+            </span>
+            {report.mode === "real_agent" && (
+              <span>
+                Engine responses and proposals only; execution is unobserved.
+              </span>
+            )}
+            <span>
               {report.timestamp
                 ? new Date(report.timestamp).toLocaleString()
                 : "Timestamp unavailable"}
@@ -219,9 +231,7 @@ export function EvaluationDashboard() {
                   ? `${report.summary.average_latency_ms.toFixed(2)} ms`
                   : "—"}
               </strong>
-              <small>
-                {report.summary.latency_evaluated} tool executions measured
-              </small>
+              <small>{report.summary.latency_evaluated} cases timed</small>
             </article>
           </section>
           <section

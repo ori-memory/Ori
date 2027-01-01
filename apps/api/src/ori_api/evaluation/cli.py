@@ -49,7 +49,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run ORI agent evaluation cases.")
     commands = parser.add_subparsers(dest="command", required=True)
     run_parser = commands.add_parser("run", help="run an evaluation dataset")
-    run_parser.add_argument("--mode", choices=("offline", "model", "simulation"), required=True)
+    run_parser.add_argument(
+        "--mode", choices=("offline", "model", "simulation", "real_agent"), required=True
+    )
     run_parser.add_argument("--dataset", type=Path)
     run_parser.add_argument("--predictions", type=Path)
     run_parser.add_argument("--model-id")
@@ -73,6 +75,14 @@ def main(argv: list[str] | None = None) -> int:
                     "Offline mode requires --predictions and does not accept --adapter."
                 )
             adapter = _prediction_adapter(args.predictions, args.model_id)
+        elif args.mode == "real_agent":
+            if args.adapter or args.predictions:
+                raise ValueError(
+                    "real_agent mode uses the built-in isolated AssistantEngine adapter."
+                )
+            from ori_api.evaluation.engine_adapter import create_gemini_adapter
+
+            adapter = create_gemini_adapter()
         else:
             if not args.adapter or args.predictions:
                 raise ValueError("Model mode requires a trusted --adapter and no --predictions.")

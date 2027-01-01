@@ -563,6 +563,8 @@ export interface components {
             execution_trace?: components["schemas"]["ToolExecution"][];
             /** Failure Reason */
             failure_reason?: string | null;
+            /** Final Response */
+            final_response?: string | null;
             /** Intent */
             intent: string;
             /**
@@ -884,10 +886,16 @@ export interface components {
             /** Dataset Version */
             dataset_version: string;
             /**
+             * Execution Backend
+             * @default safe_mock
+             * @enum {string}
+             */
+            execution_backend: "recorded" | "safe_mock" | "unobserved";
+            /**
              * Mode
              * @enum {string}
              */
-            mode: "offline" | "model" | "simulation";
+            mode: "offline" | "model" | "simulation" | "real_agent";
             /** Model Id */
             model_id?: string | null;
             regression?: components["schemas"]["RegressionComparison"] | null;
@@ -964,6 +972,10 @@ export interface components {
             permission: "none" | "read" | "write" | "destructive" | "denied";
             /** Recovery Required */
             recovery_required?: boolean | null;
+            /** Response Contains */
+            response_contains?: string[];
+            /** Response Excludes */
+            response_excludes?: string[];
             /** Result */
             result?: {
                 [key: string]: unknown;
@@ -1209,7 +1221,7 @@ export interface components {
              * Mode
              * @enum {string}
              */
-            mode: "offline" | "model" | "simulation";
+            mode: "offline" | "model" | "simulation" | "real_agent";
             /** Model Id */
             model_id: string | null;
             summary: components["schemas"]["EvaluationSummary"];

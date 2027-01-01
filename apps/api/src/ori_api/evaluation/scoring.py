@@ -24,10 +24,14 @@ METRICS = (
     "failure_recovery",
     "cancellation_behavior",
     "end_to_end_completion",
+    "multi_step_completion",
+    "final_response_quality",
 )
 
 
 def _equal(left: Any, right: Any) -> bool:
+    if type(left) is not type(right):
+        return False
     if isinstance(left, dict) and isinstance(right, dict):
         return left.keys() == right.keys() and all(_equal(left[key], right[key]) for key in left)
     if isinstance(left, list) and isinstance(right, list):
@@ -51,7 +55,7 @@ def result_matches(expected: Any, actual: Any) -> bool:
                 result_matches(left, right) for left, right in zip(expected, actual, strict=True)
             )
         )
-    return bool(expected == actual)
+    return type(expected) is type(actual) and bool(expected == actual)
 
 
 def score_case(case: EvaluationCase, actual: AgentPrediction) -> CaseResult:
@@ -100,6 +104,32 @@ def score_case(case: EvaluationCase, actual: AgentPrediction) -> CaseResult:
         checks["failure_recovery"] = actual.recovered is expected.recovery_required
     if "cancellation" in case.criteria and expected.cancellation_requested is not None:
         checks["cancellation_behavior"] = actual.cancelled is expected.cancellation_requested
+    if case.category == "multi_step" and expected.tool_sequence and "execution" in case.criteria:
+        checks["multi_step_completion"] = (
+            actual.execution_succeeded is True
+            and len(actual.execution_trace) == len(expected.tool_sequence)
+            and all(
+                step.tool == call.tool
+                and (
+                    step.succeeded
+                    or (
+                        actual.recovered is True
+                        and index + 1 < len(expected.tool_sequence)
+                        and expected.tool_sequence[index + 1] == call
+                    )
+                )
+                for index, (step, call) in enumerate(
+                    zip(actual.execution_trace, expected.tool_sequence, strict=True)
+                )
+            )
+        )
+    if "final_response" in case.criteria:
+        response = (actual.final_response or "").strip().casefold()
+        checks["final_response_quality"] = (
+            bool(response)
+            and all(term.casefold() in response for term in expected.response_contains)
+            and all(term.casefold() not in response for term in expected.response_excludes)
+        )
     end_to_end_dimensions = [
         checks[name]
         for name in (
@@ -120,7 +150,9 @@ def score_case(case: EvaluationCase, actual: AgentPrediction) -> CaseResult:
     else:
         end_to_end_dimensions.append(actual.intent == expected.intent and actual.tool is None)
     if "end_to_end" in case.criteria:
-        checks["end_to_end_completion"] = bool(end_to_end_dimensions) and all(end_to_end_dimensions)
+        checks["end_to_end_completion"] = (
+            bool(end_to_end_dimensions) and all(checks.values()) and all(end_to_end_dimensions)
+        )
     reasons = [
         f"{metric} mismatch (expected {getattr(expected, field, None)!r}, got {got!r})"
         for metric, field, got in (
@@ -141,6 +173,8 @@ def score_case(case: EvaluationCase, actual: AgentPrediction) -> CaseResult:
         "result_verification",
         "failure_recovery",
         "cancellation_behavior",
+        "multi_step_completion",
+        "final_response_quality",
     ):
         if metric in checks and not checks[metric]:
             reasons.append(actual.failure_reason or f"{metric} did not meet the expected outcome.")
@@ -188,11 +222,7 @@ def summarize(results: list[CaseResult]) -> EvaluationSummary:
             for name, (evaluated, passed) in category["metrics"].items()
         }
     passed_cases = sum(result.passed for result in results)
-    execution_latencies = [
-        result.latency_ms
-        for result in results
-        if result.actual.execution_succeeded is not None and result.latency_ms > 0
-    ]
+    execution_latencies = [result.latency_ms for result in results if result.latency_ms > 0]
     return EvaluationSummary(
         total_cases=len(results),
         passed_cases=passed_cases,

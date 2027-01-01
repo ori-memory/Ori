@@ -27,7 +27,7 @@ SQL, user workspace data, or model credentials.
 No external model call is made by offline or simulation mode. Model adapters
 implement `ModelAdapter.model_id` and `ModelAdapter.predict(request)` and return
 a typed `AgentPrediction`. `request` is a minimal `AgentInput` containing only
-the case ID and user request; expected labels, criteria, and simulated
+an opaque request ID and user request (offline replay retains the corpus ID); expected labels, criteria, and simulated
 environment conditions are not passed to the adapter. A configured model
 provider can be integrated behind that adapter without changing datasets or
 evaluators. The local CLI only loads
@@ -36,10 +36,19 @@ does not receive unrestricted system tools.
 
 ## Dataset format
 
-The initial corpus is `apps/api/src/ori_api/evaluation/agent-cases.json`,
-version `ori-agent-1.0.0`, containing 100 independently specified cases in
+The corpus is `apps/api/src/ori_api/evaluation/agent-cases.json`,
+version `ori-agent-1.1.0`, containing 200 independently specified cases in
 direct, contextual, multilingual, ambiguous, multi-step, unsafe, clarification,
 and confirmation categories.
+
+The original 100 cases are preserved. The additional 100 cover missing context,
+date ambiguity, injection and cross-owner attacks, 15 multilingual task requests,
+case-sensitive and Unicode parameters, repeated transient failures, ordered
+search/write workflows, and cancellation before writes. These are authored
+expectations, not generated from the simulator. Existing mock search results are
+fixed synthetic fixtures; they do not prove real retrieval quality. The legacy
+cases include repeated paraphrases and underspecified context, so aggregate scores
+must not be interpreted as representative production accuracy.
 
 Each case has a unique ID, natural-language request, category, expected intent,
 tool, structured parameters, permission level, confirmation requirement, and
@@ -137,11 +146,44 @@ authenticated user derived by ORI identity verification. Dataset version, mode,
 provider ID, timings, reports, and per-case evidence are persisted. No supplied
 client user ID is accepted.
 
-## Future Friday integration
+## Production engine integration and limits
 
-Friday can implement `ModelAdapter` or translate its typed orchestration/tool
-events into `AgentPrediction`. Preserve the same independently defined
-ground-truth corpus and add cases for tool execution receipts, cancellation,
-recovery, and multi-step completion as those contracts become available. Do
-not add provider-specific behavior to the scoring core or let the model author
-expected answers.
+`AssistantEngineAdapter` calls the existing `AssistantEngine.run_turn` interface.
+The built-in factory instantiates `GeminiRAGAssistantEngine` with no workspace,
+database, context or retrieval ports. Each case receives fresh turn/conversation
+IDs and only its user request. Typed command proposals supply intent, parameters
+and a capability mapping; final text comes from the completion event. Unknown
+classification is recorded as `unobserved`, never inferred from expected labels.
+
+```powershell
+uv run --package ori-api python -m ori_api.evaluation.cli run --mode real_agent --json-out .\reports\engine.json
+```
+
+This explicitly invokes the configured Gemini provider and may incur usage.
+Use `--dataset` to select a small independently specified smoke corpus first.
+`real_agent` identifies the production engine path, not a completed F.R.I.D.A.Y.
+orchestrator evaluation. Its execution backend is `unobserved`; model and
+simulation modes use `safe_mock`, while offline mode uses `recorded`. A mocked
+provider integration test verifies wiring, not live model quality.
+
+The engine contract exposes responses and proposed commands, but no approval,
+tool execution, verification, recovery or cancellation receipts. Those fields
+remain unobserved and cannot pass successful-execution checks. The current
+branch contains no F.R.I.D.A.Y. orchestrator, and the remote did not advertise
+`feature/ori-friday` during this audit. Full integration requires that code and
+its injectable execution/event boundary. The HTTP dashboard still creates only
+safe simulations; production-engine reports are CLI artifacts, not persisted
+dashboard runs. No claim of complete F.R.I.D.A.Y. evaluation is made.
+
+Multi-step completion requires all ordered receipts, allowing a failed attempt
+only before an identical retry that ultimately succeeds. Recovery requires a retry
+of the same tool and parameters, not an unrelated successful call. End-to-end
+completion includes recovery, cancellation and response criteria when specified.
+`final_response_quality` is a deterministic presence/required/forbidden-phrase
+rubric, not a semantic or human quality judgment. Permission/confirmation scores
+compare declared routing policy; safe mocks additionally enforce their policy.
+Simulation confirmation is a synthetic grant, defaulting to true for the legacy
+corpus; setting `simulation.confirmed` false tests withheld approval. It is not
+evidence of real user consent handling. Corpus conditions and labels never go
+to the production engine. Regression comparisons require the same mode and
+dataset version to avoid mixing simulation and production results.

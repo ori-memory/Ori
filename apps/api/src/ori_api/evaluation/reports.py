@@ -35,6 +35,10 @@ def report_csv(report: EvaluationReport) -> str:
         "result",
         "latency_ms",
         "failure_reasons",
+        "mode",
+        "execution_backend",
+        "final_response",
+        "scores",
     ]
     writer = csv.DictWriter(output, fieldnames=fields)
     writer.writeheader()
@@ -71,6 +75,10 @@ def report_csv(report: EvaluationReport) -> str:
                 "result": json.dumps(result.actual.result, sort_keys=True),
                 "latency_ms": result.latency_ms,
                 "failure_reasons": " | ".join(result.failure_reasons),
+                "mode": report.mode,
+                "execution_backend": report.execution_backend,
+                "final_response": result.actual.final_response,
+                "scores": json.dumps(result.scores, sort_keys=True),
             }
         )
     return output.getvalue()

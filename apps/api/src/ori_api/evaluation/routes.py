@@ -73,7 +73,11 @@ def create_evaluation_run(
     dataset = _dataset()
     previous_row = session.scalar(
         select(EvaluationRun)
-        .where(EvaluationRun.user_id == user.id)
+        .where(
+            EvaluationRun.user_id == user.id,
+            EvaluationRun.mode == data.mode,
+            EvaluationRun.dataset_version == dataset.version,
+        )
         .order_by(EvaluationRun.created_at.desc())
         .limit(1)
     )

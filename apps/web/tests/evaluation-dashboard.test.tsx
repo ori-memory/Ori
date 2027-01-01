@@ -46,6 +46,7 @@ const run: EvaluationRunSummary = {
 };
 
 const report: EvaluationReport = {
+  execution_backend: "safe_mock",
   run_id: "run-1",
   dataset_version: "ori-agent-test",
   mode: "simulation",

@@ -3,6 +3,7 @@
 import re
 from time import perf_counter
 from typing import Any, Protocol
+from uuid import uuid4
 
 from ori_api.evaluation.models import (
     AgentInput,
@@ -253,19 +254,41 @@ class EvaluationRunner:
         baseline: EvaluationReport | None = None,
     ) -> EvaluationReport:
         results = []
+        if mode == "real_agent" and not getattr(adapter, "uses_assistant_engine", False):
+            raise ValueError("real_agent mode requires the AssistantEngine adapter.")
         for case in dataset.cases:
             started = perf_counter()
-            prediction = adapter.predict(AgentInput(case_id=case.id, request=case.request))
-            if mode == "offline":
+            # Corpus IDs often encode categories. Only offline replay needs those IDs.
+            adapter_id = case.id if mode == "offline" else str(uuid4())
+            try:
+                prediction = adapter.predict(AgentInput(case_id=adapter_id, request=case.request))
+            except Exception as error:
+                if mode == "offline":
+                    raise
+                prediction = AgentPrediction(
+                    intent="adapter_failure",
+                    permission="none",
+                    confirmation_required=False,
+                    failure_reason=f"Adapter failed ({type(error).__name__}).",
+                )
+            if mode in ("offline", "real_agent"):
                 prediction = prediction.model_copy(
                     update={
                         "execution_succeeded": (
                             prediction.execution_succeeded
-                            if prediction.tool is not None or prediction.tool_calls
+                            if mode == "offline"
+                            and (prediction.tool is not None or prediction.tool_calls)
                             else None
                         ),
-                        "result_verified": bool(prediction.result)
-                        and result_matches(case.expected.result, prediction.result),
+                        "result_verified": (
+                            bool(prediction.result)
+                            and result_matches(case.expected.result, prediction.result)
+                        )
+                        if mode == "offline"
+                        else None,
+                        "latency_ms": prediction.latency_ms
+                        if mode == "offline"
+                        else (perf_counter() - started) * 1000,
                     }
                 )
             elif prediction.tool is not None or prediction.tool_calls:
@@ -296,7 +319,7 @@ class EvaluationRunner:
                         call.tool,
                         permission=call.permission,
                         confirmation_required=call.confirmation_required,
-                        confirmed=True,
+                        confirmed=case.simulation.confirmed,
                         parameters=call.parameters,
                         simulate_transient_failure=simulate_failure,
                     )
@@ -309,7 +332,11 @@ class EvaluationRunner:
                         )
                     )
                     if not execution.succeeded:
-                        if execution.retryable and index + 1 < len(calls):
+                        if (
+                            execution.retryable
+                            and index + 1 < len(calls)
+                            and calls[index + 1] == call
+                        ):
                             pending_recovery = True
                             failure = execution.failure_reason
                             continue
@@ -321,6 +348,7 @@ class EvaluationRunner:
                     if pending_recovery:
                         recovered = True
                         pending_recovery = False
+                        failure = None
                 if succeeded and case.expected.result:
                     verified = result_matches(case.expected.result, final_result)
                 cancelled = final_result.get("cancelled") is True
@@ -353,6 +381,13 @@ class EvaluationRunner:
             dataset_version=dataset.version,
             model_id=adapter.model_id,
             mode=mode,
+            execution_backend=(
+                "recorded"
+                if mode == "offline"
+                else "unobserved"
+                if mode == "real_agent"
+                else "safe_mock"
+            ),
             summary=summarize(results),
             results=results,
         )

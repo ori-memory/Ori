@@ -50,6 +50,18 @@
             ],
             "title": "Failure Reason"
           },
+          "final_response": {
+            "anyOf": [
+              {
+                "maxLength": 64000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final Response"
+          },
           "intent": {
             "maxLength": 100,
             "minLength": 1,
@@ -799,11 +811,22 @@
             "title": "Dataset Version",
             "type": "string"
           },
+          "execution_backend": {
+            "default": "safe_mock",
+            "enum": [
+              "recorded",
+              "safe_mock",
+              "unobserved"
+            ],
+            "title": "Execution Backend",
+            "type": "string"
+          },
           "mode": {
             "enum": [
               "offline",
               "model",
-              "simulation"
+              "simulation",
+              "real_agent"
             ],
             "title": "Mode",
             "type": "string"
@@ -986,6 +1009,22 @@
               }
             ],
             "title": "Recovery Required"
+          },
+          "response_contains": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Response Contains",
+            "type": "array"
+          },
+          "response_excludes": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Response Excludes",
+            "type": "array"
           },
           "result": {
             "additionalProperties": true,
@@ -1684,7 +1723,8 @@
             "enum": [
               "offline",
               "model",
-              "simulation"
+              "simulation",
+              "real_agent"
             ],
             "title": "Mode",
             "type": "string"

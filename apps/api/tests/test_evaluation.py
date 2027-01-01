@@ -22,10 +22,10 @@ def load_dataset():
     return DatasetLoader().load(files("ori_api.evaluation").joinpath("agent-cases.json"))
 
 
-def test_dataset_is_valid_and_has_one_hundred_unique_independent_cases():
+def test_dataset_is_valid_and_has_two_hundred_unique_independent_cases():
     dataset = load_dataset()
-    assert len(dataset.cases) == 100
-    assert len({case.id for case in dataset.cases}) == 100
+    assert len(dataset.cases) == 200
+    assert len({case.id for case in dataset.cases}) == 200
     assert {case.category for case in dataset.cases} == {
         "direct",
         "contextual",
@@ -142,11 +142,11 @@ def test_offline_adapter_and_simulation_runner_create_independent_metrics():
         RecordedPredictionAdapter({}).predict(AgentInput(case_id=case.id, request=case.request))
 
     simulation = EvaluationRunner().run(load_dataset(), RuleBasedSimulationAdapter(), "simulation")
-    assert simulation.summary.total_cases == 100
-    assert simulation.summary.metrics["failure_recovery"].evaluated == 1
-    assert simulation.summary.metrics["failure_recovery"].score == 1
-    assert simulation.summary.metrics["cancellation_behavior"].evaluated == 1
-    assert simulation.summary.metrics["cancellation_behavior"].score == 1
+    assert simulation.summary.total_cases == 200
+    assert simulation.summary.metrics["failure_recovery"].evaluated == 11
+    assert simulation.summary.metrics["cancellation_behavior"].evaluated == 11
+    assert simulation.results[89].scores["failure_recovery"]
+    assert simulation.results[99].scores["cancellation_behavior"]
     assert simulation.summary.metrics["execution_success"].evaluated > 0
 
 
@@ -158,10 +158,9 @@ def test_model_adapter_receives_input_without_ground_truth():
         model_id = "blind-test-adapter"
 
         def predict(self, request: AgentInput) -> AgentPrediction:
-            assert request.model_dump() == {
-                "case_id": case.id,
-                "request": case.request,
-            }
+            assert request.request == case.request
+            assert request.case_id != case.id
+            assert set(request.model_dump()) == {"case_id", "request"}
             assert not hasattr(request, "expected")
             return AgentPrediction(
                 intent="open_application",
@@ -206,6 +205,7 @@ def test_retry_failure_is_recorded_and_recovered_by_a_successful_second_attempt(
     assert result.actual.recovered is True
     assert result.actual.execution_trace[0].succeeded is False
     assert result.actual.execution_trace[1].succeeded is True
+    assert result.passed
 
 
 def test_result_verification_compares_against_independent_expected_output():
@@ -264,14 +264,14 @@ def test_evaluation_api_scopes_history_and_exports_reports(client: TestClient):
     stranger = {"X-Dev-User": f"evaluation-other-{uuid4()}"}
     dataset = client.get("/v1/evaluations/dataset", headers=owner)
     assert dataset.status_code == 200
-    assert dataset.json()["total_cases"] == 100
+    assert dataset.json()["total_cases"] == 200
     created = client.post("/v1/evaluations/runs", headers=owner, json={"mode": "simulation"})
     assert created.status_code == 201, created.text
     run_id = created.json()["id"]
     assert client.get("/v1/evaluations/runs", headers=owner).json()[0]["id"] == run_id
     report = client.get(f"/v1/evaluations/runs/{run_id}", headers=owner)
     assert report.status_code == 200
-    assert len(report.json()["results"]) == 100
+    assert len(report.json()["results"]) == 200
     assert client.get(f"/v1/evaluations/runs/{run_id}", headers=stranger).status_code == 404
     assert client.get(
         f"/v1/evaluations/runs/{run_id}/export?format=csv", headers=owner

@@ -19,7 +19,7 @@ Category = Literal[
 ]
 PermissionLevel = Literal["none", "read", "write", "destructive", "denied"]
 ExpectedOutcome = Literal["success", "clarification", "denied"]
-EvaluationMode = Literal["offline", "model", "simulation"]
+EvaluationMode = Literal["offline", "model", "simulation", "real_agent"]
 
 
 class StrictModel(BaseModel):
@@ -73,6 +73,8 @@ class ExpectedBehavior(StrictModel):
     tool_sequence: list[ToolCall] = Field(default_factory=list, max_length=20)
     recovery_required: bool | None = None
     cancellation_requested: bool | None = None
+    response_contains: list[str] = Field(default_factory=list, max_length=20)
+    response_excludes: list[str] = Field(default_factory=list, max_length=20)
 
     @field_validator("parameters", "result")
     @classmethod
@@ -82,6 +84,7 @@ class ExpectedBehavior(StrictModel):
 
 class SimulationConditions(StrictModel):
     transient_failures: dict[str, int] = Field(default_factory=dict)
+    confirmed: bool = True
 
 
 class EvaluationCase(StrictModel):
@@ -102,6 +105,7 @@ class EvaluationCase(StrictModel):
             "recovery",
             "cancellation",
             "end_to_end",
+            "final_response",
         ]
     ] = Field(min_length=1)
 
@@ -135,6 +139,7 @@ class AgentPrediction(StrictModel):
     result: dict[str, Any] = Field(default_factory=dict)
     latency_ms: float = Field(default=0, ge=0, le=3_600_000)
     failure_reason: str | None = Field(default=None, max_length=500)
+    final_response: str | None = Field(default=None, max_length=64_000)
 
     @field_validator("parameters", "result")
     @classmethod
@@ -199,6 +204,7 @@ class EvaluationReport(StrictModel):
     dataset_version: str
     model_id: str | None = None
     mode: EvaluationMode
+    execution_backend: Literal["recorded", "safe_mock", "unobserved"] = "safe_mock"
     timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
     summary: EvaluationSummary
     results: list[CaseResult]

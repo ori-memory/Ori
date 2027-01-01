@@ -12,6 +12,8 @@ class RegressionDetector:
     def compare(
         self, current: EvaluationReport, baseline: EvaluationReport
     ) -> RegressionComparison:
+        if current.mode != baseline.mode or current.dataset_version != baseline.dataset_version:
+            raise ValueError("Regression comparison requires the same mode and dataset version.")
         previous = {result.case_id: result for result in baseline.results}
         current_results = {result.case_id: result for result in current.results}
         regressions = []
@@ -36,6 +38,7 @@ class RegressionDetector:
                 current.summary.metrics[name].score - baseline.summary.metrics[name].score, 6
             )
             for name in current.summary.metrics
+            if name in baseline.summary.metrics
         }
         baseline_latency = baseline.summary.average_latency_ms
         current_latency = current.summary.average_latency_ms
