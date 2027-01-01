@@ -37,6 +37,7 @@ import { GoalsWorkspace } from "./goals-workspace";
 import { TasksWorkspace } from "./tasks-workspace";
 import { NotesWorkspace } from "./notes-workspace";
 import { RemindersWorkspace } from "./reminders-workspace";
+import { EvaluationDashboard } from "./evaluation-dashboard";
 import { VoiceAssistant } from "./voice-assistant";
 import { Dialog } from "./ui/dialog";
 import { Icon, type IconName } from "./ui/icon";
@@ -49,6 +50,7 @@ const navigation = [
   { id: "tasks", label: "Tasks", icon: "tasks" },
   { id: "goals", label: "Goals", icon: "goals" },
   { id: "reminders", label: "Reminders", icon: "reminders" },
+  { id: "evaluations", label: "Evaluations", icon: "goals" },
 ] as const satisfies ReadonlyArray<{
   id: string;
   label: string;
@@ -855,6 +857,8 @@ export function ChatWorkspace({
             <NotesWorkspace key={voiceRevision} />
           ) : activeTab === "reminders" ? (
             <RemindersWorkspace key={voiceRevision} />
+          ) : activeTab === "evaluations" ? (
+            <EvaluationDashboard />
           ) : activeTab === "documents" ? (
             <section className={styles.library} aria-label="Document library">
               <div className={styles.libraryHeader}>

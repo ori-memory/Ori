@@ -33,6 +33,10 @@ def test_openapi_exposes_only_supported_product_resources(client: TestClient) ->
         "/v1/voice/actions",
         "/v1/voice/actions/{action_id}",
         "/v1/voice/actions/{action_id}/confirm",
+        "/v1/evaluations/dataset",
+        "/v1/evaluations/runs",
+        "/v1/evaluations/runs/{run_id}",
+        "/v1/evaluations/runs/{run_id}/export",
     }
     assert "StreamEventEnvelope" in openapi["components"]["schemas"]
     assert "GoalResponse" in openapi["components"]["schemas"]
