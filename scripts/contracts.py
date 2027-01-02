@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
+from ori_api.friday_models import FridayLogin, friday_input, friday_output
 from ori_api.main import app
 from ori_api.schemas import (
     AssistantDeltaEvent,
@@ -184,6 +185,69 @@ def generate(destination: Path) -> list[Path]:
         newline="\n",
     )
     written.append(declaration)
+
+    friday_schemas = {
+        "FridayLogin": FridayLogin.model_json_schema(),
+        "FridayInput": friday_input.json_schema(),
+        "FridayOutput": friday_output.json_schema(),
+    }
+    friday_components: dict[str, Any] = {}
+    for name, schema in friday_schemas.items():
+        path = contracts / "events" / f"{name}.schema.json"
+        write_json(path, schema)
+        written.append(path)
+        component = json.loads(json.dumps(schema).replace("#/$defs/", "#/components/schemas/"))
+        friday_components.update(component.pop("$defs", {}))
+        friday_components[name] = component
+    friday_types = generated_types.with_name("friday.ts")
+    with tempfile.TemporaryDirectory(prefix="ori-friday-contract-") as directory:
+        spec = Path(directory) / "friday.json"
+        write_json(
+            spec,
+            {
+                "openapi": "3.1.0",
+                "info": {"title": "Friday WebSocket", "version": "1"},
+                "paths": {},
+                "components": {"schemas": friday_components},
+            },
+        )
+        subprocess.run(
+            [
+                pnpm,
+                "--filter",
+                "@ori/web",
+                "exec",
+                "openapi-typescript",
+                str(spec),
+                "--output",
+                str(friday_types),
+            ],
+            cwd=ROOT,
+            check=True,
+        )
+    written.append(friday_types)
+    friday_validator = generated_types.with_name("friday-validator.cjs")
+    subprocess.run(
+        [
+            "node",
+            str(ROOT / "apps/web/scripts/compile-stream-schema.mjs"),
+            str(contracts / "events" / "FridayOutput.schema.json"),
+            str(friday_validator),
+        ],
+        cwd=ROOT,
+        check=True,
+    )
+    written.append(friday_validator)
+    friday_declaration = friday_validator.with_suffix(".d.cts")
+    friday_declaration.write_text(
+        'import type { components } from "./friday";\n'
+        "declare function validate(value: unknown): value is "
+        'components["schemas"]["FridayOutput"];\n'
+        "export = validate;\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    written.append(friday_declaration)
     return written
 
 

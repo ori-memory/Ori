@@ -10,6 +10,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -324,3 +325,37 @@ class Reminder(TimestampMixin, Base):
     dismissed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     user: Mapped[User] = relationship(back_populates="reminders")
+
+
+class FridayJob(TimestampMixin, Base):
+    __tablename__ = "friday_jobs"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('queued','running','completed','cancelled','failed')",
+            name="ck_friday_jobs_status",
+        ),
+        Index("ix_friday_jobs_user_created", "user_id", "created_at"),
+        Index("ix_friday_jobs_status_created", "status", "created_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"))
+    title: Mapped[str] = mapped_column(String(100))
+    status: Mapped[str] = mapped_column(String(12))
+    progress: Mapped[str] = mapped_column(String(120))
+    request: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    filename: Mapped[str | None] = mapped_column(String(120))
+    artifact: Mapped[bytes | None] = mapped_column(LargeBinary)
+
+
+class FridayGuide(TimestampMixin, Base):
+    __tablename__ = "friday_guides"
+
+    user_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    project: Mapped[str] = mapped_column(String(60), nullable=False)
+    filename: Mapped[str] = mapped_column(String(120), nullable=False)
+    language: Mapped[str] = mapped_column(String(2), nullable=False)
+    guide: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    sources: Mapped[list[dict[str, str]]] = mapped_column(JSONB, nullable=False)

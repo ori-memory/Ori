@@ -19,6 +19,8 @@ type Props = {
   navigate: VoiceNavigate;
   changed: () => void;
   activeSection: VoiceView;
+  initialDraft?: string;
+  localOnly?: boolean;
 };
 
 const labels = {
@@ -47,7 +49,17 @@ export function VoicePanel(props: Props) {
       .config(controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return;
-        if (result.enabled) setConfig(result);
+        if (result.enabled)
+          setConfig(
+            props.localOnly
+              ? {
+                  ...result,
+                  reply_available: false,
+                  transcription_available: false,
+                  intent_resolution_available: false,
+                }
+              : result,
+          );
         else setError("Voice is disabled for this workspace.");
       })
       .catch((cause: unknown) => {
@@ -59,7 +71,7 @@ export function VoicePanel(props: Props) {
           );
       });
     return () => controller.abort();
-  }, [attempt]);
+  }, [attempt, props.localOnly]);
 
   if (config) return <VoiceConversation {...props} config={config} />;
   return (
@@ -105,10 +117,11 @@ function VoiceConversation({
   navigate,
   changed,
   activeSection,
+  initialDraft,
 }: Props & { config: VoiceConfig }) {
   const session = useVoiceSession(config, navigate, changed, activeSection);
   const [full, setFull] = useState(false);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(initialDraft ?? "");
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const transcript = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLInputElement>(null);

@@ -505,6 +505,147 @@
         "title": "ErrorEnvelope",
         "type": "object"
       },
+      "FridayConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "background_available": {
+            "default": false,
+            "title": "Background Available",
+            "type": "boolean"
+          },
+          "browser_automation_available": {
+            "default": false,
+            "title": "Browser Automation Available",
+            "type": "boolean"
+          },
+          "browser_available": {
+            "title": "Browser Available",
+            "type": "boolean"
+          },
+          "desktop_available": {
+            "title": "Desktop Available",
+            "type": "boolean"
+          },
+          "document_analysis_available": {
+            "default": false,
+            "title": "Document Analysis Available",
+            "type": "boolean"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "file_operations_available": {
+            "title": "File Operations Available",
+            "type": "boolean"
+          },
+          "live_available": {
+            "title": "Live Available",
+            "type": "boolean"
+          },
+          "memory_available": {
+            "title": "Memory Available",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "screen_analysis_available": {
+            "default": false,
+            "title": "Screen Analysis Available",
+            "type": "boolean"
+          },
+          "screen_sharing_available": {
+            "title": "Screen Sharing Available",
+            "type": "boolean"
+          },
+          "wake_word": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wake Word"
+          }
+        },
+        "required": [
+          "enabled",
+          "name",
+          "live_available",
+          "desktop_available",
+          "browser_available",
+          "screen_sharing_available",
+          "file_operations_available",
+          "memory_available",
+          "wake_word"
+        ],
+        "title": "FridayConfig",
+        "type": "object"
+      },
+      "FridayJobStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filename"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "progress": {
+            "title": "Progress",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "cancelled",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "status",
+          "progress",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "FridayJobStatus",
+        "type": "object"
+      },
       "GoalCreateRequest": {
         "additionalProperties": false,
         "properties": {
@@ -3412,6 +3553,247 @@
         "summary": "Post Document Complete",
         "tags": [
           "documents"
+        ]
+      }
+    },
+    "/v1/friday/config": {
+      "get": {
+        "operationId": "friday_config_v1_friday_config_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Dev-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FridayConfig"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Friday Config",
+        "tags": [
+          "friday"
+        ]
+      }
+    },
+    "/v1/friday/jobs": {
+      "get": {
+        "operationId": "friday_jobs_v1_friday_jobs_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Dev-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FridayJobStatus"
+                  },
+                  "title": "Response Friday Jobs V1 Friday Jobs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Friday Jobs",
+        "tags": [
+          "friday"
+        ]
+      }
+    },
+    "/v1/friday/jobs/{job_id}/artifact": {
+      "get": {
+        "operationId": "friday_job_artifact_v1_friday_jobs__job_id__artifact_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Dev-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Friday Job Artifact",
+        "tags": [
+          "friday"
+        ]
+      }
+    },
+    "/v1/friday/jobs/{job_id}/cancel": {
+      "post": {
+        "operationId": "friday_cancel_job_v1_friday_jobs__job_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Dev-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FridayJobStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Friday Cancel Job",
+        "tags": [
+          "friday"
         ]
       }
     },

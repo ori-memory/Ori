@@ -161,22 +161,42 @@ function recordingContext(): AudioContext {
   }
 }
 
+/** Encode signed little-endian 16 kHz mono PCM from the Web Audio context rate. */
+export function encodeVoicePcm(
+  samples: Float32Array,
+  actualRate: number,
+): ArrayBuffer {
+  const resultLength = Math.min(
+    SAMPLE_RATE * 30,
+    Math.floor((samples.length * SAMPLE_RATE) / actualRate),
+  );
+  const data = new DataView(new ArrayBuffer(resultLength * 2));
+  for (let i = 0; i < resultLength; i++) {
+    const offset = (i * actualRate) / SAMPLE_RATE;
+    const left = Math.floor(offset);
+    const fraction = offset - left;
+    const value =
+      samples[left] * (1 - fraction) +
+      samples[Math.min(left + 1, samples.length - 1)] * fraction;
+    const clipped = Math.max(-1, Math.min(1, value));
+    data.setInt16(i * 2, clipped * (clipped < 0 ? 32768 : 32767), true);
+  }
+  return data.buffer as ArrayBuffer;
+}
+
 /** Encode bounded mono PCM as WAV. Capture uses the Web Audio context's actual rate. */
 export function encodeVoiceWave(
   samples: Float32Array,
   actualRate: number,
 ): Blob {
-  const resultLength = Math.min(
-    SAMPLE_RATE * 30,
-    Math.floor((samples.length * SAMPLE_RATE) / actualRate),
-  );
-  const data = new DataView(new ArrayBuffer(44 + resultLength * 2));
+  const pcm = encodeVoicePcm(samples, actualRate);
+  const data = new DataView(new ArrayBuffer(44));
   const marker = (offset: number, value: string) => {
     for (let i = 0; i < value.length; i++)
       data.setUint8(offset + i, value.charCodeAt(i));
   };
   marker(0, "RIFF");
-  data.setUint32(4, data.byteLength - 8, true);
+  data.setUint32(4, 36 + pcm.byteLength, true);
   marker(8, "WAVE");
   marker(12, "fmt ");
   data.setUint32(16, 16, true);
@@ -187,18 +207,8 @@ export function encodeVoiceWave(
   data.setUint16(32, 2, true);
   data.setUint16(34, 16, true);
   marker(36, "data");
-  data.setUint32(40, resultLength * 2, true);
-  for (let i = 0; i < resultLength; i++) {
-    const offset = (i * actualRate) / SAMPLE_RATE;
-    const left = Math.floor(offset);
-    const fraction = offset - left;
-    const value =
-      samples[left] * (1 - fraction) +
-      samples[Math.min(left + 1, samples.length - 1)] * fraction;
-    const clipped = Math.max(-1, Math.min(1, value));
-    data.setInt16(44 + i * 2, clipped * (clipped < 0 ? 32768 : 32767), true);
-  }
-  return new Blob([data.buffer], { type: "audio/wav" });
+  data.setUint32(40, pcm.byteLength, true);
+  return new Blob([data.buffer, pcm], { type: "audio/wav" });
 }
 
 export class VoiceSpeech {

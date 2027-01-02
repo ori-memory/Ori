@@ -1,0 +1,351 @@
+{
+  "$defs": {
+    "DownloadArtifact": {
+      "additionalProperties": false,
+      "properties": {
+        "data": {
+          "title": "Data",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "data"
+      ],
+      "title": "DownloadArtifact",
+      "type": "object"
+    },
+    "FridayActivity": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "format": "uuid",
+          "title": "Approval Id",
+          "type": "string"
+        },
+        "duration_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration Ms"
+        },
+        "kind": {
+          "const": "activity",
+          "default": "activity",
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "started",
+            "completed",
+            "failed",
+            "skipped"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "approval_id",
+        "label",
+        "status"
+      ],
+      "title": "FridayActivity",
+      "type": "object"
+    },
+    "FridayStreamEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "audio",
+            "input_text",
+            "output_text",
+            "interrupted",
+            "turn_complete",
+            "ending",
+            "ready",
+            "error",
+            "resumed",
+            "quota",
+            "audio_idle",
+            "stopped"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "value": {
+          "default": "",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "FridayStreamEvent",
+      "type": "object"
+    },
+    "FridayTiming": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "timing",
+          "default": "timing",
+          "title": "Kind",
+          "type": "string"
+        },
+        "metric": {
+          "enum": [
+            "speech_to_proposal",
+            "speech_to_audio",
+            "speech_to_action",
+            "approval_to_result",
+            "interrupt_signal"
+          ],
+          "title": "Metric",
+          "type": "string"
+        },
+        "milliseconds": {
+          "minimum": 0,
+          "title": "Milliseconds",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "metric",
+        "milliseconds"
+      ],
+      "title": "FridayTiming",
+      "type": "object"
+    },
+    "FridayToolOutcome": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "format": "uuid",
+          "title": "Approval Id",
+          "type": "string"
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detail"
+        },
+        "download": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DownloadArtifact"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kind": {
+          "const": "outcome",
+          "default": "outcome",
+          "title": "Kind",
+          "type": "string"
+        },
+        "record_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Record Id"
+        },
+        "status": {
+          "enum": [
+            "completed",
+            "declined",
+            "expired",
+            "failed",
+            "review_requested",
+            "queued"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "approval_id",
+        "status"
+      ],
+      "title": "FridayToolOutcome",
+      "type": "object"
+    },
+    "FridayToolPreview": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "format": "uuid",
+          "title": "Approval Id",
+          "type": "string"
+        },
+        "command": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Command"
+        },
+        "file": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SaveFile"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kind": {
+          "const": "proposal",
+          "default": "proposal",
+          "title": "Kind",
+          "type": "string"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        },
+        "tool": {
+          "enum": [
+            "workspace_command",
+            "workspace_tasks",
+            "browser_open",
+            "desktop_launch",
+            "create_record",
+            "remember",
+            "save_file",
+            "project_folder",
+            "assisted_work",
+            "recall_memory",
+            "export_document",
+            "computer_plan",
+            "guide_followup",
+            "background_research"
+          ],
+          "title": "Tool",
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        }
+      },
+      "required": [
+        "approval_id",
+        "tool",
+        "summary"
+      ],
+      "title": "FridayToolPreview",
+      "type": "object"
+    },
+    "SaveFile": {
+      "additionalProperties": false,
+      "properties": {
+        "content": {
+          "maxLength": 8192,
+          "minLength": 1,
+          "title": "Content",
+          "type": "string"
+        },
+        "name": {
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,59}\\.(txt|md)$",
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "content"
+      ],
+      "title": "SaveFile",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "activity": "#/$defs/FridayActivity",
+      "audio": "#/$defs/FridayStreamEvent",
+      "audio_idle": "#/$defs/FridayStreamEvent",
+      "ending": "#/$defs/FridayStreamEvent",
+      "error": "#/$defs/FridayStreamEvent",
+      "input_text": "#/$defs/FridayStreamEvent",
+      "interrupted": "#/$defs/FridayStreamEvent",
+      "outcome": "#/$defs/FridayToolOutcome",
+      "output_text": "#/$defs/FridayStreamEvent",
+      "proposal": "#/$defs/FridayToolPreview",
+      "quota": "#/$defs/FridayStreamEvent",
+      "ready": "#/$defs/FridayStreamEvent",
+      "resumed": "#/$defs/FridayStreamEvent",
+      "stopped": "#/$defs/FridayStreamEvent",
+      "timing": "#/$defs/FridayTiming",
+      "turn_complete": "#/$defs/FridayStreamEvent"
+    },
+    "propertyName": "kind"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/FridayToolPreview"
+    },
+    {
+      "$ref": "#/$defs/FridayToolOutcome"
+    },
+    {
+      "$ref": "#/$defs/FridayStreamEvent"
+    },
+    {
+      "$ref": "#/$defs/FridayActivity"
+    },
+    {
+      "$ref": "#/$defs/FridayTiming"
+    }
+  ]
+}

@@ -53,6 +53,8 @@ def list_tasks(
     user_id: UUID,
     status: str | None = None,
     goal_id: UUID | None = None,
+    *,
+    limit: int | None = None,
 ) -> list[Task]:
     """Retrieve all tasks for a specific user, ordered by incomplete first,
     then due_at ascending (nulls last), then created_at descending.
@@ -73,6 +75,8 @@ def list_tasks(
         Task.due_at.asc().nullslast(),
         Task.created_at.desc(),
     )
+    if limit is not None:
+        query = query.limit(limit)
     return list(session.scalars(query).all())
 
 

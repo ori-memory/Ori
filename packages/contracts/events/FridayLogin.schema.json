@@ -1,0 +1,38 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "kind": {
+      "const": "start",
+      "title": "Kind",
+      "type": "string"
+    },
+    "local": {
+      "default": false,
+      "title": "Local",
+      "type": "boolean"
+    },
+    "telemetry": {
+      "default": false,
+      "title": "Telemetry",
+      "type": "boolean"
+    },
+    "token": {
+      "anyOf": [
+        {
+          "maxLength": 8192,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Token"
+    }
+  },
+  "required": [
+    "kind"
+  ],
+  "title": "FridayLogin",
+  "type": "object"
+}

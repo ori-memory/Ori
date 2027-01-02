@@ -27,6 +27,10 @@ def test_openapi_exposes_only_supported_product_resources(client: TestClient) ->
         "/v1/notes/{note_id}",
         "/v1/reminders",
         "/v1/reminders/{reminder_id}",
+        "/v1/friday/config",
+        "/v1/friday/jobs",
+        "/v1/friday/jobs/{job_id}/cancel",
+        "/v1/friday/jobs/{job_id}/artifact",
         "/v1/voice/config",
         "/v1/voice/intent",
         "/v1/voice/shortcuts",
@@ -42,6 +46,7 @@ def test_openapi_exposes_only_supported_product_resources(client: TestClient) ->
     assert "TaskResponse" in openapi["components"]["schemas"]
     assert "NoteResponse" in openapi["components"]["schemas"]
     assert "ReminderResponse" in openapi["components"]["schemas"]
+    assert "FridayConfig" in openapi["components"]["schemas"]
     assert "Memory" not in openapi["components"]["schemas"]
     assert "Task" not in openapi["components"]["schemas"]
     assert "Note" not in openapi["components"]["schemas"]

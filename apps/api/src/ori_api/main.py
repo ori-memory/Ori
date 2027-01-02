@@ -24,6 +24,7 @@ from ori_api.adapters.storage import MAX_UPLOAD_BYTES
 from ori_api.config import get_settings
 from ori_api.database import SessionLocal, get_session
 from ori_api.errors import ApiError, api_error_handler, validation_error_handler
+from ori_api.friday_routes import router as friday_router
 from ori_api.identity import Identity, get_identity
 from ori_api.schemas import (
     ConversationCreate,
@@ -156,6 +157,7 @@ def create_app() -> FastAPI:
     application.add_exception_handler(ApiError, api_error_handler)  # type: ignore[arg-type]
     application.add_exception_handler(RequestValidationError, validation_error_handler)  # type: ignore[arg-type]
     application.include_router(voice_router)
+    application.include_router(friday_router)
 
     @application.middleware("http")
     async def add_request_id(request: Request, call_next: RequestResponseEndpoint) -> Response:

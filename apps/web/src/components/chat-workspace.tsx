@@ -1476,13 +1476,12 @@ export function ChatWorkspace({
           </blockquote>
         </Dialog>
       )}
-      {process.env.NEXT_PUBLIC_VOICE_ENABLED === "true" && (
-        <VoiceAssistant
-          navigate={navigateByVoice}
-          activeSection={activeTab}
-          changed={() => setVoiceRevision((revision) => revision + 1)}
-        />
-      )}
+      <VoiceAssistant
+        voiceEnabled={process.env.NEXT_PUBLIC_VOICE_ENABLED === "true"}
+        navigate={navigateByVoice}
+        activeSection={activeTab}
+        changed={() => setVoiceRevision((revision) => revision + 1)}
+      />
     </div>
   );
 }

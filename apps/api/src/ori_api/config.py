@@ -81,6 +81,71 @@ class Settings(BaseSettings):
     voice_enable_intent_resolution: bool = Field(
         default=False, validation_alias="VOICE_ENABLE_INTENT_RESOLUTION"
     )
+    friday_enabled: bool = Field(default=False, validation_alias="FRIDAY_ENABLED")
+    friday_assistant_name: str = Field(
+        default="Friday", min_length=1, max_length=40, validation_alias="FRIDAY_ASSISTANT_NAME"
+    )
+    gemini_live_enabled: bool = Field(default=False, validation_alias="GEMINI_LIVE_ENABLED")
+    gemini_live_model: str = Field(
+        default="", pattern=r"^(?:|[a-z0-9][a-z0-9.-]{0,79})$", validation_alias="GEMINI_LIVE_MODEL"
+    )
+    gemini_free_tier: bool = Field(default=False, validation_alias="GEMINI_FREE_TIER")
+    gemini_fast_model: str = Field(default="", validation_alias="GEMINI_FAST_MODEL")
+    gemini_reasoning_model: str = Field(default="", validation_alias="GEMINI_REASONING_MODEL")
+    gemini_embedding_model: str = Field(default="", validation_alias="GEMINI_EMBEDDING_MODEL")
+    friday_research_enabled: bool = Field(default=False, validation_alias="FRIDAY_RESEARCH_ENABLED")
+    friday_background_enabled: bool = Field(
+        default=False, validation_alias="FRIDAY_BACKGROUND_ENABLED"
+    )
+    friday_test_projects: str = Field(default="", validation_alias="FRIDAY_TEST_PROJECTS")
+    friday_project_folders: str = Field(default="{}", validation_alias="FRIDAY_PROJECT_FOLDERS")
+    friday_application_paths: str = Field(default="{}", validation_alias="FRIDAY_APPLICATION_PATHS")
+    friday_export_folder: str = Field(default="", validation_alias="FRIDAY_EXPORT_FOLDER")
+    friday_browser_automation_enabled: bool = Field(
+        default=False, validation_alias="FRIDAY_BROWSER_AUTOMATION_ENABLED"
+    )
+    friday_browser_search_url: str = Field(default="", validation_alias="FRIDAY_BROWSER_SEARCH_URL")
+    friday_daily_requests: int = Field(
+        default=20, ge=1, le=100, validation_alias="FRIDAY_DAILY_REQUESTS"
+    )
+    friday_audio_idle_seconds: int = Field(
+        default=30, ge=5, le=120, validation_alias="FRIDAY_AUDIO_IDLE_SECONDS"
+    )
+    friday_desktop_enabled: bool = Field(default=False, validation_alias="FRIDAY_DESKTOP_ENABLED")
+    friday_browser_enabled: bool = Field(default=False, validation_alias="FRIDAY_BROWSER_ENABLED")
+    friday_browser_origins: str = Field(default="", validation_alias="FRIDAY_BROWSER_ORIGINS")
+    friday_screen_sharing_enabled: bool = Field(
+        default=False, validation_alias="FRIDAY_SCREEN_SHARING_ENABLED"
+    )
+    friday_file_operations_enabled: bool = Field(
+        default=False, validation_alias="FRIDAY_FILE_OPERATIONS_ENABLED"
+    )
+    friday_memory_enabled: bool = Field(default=False, validation_alias="FRIDAY_MEMORY_ENABLED")
+    friday_wake_word_enabled: bool = Field(
+        default=False, validation_alias="FRIDAY_WAKE_WORD_ENABLED"
+    )
+    friday_wake_word: str = Field(
+        default="Hey Friday", min_length=1, max_length=60, validation_alias="FRIDAY_WAKE_WORD"
+    )
+    friday_require_confirmation: bool = Field(
+        default=True, validation_alias="FRIDAY_REQUIRE_CONFIRMATION"
+    )
+    friday_allow_paid_fallback: bool = Field(
+        default=False, validation_alias="FRIDAY_ALLOW_PAID_FALLBACK"
+    )
+
+    @property
+    def friday_live_ready(self) -> bool:
+        return bool(
+            self.friday_enabled
+            and self.friday_require_confirmation
+            and not self.friday_allow_paid_fallback
+            and self.gemini_live_enabled
+            and self.gemini_free_tier
+            and self.gemini_live_model
+            and self.gemini_api_key
+            and self.gemini_api_key.get_secret_value().strip()
+        )
 
     @property
     def voice_intent_ready(self) -> bool:

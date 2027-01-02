@@ -187,6 +187,8 @@ If generated output is wrong, fix its source or `scripts/contracts.py`. Do not h
 
 Ori Voice uses `apps/web/src/lib/voice` for browser speech and routing, and `apps/api/src/ori_api/voice_routes.py` for the authoritative optional voice API. `tests/e2e/voice.spec.ts` covers the browser feature switch and confirmation journey. The routing corpus lives in `tests/evals/voice`. See [voice architecture](docs/VOICE_ARCHITECTURE.md).
 
+Friday extends M5 through `apps/api/src/ori_api/friday_routes.py`, `apps/web/src/lib/friday`, and `packages/intelligence/src/ori_intelligence/gemini_live.py`. Its generated WebSocket contracts live under `packages/contracts/events`. See [Friday setup and verification](docs/FRIDAY_SETUP.md).
+
 Shared test support stays in the nearest test directory. Production code must never import from a test folder. Cross-workstream fixtures intended as contract examples belong in generated `packages/contracts/fixtures`, not in one owner's private test helpers.
 
 ## 8. Tooling, configuration, and infrastructure

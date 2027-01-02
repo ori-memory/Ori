@@ -67,20 +67,26 @@ class GeminiDocumentExtractor:
             try:
                 response = self.client.models.generate_content(
                     model=model_name,
-                    contents=[
-                        types.Part.from_bytes(
-                            data=content,
-                            mime_type=mime_type,
-                        ),
-                        (
-                            "You are a document transcription assistant. "
-                            "Extract all textual content from the attached document, "
-                            "including tables, diagrams, charts, schemas, and handwritten text. "
-                            "Convert all visual layouts and structural elements into clear "
-                            "Markdown/text. Do not summarize—provide a complete, "
-                            "faithful transcription."
-                        ),
-                    ],
+                    contents=types.Content(
+                        role="user",
+                        parts=[
+                            types.Part.from_bytes(
+                                data=content,
+                                mime_type=mime_type,
+                            ),
+                            types.Part.from_text(
+                                text=(
+                                    "You are a document transcription assistant. "
+                                    "Extract all textual content from the attached document, "
+                                    "Include tables, diagrams, "
+                                    "charts, schemas, and handwritten text. "
+                                    "Convert all visual layouts and structural elements into clear "
+                                    "Markdown/text. Do not summarize—provide a complete, "
+                                    "faithful transcription."
+                                )
+                            ),
+                        ]
+                    ),
                 )
                 if response.text:
                     return str(response.text)

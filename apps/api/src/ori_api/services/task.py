@@ -37,9 +37,13 @@ def list_tasks(
     subject: str,
     status: str | None = None,
     goal_id: UUID | None = None,
+    *,
+    limit: int | None = None,
 ) -> list[Task]:
     user = _user_for_subject(session, subject)
-    return task_repo.list_tasks(session=session, user_id=user.id, status=status, goal_id=goal_id)
+    return task_repo.list_tasks(
+        session=session, user_id=user.id, status=status, goal_id=goal_id, limit=limit
+    )
 
 
 def update_task(session: Session, subject: str, task_id: UUID, request: TaskUpdateRequest) -> Task:

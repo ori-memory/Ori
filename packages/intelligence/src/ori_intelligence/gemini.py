@@ -583,8 +583,8 @@ class GeminiRAGAssistantEngine:
                                 accumulated_text += chunk.text
                                 yield EngineDeltaEvent(text=chunk.text)
                             if chunk.usage_metadata:
-                                input_tokens = chunk.usage_metadata.prompt_token_count
-                                output_tokens = chunk.usage_metadata.candidates_token_count
+                                input_tokens = chunk.usage_metadata.prompt_token_count or 0
+                                output_tokens = chunk.usage_metadata.candidates_token_count or 0
                         generation_succeeded = True
                         active_model = model_cand
                         break

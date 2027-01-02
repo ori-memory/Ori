@@ -15,6 +15,10 @@
   font-weight: 650;
 }
 
+.launcher[hidden] {
+  display: none;
+}
+
 .panel {
   --voice-gap: 0.65rem;
   position: fixed;

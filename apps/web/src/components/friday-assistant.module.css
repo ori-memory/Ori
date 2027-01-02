@@ -1,0 +1,169 @@
+/* Hallmark · shape: app screen · signature: Friday execution timeline · v2.0.0 */
+/* Critique: Give session controls priority and keep evidence beside its approval. */
+/* Hallmark · waive 28b · Below-the-fold capture preview · The video stays hidden until the screen picker returns an approved live track. */
+.launcher {
+  position: fixed;
+  z-index: 20;
+  inset-inline-start: max(1rem, env(safe-area-inset-left));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  padding: 0.7rem 1.1rem;
+  border: 1px solid var(--border);
+  border-radius: 2rem;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 5px 20px var(--shadow-soft);
+  font-weight: 650;
+}
+
+.panel {
+  position: fixed;
+  z-index: 21;
+  inset-inline-start: max(1rem, env(safe-area-inset-left));
+  bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 3.25rem);
+  display: grid;
+  gap: 0.65rem;
+  width: min(28rem, calc(100% - 2rem));
+  max-height: min(43rem, calc(100dvh - 5.5rem));
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.8rem;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.panel[hidden],
+.launcher[hidden],
+.panel video[hidden] {
+  display: none;
+}
+
+.panel h2 {
+  margin: 0 auto 0 0;
+  font: 1.55rem var(--font-editorial);
+  min-width: 0;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+
+.panel p {
+  margin: 0;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.row input {
+  flex: 1;
+  min-width: 10rem;
+}
+
+.panel input,
+.panel button {
+  min-height: 2.25rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.panel button:disabled {
+  color: var(--muted);
+  background: var(--accent-soft);
+  cursor: not-allowed;
+}
+
+.panel input {
+  border-color: var(--muted);
+}
+
+.panel button:not(:disabled):active,
+.launcher:active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.panel button[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+
+.transcript,
+.proposal {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  overflow-wrap: anywhere;
+}
+
+.transcript {
+  max-height: 12rem;
+  overflow: auto;
+}
+
+.panel pre {
+  max-height: 9rem;
+  margin: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
+.panel video {
+  width: 100%;
+  max-height: 13rem;
+}
+
+.panel :is(button, input, a, summary):focus-visible,
+.launcher:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.panel .emergency {
+  border-color: var(--danger);
+  color: var(--danger);
+  font-weight: 650;
+}
+
+.connection {
+  padding-block-end: 0.5rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+  border-block-end: 1px solid var(--border);
+}
+
+.level {
+  width: 100%;
+  height: 0.5rem;
+  accent-color: var(--accent);
+}
+
+.reviewText {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.activity {
+  padding-block-start: 0.55rem;
+  border-block-start: 1px solid var(--border);
+}
+
+.activity :is(ol, ul) {
+  display: grid;
+  gap: 0.35rem;
+  padding-inline-start: 1.25rem;
+  margin-block: 0.55rem 0;
+}
+
+.activity strong {
+  margin-inline-start: 0.4rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}

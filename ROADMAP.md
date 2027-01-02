@@ -221,6 +221,12 @@ Voice and image work must not create separate persistent memory or conversation 
 
 The M5 voice follow-up uses existing authenticated reads for workspace search, briefings, and schedules. Its local proposals take explicit time budgets and estimates. Existing confirmation receipts remain the persistence boundary for new workspace records. Optional saved voice shortcuts store only an approved action and user-supplied label. See [voice requirement traceability](docs/ORI_VOICE_TRACEABILITY.md) for the verification scope.
 
+The Friday follow-on adds an opt-in Live conversation and approved tool calls. Its integration gate covers microphone and playback, the workspace handoff, tool approval and cancellation, and isolation from existing Ori Voice configuration.
+
+The local Friday companion gate covers approved applications, scoped files, isolated browser actions and bounded multi-step execution on the same authentication and approval boundary.
+
+The context-aware Friday gate verifies document revisions, approved Windows interaction and project checks, owner-scoped background jobs, explicitly shared screen evidence, local wake detection, and separately reported physical and automated latency measurements.
+
 The conversational follow-up adds bounded read-only intent resolution and verifies registered controls independently of model quality and physical speech. [Generalization evidence](docs/ORI_VOICE_GENERALIZATION.md)
 
 ## 9. Milestone 6 — Connected services and controlled actions

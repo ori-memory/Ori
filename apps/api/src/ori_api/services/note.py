@@ -1,5 +1,6 @@
 from uuid import UUID
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 import ori_api.repositories.note as note_repo
@@ -32,6 +33,17 @@ def list_notes(
 ) -> list[Note]:
     user = _user_for_subject(session, subject)
     return note_repo.list_notes(session=session, user_id=user.id)
+
+
+def list_friday_memories(session: Session, subject: str) -> list[dict[str, str]]:
+    user = _user_for_subject(session, subject)
+    notes = session.scalars(
+        select(Note)
+        .where(Note.user_id == user.id, Note.title.startswith("Friday memory: "))
+        .order_by(Note.updated_at.desc())
+        .limit(16)
+    )
+    return [{"title": note.title, "content": note.content[:800]} for note in notes]
 
 
 def update_note(session: Session, subject: str, note_id: UUID, request: NoteUpdateRequest) -> Note:

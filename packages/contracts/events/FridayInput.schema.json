@@ -1,0 +1,241 @@
+{
+  "$defs": {
+    "FridayAttachment": {
+      "additionalProperties": false,
+      "properties": {
+        "data": {
+          "maxLength": 160000,
+          "minLength": 4,
+          "title": "Data",
+          "type": "string"
+        },
+        "kind": {
+          "const": "attachment",
+          "title": "Kind",
+          "type": "string"
+        },
+        "mime": {
+          "enum": [
+            "application/pdf",
+            "image/png",
+            "image/jpeg",
+            "image/webp"
+          ],
+          "title": "Mime",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "mime",
+        "data"
+      ],
+      "title": "FridayAttachment",
+      "type": "object"
+    },
+    "FridayAudio": {
+      "additionalProperties": false,
+      "properties": {
+        "data": {
+          "maxLength": 16000,
+          "minLength": 4,
+          "title": "Data",
+          "type": "string"
+        },
+        "kind": {
+          "const": "audio",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "data"
+      ],
+      "title": "FridayAudio",
+      "type": "object"
+    },
+    "FridayAudioEnd": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "audio_end",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "FridayAudioEnd",
+      "type": "object"
+    },
+    "FridayDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": {
+          "format": "uuid",
+          "title": "Approval Id",
+          "type": "string"
+        },
+        "approve": {
+          "title": "Approve",
+          "type": "boolean"
+        },
+        "kind": {
+          "const": "decision",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "approval_id",
+        "approve"
+      ],
+      "title": "FridayDecision",
+      "type": "object"
+    },
+    "FridayFile": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "file",
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 8192,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "text"
+      ],
+      "title": "FridayFile",
+      "type": "object"
+    },
+    "FridayScreen": {
+      "additionalProperties": false,
+      "properties": {
+        "jpeg": {
+          "maxLength": 180000,
+          "minLength": 4,
+          "title": "Jpeg",
+          "type": "string"
+        },
+        "kind": {
+          "const": "screen",
+          "title": "Kind",
+          "type": "string"
+        },
+        "question": {
+          "anyOf": [
+            {
+              "maxLength": 700,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Question"
+        }
+      },
+      "required": [
+        "kind",
+        "jpeg"
+      ],
+      "title": "FridayScreen",
+      "type": "object"
+    },
+    "FridayStop": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "stop",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "FridayStop",
+      "type": "object"
+    },
+    "FridayText": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "text",
+          "title": "Kind",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "text"
+      ],
+      "title": "FridayText",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "attachment": "#/$defs/FridayAttachment",
+      "audio": "#/$defs/FridayAudio",
+      "audio_end": "#/$defs/FridayAudioEnd",
+      "decision": "#/$defs/FridayDecision",
+      "file": "#/$defs/FridayFile",
+      "screen": "#/$defs/FridayScreen",
+      "stop": "#/$defs/FridayStop",
+      "text": "#/$defs/FridayText"
+    },
+    "propertyName": "kind"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/FridayText"
+    },
+    {
+      "$ref": "#/$defs/FridayAudio"
+    },
+    {
+      "$ref": "#/$defs/FridayAudioEnd"
+    },
+    {
+      "$ref": "#/$defs/FridayScreen"
+    },
+    {
+      "$ref": "#/$defs/FridayFile"
+    },
+    {
+      "$ref": "#/$defs/FridayAttachment"
+    },
+    {
+      "$ref": "#/$defs/FridayDecision"
+    },
+    {
+      "$ref": "#/$defs/FridayStop"
+    }
+  ]
+}
